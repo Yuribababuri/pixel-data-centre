@@ -1,10 +1,15 @@
 # Pixel Data Centre
 
-A cute 8-bit idle game about growing a data centre from a garage Mini PC to a lunar server farm.
+A cute pixel-art idle game about growing a data centre from a garage Mini PC to a lunar server farm.
+
+![Characters](docs/screenshot-characters.png)
+![A warehouse full of racks](docs/screenshot-warehouse.png)
 
 ## Play
 
-- **Windows:** unzip `Pixel Data Centre-0.1.0-win.zip` and run `Pixel Data Centre.exe`.
+- **Windows:** download `PixelDataCentre.exe` from the **Releases** page (right-hand side of the repo page)
+  and double-click it. Nothing to install. Windows may warn that it's from an unknown publisher (it isn't
+  code-signed): click **More info → Run anyway**.
 - **From source (any OS):** install Node.js, then `npm install` and `npm start`.
 - **Quick look in a browser:** open `index.html` directly. Saves are stored per browser.
 
