@@ -100,18 +100,20 @@
     let steps = 0;
     while (acc >= STEP && steps < 2000) {
       const res = G.tick(S, STEP);
-      G._stats = res.stats;
+      G._stats = res.stats; G._workers = res.workers;
       secNet += res.earned - res.bill;
       acc -= STEP; steps++;
     }
-    if (!G._stats) G._stats = G.tick(S, 0).stats;
+    if (!G._stats) { const r0 = G.tick(S, 0); G._stats = r0.stats; G._workers = r0.workers; }
+    G._mById = new Map(S.machines.map((m) => [m.id, m]));
+    G._jobById = new Map(S.queue.map((j) => [j.id, j]));
     secAcc += dt;
     if (secAcc >= 1) { window30.push(secNet / secAcc); if (window30.length > 30) window30.shift(); secAcc = 0; secNet = 0; }
     const income = window30.length ? window30.reduce((a, b) => a + b, 0) / window30.length : 0;
 
     const byId = new Map(S.machines.map((m) => [m.id, m]));
     for (const ev of G.events.splice(0)) {
-      if (ev.type === 'cash') { const m = byId.get(ev.machine); if (m && !m.carried) G.render.spawnFloater(m, '+' + G.money(ev.amount, 0), '#7dff9b'); }
+      if (ev.type === 'cash') { let m = byId.get(ev.machine); if (m && m.rack) m = byId.get(m.rack); if (m && !m.carried) G.render.spawnFloater(m, '+' + G.money(ev.amount, 0), '#7dff9b'); }
       if (ev.type === 'fail') G.toast(`⏰ Missed a deadline for ${G.esc(G.companies[ev.job.company].name)} (−loyalty)`, 'bad');
       if (['contracts', 'build', 'stats'].includes(ui.tab)) ui.dirty = true;
       ui.inspDirty = true;

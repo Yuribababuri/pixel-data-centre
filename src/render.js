@@ -185,6 +185,51 @@
     return { x, y };
   }
 
+  // each installed server unit: painted slab, status LED and a live activity bar (job progress)
+  function drawBays(s, rack, sp, pos, stats, time) {
+    const byId = G._mById || new Map(s.machines.map((m) => [m.id, m]));
+    const jobs = G._jobById || new Map(s.queue.map((j) => [j.id, j]));
+    const rackJob = rack.cluster && rack.job ? jobs.get(rack.job) : null;
+    let first = -1, last = -1;
+    rack.bays.forEach((uid, i) => {
+      const b = sp.bays[i];
+      if (!b || !uid) return;
+      const u = byId.get(uid);
+      if (!u) return;
+      const x = pos.x + 1 + b[0], y = pos.y + 1 + b[1], w = b[2], h = b[3];
+      const col = u.color || G.chassisById.unit.color;
+      const st = stats.get(u.id) || { status: 'ok', throttle: 1 };
+      const job = rackJob || (u.job && jobs.get(u.job));
+      const state = st.status !== 'ok' ? 'err' : job ? (st.throttle < 0.95 ? 'hot' : 'run') : 'idle';
+      ctx.fillStyle = col; ctx.fillRect(x, y, w, h - 1);
+      ctx.fillStyle = SP.shade(col, 0.4); ctx.fillRect(x, y, w, 1);
+      ctx.fillStyle = SP.shade(col, -0.35); ctx.fillRect(x, y + h - 2, w, 1);
+      // activity bar
+      const bx = x + 2, bw = w - 8;
+      ctx.fillStyle = '#10121a'; ctx.fillRect(bx, y + 2, bw, 2);
+      const frac = job ? Math.min(1, job.done / job.units) : 0;
+      const bc = state === 'run' ? '#3cff8a' : state === 'hot' ? '#ff8c42' : state === 'err' ? ((Math.floor(time * 3) % 2) ? '#ff3b3b' : '#5a1010') : '#ffd23f';
+      ctx.fillStyle = bc;
+      if (state === 'err') ctx.fillRect(bx, y + 2, bw, 2);
+      else if (job) { ctx.fillRect(bx, y + 2, Math.max(1, Math.round(bw * frac)), 2); if (Math.floor(time * 8 + i) % 3) { ctx.fillStyle = '#ffffff'; ctx.fillRect(bx + ((Math.floor(time * 20) + i * 3) % bw), y + 2, 1, 2); } }
+      else ctx.fillRect(bx, y + 2, 2, 2);
+      const lc = state === 'run' ? ((Math.floor(time * 8 + i * 3) % 4) ? '#3cff8a' : '#13803f') : bc;
+      ctx.fillStyle = lc; ctx.fillRect(x + w - 4, y + 2, 2, 2);
+      glows.push([x + w - 3, y + 3, lc, 7]);
+      if (first < 0) first = i; last = i;
+    });
+    // cluster link: a glowing cable down the side joining the units
+    if (rack.cluster && first >= 0) {
+      const b0 = sp.bays[first], b1 = sp.bays[last];
+      const x = pos.x + 1 + b0[0] - 1, y0 = pos.y + 1 + b0[1] + 2, y1 = pos.y + 1 + b1[1] + 3;
+      ctx.fillStyle = '#5ee6c8'; ctx.fillRect(x, y0, 1, y1 - y0 + 1);
+      for (let i = first; i <= last; i++) if (rack.bays[i]) { ctx.fillRect(x, pos.y + 1 + sp.bays[i][1] + 2, 2, 1); }
+      const py = y0 + ((Math.floor(time * 30)) % Math.max(1, y1 - y0 + 1));
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(x, py, 1, 2);
+      glows.push([x, (y0 + y1) / 2, '#5ee6c8', 22]);
+    }
+  }
+
   function bracket(x, y, w, h, col, t) {
     const o = Math.floor(t * 4) % 2;
     ctx.fillStyle = col;
@@ -249,7 +294,7 @@
 
     // y-sorted objects
     const items = [];
-    for (const m of s.machines) if (!m.carried) { const c = G.chassisById[m.type]; items.push({ by: (m.y + c.h) * T, t: 'm', o: m }); }
+    for (const m of s.machines) if (!m.carried && !m.rack) { const c = G.chassisById[m.type]; items.push({ by: (m.y + c.h) * T, t: 'm', o: m }); }
     for (const d of s.decor) if (!(p.carry && p.carry.id === d.id)) { const D = G.DECOR[d.kind]; items.push({ by: (d.y + D.h) * T, t: 'd', o: d }); }
     items.push({ by: p.y + 1, t: 'p' });
     items.push({ by: cat.y + 1, t: 'c' });
@@ -257,10 +302,13 @@
     for (const it of items) {
       if (it.t === 'm') {
         const m = it.o, c = G.chassisById[m.type], st = stats.get(m.id) || { status: 'ok', throttle: 1 };
-        const state = st.status !== 'ok' ? 'err' : m.job ? (st.throttle < 0.95 ? 'hot' : 'run') : 'idle';
-        const pos = drawSprite(SP.machine(m.type, c.color), m.x * T, m.y * T, c.w * T, c.h * T, state, time);
+        const state = st.status !== 'ok' && !m.bays ? 'err' : m.job ? (st.throttle < 0.95 ? 'hot' : 'run') : 'idle';
+        const sp = SP.machine(m.type, m.color || c.color);
+        const pos = drawSprite(sp, m.x * T, m.y * T, c.w * T, c.h * T, m.bays ? 'idle' : state, time);
+        if (sp.bays && m.bays) drawBays(s, m, sp, pos, stats, time);
         if (state === 'hot' && Math.random() < 0.2) particles.push({ x: pos.x + cam.x + Math.random() * c.w * T, y: pos.y + cam.y, vy: -14, life: 1, c: Math.random() < 0.5 ? '#ff6b6b' : '#ffa94d' });
-        if (ui.selected === m.id) bracket(m.x * T, m.y * T, c.w * T, c.h * T, '#ffffff', time);
+        const selM = G._mById && G._mById.get(ui.selected);
+        if (ui.selected === m.id || (selM && selM.rack === m.id)) bracket(m.x * T, m.y * T, c.w * T, c.h * T, '#ffffff', time);
       } else if (it.t === 'd') {
         const d = it.o, D = G.DECOR[d.kind];
         drawSprite(SP.decor(d.kind), d.x * T, d.y * T, D.w * T, D.h * T, 'run', time);
@@ -322,7 +370,7 @@
     if (p.carry) {
       const ob = p.carry.t === 'm' ? s.machines.find((m) => m.id === p.carry.id) : s.decor.find((d) => d.id === p.carry.id);
       if (ob) {
-        const csp = p.carry.t === 'm' ? SP.machine(ob.type, G.chassisById[ob.type].color) : SP.decor(ob.kind);
+        const csp = p.carry.t === 'm' ? SP.machine(ob.type, ob.color || G.chassisById[ob.type].color) : SP.decor(ob.kind);
         const k = Math.min(1, 30 / csp.w, 32 / csp.h);
         const bob = Math.floor(time * 4) % 2;
         ctx.drawImage(csp.cv, Math.round(p.x - (csp.cv.width * k) / 2 - cam.x), Math.round(p.y - 34 - csp.cv.height * k - cam.y + bob), Math.round(csp.cv.width * k), Math.round(csp.cv.height * k));

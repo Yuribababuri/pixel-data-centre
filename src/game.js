@@ -7,11 +7,11 @@
 
   G.newState = function (building) {
     const s = {
-      v: 2, money: 120, lifetime: 0, runEarned: 0, fame: 0, stars: 0, building: 0,
+      v: 3, money: 120, lifetime: 0, runEarned: 0, fame: 0, stars: 0, building: 0,
       machines: [], inventory: {}, research: {}, offers: [], queue: [], rep: {}, discovered: {},
       gameTime: 8 * 3600, lastSave: Date.now(), autoAccept: false, offerTimer: 0, unlockedFloor: 0,
       stats: { jobsDone: 0, jobsFailed: 0, playTime: 0, prestiges: 0, bestIncome: 0 },
-      seenTips: {}, layout: null, decor: [],
+      seenTips: {}, layout: null, decor: [], spareUnits: [],
       player: { x: 0, y: 0, dir: 'down', carry: null, name: '', look: G.defaultLook() },
     };
     s.building = building || 0;
@@ -65,9 +65,13 @@
     };
   };
 
-  G.machineStats = function (s, m, M) {
+  G.isFrame = (m) => !!G.chassisById[m.type].bays;
+  G.parentOf = (s, m, byId) => (m.rack ? (byId ? byId.get(m.rack) : s.machines.find((x) => x.id === m.rack)) : null);
+  G.machineCount = (s) => s.machines.filter((m) => !G.isFrame(m)).length;
+  G.machineStats = function (s, m, M, byId) {
     M = M || G.mults(s);
     const ch = G.chassisById[m.type];
+    if (ch.bays) return { cpu: 0, gpu: 0, ramB: 0, gb: 0, tb: 0, power: ch.base, heat: 0, cool: 0, watts: 0, count: {}, status: 'Rack frame', throttle: 1, cpuRate: 0, gpuRate: 0, mixRate: 0 };
     const st = { cpu: 0, gpu: 0, ramB: 0, gb: 0, tb: 0, power: ch.base, heat: 0, cool: 0, watts: 0, count: {} };
     for (const c of G.CAT_ORDER) {
       st.count[c] = 0;
@@ -87,7 +91,8 @@
       }
     }
     st.status = 'ok';
-    if (m.carried) st.status = 'Being carried';
+    const parent = G.parentOf(s, m, byId);
+    if (m.carried || (parent && parent.carried)) st.status = 'Being carried';
     else if (!st.count.cpu) st.status = 'Needs a CPU';
     else if (!st.count.ram) st.status = 'Needs RAM';
     else if (!st.count.ssd) st.status = 'Needs storage';
@@ -99,6 +104,28 @@
     st.gpuRate = ok * st.gpu * st.throttle * M.compute * M.gpu;
     st.mixRate = ok * (st.cpuRate + st.gpuRate) * M.mixed;
     return st;
+  };
+  // A worker is whatever takes a job: a normal machine, a server unit on its own, or a whole rack of
+  // units linked into a cluster (their speed, RAM and storage add up).
+  G.workers = function (s, stats) {
+    const out = [];
+    const byId = new Map(s.machines.map((m) => [m.id, m]));
+    for (const m of s.machines) {
+      if (G.isFrame(m)) {
+        if (!m.cluster) continue;
+        const units = (m.bays || []).map((id) => byId.get(id)).filter(Boolean).map((u) => stats.get(u.id)).filter((st) => st && st.status === 'ok');
+        const st = { status: units.length ? 'ok' : 'No working units', cpuRate: 0, gpuRate: 0, mixRate: 0, gpu: 0, gb: 0, tb: 0, throttle: 1 };
+        for (const u of units) { st.cpuRate += u.cpuRate; st.gpuRate += u.gpuRate; st.mixRate += u.mixRate; st.gpu += u.gpu; st.gb += u.gb; st.tb += u.tb; st.throttle = Math.min(st.throttle, u.throttle); }
+        if (m.carried) st.status = 'Being carried';
+        if (st.status !== 'ok') st.cpuRate = st.gpuRate = st.mixRate = 0;
+        out.push({ id: m.id, obj: m, st, cluster: true });
+        continue;
+      }
+      const parent = m.rack ? byId.get(m.rack) : null;
+      if (parent && parent.cluster) continue;
+      out.push({ id: m.id, obj: m, st: stats.get(m.id) });
+    }
+    return out;
   };
   G.rateFor = (st, kind) => (kind === 'c' ? st.cpuRate : kind === 'g' ? st.gpuRate : st.gpu > 0 ? st.mixRate : 0);
   G.qualifies = (st, job) => G.rateFor(st, job.kind) > 0 && st.gb >= job.minGb && st.tb >= job.minTb;
@@ -125,8 +152,9 @@
 
   function fleetBest(s, M) {
     const best = { c: 0, g: 0, m: 0, gb: 0, tb: 0 };
-    for (const m of s.machines) {
-      const st = G.machineStats(s, m, M);
+    const stats = new Map(s.machines.map((m) => [m.id, G.machineStats(s, m, M)]));
+    for (const w of G.workers(s, stats)) {
+      const st = w.st;
       if (st.status !== 'ok') continue;
       best.c = Math.max(best.c, st.cpuRate); best.g = Math.max(best.g, st.gpuRate);
       best.m = Math.max(best.m, st.gpu > 0 ? st.mixRate : 0);
@@ -172,12 +200,15 @@
   G.tick = function (s, dt, offline) {
     const M = G.mults(s);
     const stats = new Map();
-    for (const m of s.machines) stats.set(m.id, G.machineStats(s, m, M));
+    const mById = new Map(s.machines.map((m) => [m.id, m]));
+    for (const m of s.machines) stats.set(m.id, G.machineStats(s, m, M, mById));
+    const workers = G.workers(s, stats);
+    const wById = new Map(workers.map((w) => [w.id, w]));
     s.gameTime += dt * G.TIME_SCALE;
     s.stats.playTime += dt;
 
-    // Offers appear faster the more machines you run
-    const n = s.machines.length;
+    // Offers appear faster the more workers you run
+    const n = workers.length;
     const maxOffers = 5 + lv(s, 'sales') + Math.min(25, n);
     s.offerTimer -= dt;
     let best = null;
@@ -188,36 +219,35 @@
     for (const o of s.offers) o.expires -= dt;
     s.offers = s.offers.filter((o) => o.expires > 0);
 
-    // Auto-accept: take offers some machine can do, keeping the queue just ahead of the fleet
+    // Auto-accept: take offers some worker can do, keeping the queue just ahead of the fleet
     if (s.autoAccept && lv(s, 'autoaccept')) {
       const waiting = s.queue.filter((j) => j.state === 'queued').length;
-      const idle = s.machines.filter((m) => !m.job && stats.get(m.id).status === 'ok').length;
+      const idle = workers.filter((w) => !w.obj.job && w.st.status === 'ok').length;
       let room = idle + 2 - waiting;
       for (let i = 0; i < s.offers.length && room > 0; i++) {
         const o = s.offers[i];
-        if (s.machines.some((m) => G.qualifies(stats.get(m.id), o))) { G.acceptOffer(s, o.id); i--; room--; }
+        if (workers.some((w) => G.qualifies(w.st, o))) { G.acceptOffer(s, o.id); i--; room--; }
       }
     }
 
-    // Assign queued jobs to idle machines (fastest suitable machine first)
-    const byId = new Map(s.machines.map((m) => [m.id, m]));
+    // Clear jobs from things that are no longer workers (e.g. a unit that just joined a cluster)
+    for (const m of s.machines) if (m.job && !wById.has(m.id)) m.job = null;
     for (const j of s.queue) {
       if (j.state === 'running') {
-        const m = byId.get(j.machine);
-        if (!m || !G.qualifies(stats.get(m.id), j)) { if (m) m.job = null; j.state = 'queued'; j.machine = null; }
+        const w = wById.get(j.machine);
+        if (!w || !G.qualifies(w.st, j) || w.obj.job !== j.id) { if (w && w.obj.job === j.id) w.obj.job = null; j.state = 'queued'; j.machine = null; }
       }
     }
+    // Assign queued jobs to idle workers (fastest suitable first)
     for (const j of s.queue) {
       if (j.state !== 'queued') continue;
-      let bestM = null, bestR = 0;
-      for (const m of s.machines) {
-        if (m.job) continue;
-        const st = stats.get(m.id);
-        if (!G.qualifies(st, j)) continue;
-        const rt = G.rateFor(st, j.kind);
-        if (rt > bestR) { bestR = rt; bestM = m; }
+      let bestW = null, bestR = 0;
+      for (const w of workers) {
+        if (w.obj.job || !G.qualifies(w.st, j)) continue;
+        const rt = G.rateFor(w.st, j.kind);
+        if (rt > bestR) { bestR = rt; bestW = w; }
       }
-      if (bestM) { j.state = 'running'; j.machine = bestM.id; bestM.job = j.id; }
+      if (bestW) { j.state = 'running'; j.machine = bestW.id; bestW.obj.job = j.id; }
     }
 
     // Work, deadlines and pay
@@ -227,21 +257,21 @@
     for (const j of s.queue) {
       j.deadline -= dt;
       if (j.state === 'running') {
-        const m = byId.get(j.machine);
-        j.done += G.rateFor(stats.get(m.id), j.kind) * dt;
+        const w = wById.get(j.machine);
+        j.done += G.rateFor(w.st, j.kind) * dt;
         if (j.done >= j.units) {
           const cash = j.reward * payMult;
           earned += cash;
-          m.job = null;
+          w.obj.job = null;
           s.rep[j.company] = (s.rep[j.company] || 0) + 1;
           s.fame += (1 + G.companies[j.company].size * 0.5) * M.fame;
           s.stats.jobsDone++;
-          if (!offline) G.events.push({ type: 'cash', machine: m.id, amount: cash });
+          if (!offline) G.events.push({ type: 'cash', machine: w.id, amount: cash });
           continue;
         }
       }
       if (j.deadline <= 0) {
-        if (j.machine) { const m = byId.get(j.machine); if (m) m.job = null; }
+        if (j.machine) { const w = wById.get(j.machine); if (w && w.obj.job === j.id) w.obj.job = null; }
         s.rep[j.company] = (s.rep[j.company] || 0) - 2;
         s.fame = Math.max(0, s.fame - 0.5);
         s.stats.jobsFailed++;
@@ -254,12 +284,17 @@
 
     // Electricity: idle machines still sip 30% power
     let watts = 0;
-    for (const m of s.machines) { const st = stats.get(m.id); watts += st.power * (m.job ? 1 : 0.3); }
+    for (const m of s.machines) {
+      const st = stats.get(m.id);
+      const parent = m.rack ? mById.get(m.rack) : null;
+      const busy = m.job || (parent && parent.cluster && parent.job);
+      watts += st.power * (busy ? 1 : 0.3);
+    }
     const bill = watts * G.powerPrice(s, M) * dt;
     s.money = Math.max(0, s.money + earned - bill);
     s.lifetime += earned; s.runEarned += earned;
     G._lastWatts = watts;
-    return { earned, bill, stats };
+    return { earned, bill, stats, workers };
   };
 
   // ---------------------------------------------------------------- player actions
@@ -267,15 +302,18 @@
   G.buyMachine = function (s, type) {
     const ch = G.chassisById[type];
     const price = G.chassisPrice(s, ch);
-    if (s.money < price || s.player.carry || s.machines.length >= G.BUILDINGS[s.building].slots) return null;
+    if (s.money < price || s.player.carry || ch.inRack || (!ch.bays && G.machineCount(s) >= G.BUILDINGS[s.building].slots)) return null;
     s.money -= price;
     const m = makeMachine(type, -1, -1);
     m.carried = true;
+    if (ch.bays) m.bays = new Array(ch.bays).fill(null);
     s.machines.push(m);
     s.player.carry = { t: 'm', id: m.id };
     return m;
   };
   G.sellMachine = function (s, m) {
+    if (m.bays) for (let i = 0; i < m.bays.length; i++) if (m.bays[i]) { const u = s.machines.find((x) => x.id === m.bays[i]); if (u) G.ejectUnit(s, u); }
+    if (m.rack) { const r = G.parentOf(s, m); if (r) r.bays[m.bay] = null; }
     for (const c of G.CAT_ORDER) m.parts[c].forEach((inst, i) => { if (inst) G.uninstall(s, m, c, i); });
     unassign(s, m);
     s.money += G.chassisPrice(s, G.chassisById[m.type]) * G.mults(s).sell;
@@ -288,6 +326,44 @@
     if (j) { j.state = 'queued'; j.machine = null; }
     m.job = null;
   }
+  // ---------------------------------------------------------------- server units and racks
+  G.buyUnit = function (s, rack, bay) {
+    const ch = G.chassisById.unit;
+    const price = G.chassisPrice(s, ch);
+    if (s.money < price || rack.bays[bay] || G.machineCount(s) >= G.BUILDINGS[s.building].slots) return null;
+    s.money -= price;
+    const u = makeMachine('unit', -1, -1);
+    u.rack = rack.id; u.bay = bay;
+    rack.bays[bay] = u.id;
+    s.machines.push(u);
+    return u;
+  };
+  // Pull a unit out of its rack into the spare-units shelf (parts stay inside it)
+  G.ejectUnit = function (s, u) {
+    const r = G.parentOf(s, u);
+    if (r) r.bays[u.bay] = null;
+    unassign(s, u);
+    delete u.rack; delete u.bay;
+    s.machines = s.machines.filter((x) => x !== u);
+    s.spareUnits.push(u);
+  };
+  G.insertUnit = function (s, rack, bay, uid) {
+    const i = s.spareUnits.findIndex((u) => u.id === uid);
+    if (i < 0 || rack.bays[bay] || G.machineCount(s) >= G.BUILDINGS[s.building].slots) return false;
+    const [u] = s.spareUnits.splice(i, 1);
+    u.rack = rack.id; u.bay = bay; u.job = null;
+    rack.bays[bay] = u.id;
+    s.machines.push(u);
+    return true;
+  };
+  G.sellSpareUnit = function (s, uid) {
+    const i = s.spareUnits.findIndex((u) => u.id === uid);
+    if (i < 0) return;
+    const [u] = s.spareUnits.splice(i, 1);
+    for (const c of G.CAT_ORDER) u.parts[c].forEach((inst) => { if (inst) s.inventory[inst.pid] = (s.inventory[inst.pid] || 0) + 1; });
+    s.money += G.chassisPrice(s, G.chassisById.unit) * G.mults(s).sell;
+  };
+
   G.buyPart = function (s, pid, qty) {
     const p = G.partsById[pid];
     qty = qty || 1;
@@ -402,6 +478,29 @@
         s.player.look = s.player.look || G.defaultLook();
         s.needsCreator = true;
         s.v = 2;
+      }
+      if (!s.spareUnits) s.spareUnits = [];
+      if ((saved.v || 1) < 3) {
+        // racks used to be single machines; turn them into frames and move their parts into server units
+        for (const m of [...s.machines]) {
+          const ch = G.chassisById[m.type];
+          if (!ch.bays || m.bays) continue;
+          let cpus = 0;
+          for (const c of G.CAT_ORDER) for (const inst of m.parts[c] || []) if (inst) { s.inventory[inst.pid] = (s.inventory[inst.pid] || 0) + 1; if (c === 'cpu') cpus++; }
+          for (const c of G.CAT_ORDER) m.parts[c] = [];
+          m.bays = new Array(ch.bays).fill(null);
+          m.job = null;
+          const n = Math.min(ch.bays, Math.max(1, Math.ceil(cpus / 2)));
+          for (let i = 0; i < n; i++) {
+            const u = makeMachine('unit', -1, -1);
+            u.rack = m.id; u.bay = i; m.bays[i] = u.id;
+            s.machines.push(u);
+            G.autoFill(s, u);
+          }
+        }
+        for (const j of s.queue) { j.state = 'queued'; j.machine = null; }
+        for (const m of s.machines) m.job = null;
+        s.v = 3;
       }
       if (s.player.carry && !(s.player.carry.t === 'm' ? s.machines : s.decor).some((o) => o.id === s.player.carry.id)) s.player.carry = null;
       return s;

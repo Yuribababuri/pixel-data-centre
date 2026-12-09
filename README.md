@@ -18,7 +18,11 @@ F11 toggles fullscreen and F12 opens dev tools in the desktop app.
   around your building. Every building is randomly generated with enterable rooms: kitchens, bedrooms and
   garages in houses; loading bays and break rooms in warehouses; server halls, cooling plants and control
   rooms in data centres. Furniture can be picked up and moved too.
-- **Machines:** Mini PC, Tower PC, Workstation, Server Rack, GPU Pod and Mega Rack. Each has slots for
+- **Racks:** Server Racks (8 bays) and Mega Racks (16 bays) are empty frames. Buy 1U Server Units from a
+  rack's panel and slot them in; each unit has its own parts and a live activity bar on the rack. Link a
+  rack's units into a cluster to work on one job together (speed, RAM and storage add up), or pull units
+  out to the shelf and move them between racks. Racks, units and machines can be painted any colour.
+- **Machines:** Mini PC, Tower PC, Workstation and GPU Pod. Each has slots for
   CPU, GPU, RAM, storage, coolers and PSUs. Parts can be swapped at any time, and CPU/GPU/RAM can be
   overclocked (OC0 to OC5) for more speed at the cost of power and heat. Too much heat throttles the
   machine; too little PSU wattage stops it.

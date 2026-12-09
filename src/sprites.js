@@ -31,7 +31,7 @@
     const R = (x, y, ww, hh, col) => { c.fillStyle = col; c.fillRect(x, y, ww, hh); };
     const meta = draw(c, R) || {};
     if (!noOutline) outline(cv, '#1b1130');
-    const out = { cv, w, h, leds: meta.leds || [], fans: meta.fans || [], screens: meta.screens || [], glow: meta.glow };
+    const out = { cv, w, h, leds: meta.leds || [], fans: meta.fans || [], screens: meta.screens || [], glow: meta.glow, bays: meta.bays || null };
     cache.set(key, out);
     return out;
   }
@@ -87,18 +87,14 @@
         R(38, 22, 4, 5, '#ff7b9c'); R(42, 23, 1, 2, '#ff7b9c');
         return { screens: [[8, 4, 26, 18]], fans: [[50, 13, 4]], leds: [[57, 21], [57, 23]] };
       });
+      // racks are drawn as empty frames; the renderer paints each installed unit into its bay
       case 'rack': return make(key, 30, 68, (c, R) => {
-        box(R, 0, 0, 30, 68, 6, '#3a4152');
-        R(3, 8, 24, 56, '#1e2230');
-        const leds = [];
-        for (let k = 0; k < 9; k++) {
-          const y = 9 + k * 6;
-          R(4, y, 22, 5, k % 3 === 2 ? L(color, -0.1) : color); R(4, y, 22, 1, L(color, 0.4)); R(4, y + 4, 22, 1, L(color, -0.35));
-          R(6, y + 2, 8, 1, L(color, -0.5)); R(16, y + 2, 1, 1, L(color, -0.5)); R(18, y + 2, 1, 1, L(color, -0.5));
-          leds.push([23, y + 2], [21, y + 2]);
-        }
-        R(3, 8, 1, 56, '#ffffff20'); R(5, 8, 2, 20, '#ffffff10');
-        return { leds };
+        box(R, 0, 0, 30, 68, 6, color);
+        R(3, 8, 24, 56, '#141722');
+        const bays = [];
+        for (let k = 0; k < 8; k++) { const y = 9 + k * 7; R(4, y, 22, 6, '#1e2230'); R(4, y + 5, 22, 1, '#0e1018'); R(3, y + 2, 1, 2, '#5a6070'); R(26, y + 2, 1, 2, '#5a6070'); bays.push([4, y, 22, 6]); }
+        R(3, 8, 1, 56, '#ffffff18');
+        return { bays };
       });
       case 'pod': return make(key, 64, 58, (c, R) => {
         box(R, 0, 0, 64, 58, 8, color);
@@ -110,21 +106,17 @@
         R(6, 3, 52, 2, L(color, 0.55));
         return { fans, leds, glow: '#b48cff' };
       });
-      case 'mega': return make(key, 64, 80, (c, R) => {
-        const leds = [];
+      case 'mega': return make(key, 64, 68, (c, R) => {
+        const bays = [];
         for (let rr = 0; rr < 2; rr++) {
           const x = rr * 32;
-          box(R, x, 0, 31, 80, 6, '#2c3242');
-          R(x + 3, 8, 25, 68, '#151925');
-          for (let k = 0; k < 11; k++) {
-            const y = 9 + k * 6;
-            R(x + 4, y, 23, 5, color); R(x + 4, y, 23, 1, L(color, 0.45)); R(x + 4, y + 4, 23, 1, L(color, -0.4));
-            R(x + 6, y + 2, 10, 1, L(color, -0.55));
-            leds.push([x + 24, y + 2], [x + 21, y + 2], [x + 18, y + 2]);
-          }
-          R(x + 3, 8, 1, 68, '#ffffff22');
+          box(R, x, 0, 31, 68, 6, color);
+          R(x + 3, 8, 25, 56, '#141722');
+          for (let k = 0; k < 8; k++) { const y = 9 + k * 7; R(x + 4, y, 23, 6, '#1e2230'); R(x + 4, y + 5, 23, 1, '#0e1018'); bays.push([x + 4, y, 23, 6]); }
+          R(x + 3, 8, 1, 56, '#ffffff18');
         }
-        return { leds, glow: '#6cc3ff' };
+        R(29, 2, 6, 2, '#6cc3ff');
+        return { bays };
       });
     }
     return make(key, ch.w * 32, 32, (c, R) => box(R, 0, 0, ch.w * 32, 32, 6, color));

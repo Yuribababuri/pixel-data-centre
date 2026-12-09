@@ -176,11 +176,15 @@
     { id: 'mini', name: 'Mini PC', w: 1, h: 1, price: 40, base: 10, slots: { cpu: 1, gpu: 0, ram: 1, ssd: 1, cool: 1, psu: 1 }, unlock: 0, color: '#f6e7c1' },
     { id: 'tower', name: 'Tower PC', w: 1, h: 1, price: 180, base: 20, slots: { cpu: 1, gpu: 1, ram: 2, ssd: 1, cool: 2, psu: 1 }, unlock: 0, color: '#c8d6ff' },
     { id: 'work', name: 'Workstation', w: 2, h: 1, price: 2500, base: 40, slots: { cpu: 2, gpu: 2, ram: 4, ssd: 2, cool: 3, psu: 2 }, unlock: 2, color: '#ffd1dc' },
-    { id: 'rack', name: 'Server Rack', w: 1, h: 1, price: 60000, base: 80, slots: { cpu: 4, gpu: 4, ram: 8, ssd: 4, cool: 4, psu: 3 }, unlock: 5, color: '#b9f3e4' },
+    // Racks are empty frames with bays; Server Units are bought separately and slotted into the bays.
+    { id: 'rack', name: 'Server Rack', w: 1, h: 1, price: 15000, base: 20, slots: { cpu: 0, gpu: 0, ram: 0, ssd: 0, cool: 0, psu: 0 }, bays: 8, unlock: 5, color: '#3a4152' },
     { id: 'pod', name: 'GPU Pod', w: 2, h: 1, price: 4e6, base: 200, slots: { cpu: 4, gpu: 10, ram: 12, ssd: 4, cool: 8, psu: 6 }, unlock: 9, color: '#e1c6ff' },
-    { id: 'mega', name: 'Mega Rack', w: 2, h: 1, price: 2e8, base: 400, slots: { cpu: 12, gpu: 12, ram: 24, ssd: 10, cool: 12, psu: 8 }, unlock: 13, color: '#fff3a8' },
+    { id: 'mega', name: 'Mega Rack', w: 2, h: 1, price: 3e7, base: 40, slots: { cpu: 0, gpu: 0, ram: 0, ssd: 0, cool: 0, psu: 0 }, bays: 16, unlock: 13, color: '#2c3242' },
+    { id: 'unit', name: 'Server Unit (1U)', w: 0, h: 0, price: 6000, base: 15, slots: { cpu: 2, gpu: 1, ram: 4, ssd: 2, cool: 1, psu: 1 }, unlock: 5, color: '#ffd166', inRack: true },
   ];
   G.chassisById = Object.fromEntries(G.CHASSIS.map((c) => [c.id, c]));
+  // colours the player can paint machines, racks and server units
+  G.PAINT = ['#ffd166', '#ff7b9c', '#5ee6c8', '#6cc3ff', '#9b7bff', '#ff9f43', '#7dd87d', '#f4f4f8', '#e63946', '#3a4152', '#2c3242', '#c8d6ff', '#f6e7c1', '#e1c6ff', '#b9f3e4'];
 
   // ---------------------------------------------------------------- Buildings (prestige ladder)
   // Each move (prestige) generates a fresh random floor plan in the next building style.
