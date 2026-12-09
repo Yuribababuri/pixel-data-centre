@@ -39,6 +39,9 @@ F11 toggles fullscreen and F12 opens dev tools in the desktop app.
   get.geojs.io) or type a town. Current conditions come from Open-Meteo (free, no key) every 15 minutes:
   rain, drizzle, snow, fog, cloud and thunderstorms show outside and in the windows. Cold days give +5–15%
   cooling, hot days cost up to 15%. Off by default; nothing is sent anywhere while it's off.
+- **Characters:** soft, rounded chibi with gender, 6 body shapes, 3 heights, 12 hair styles and more. The
+  wardrobe (Stats, or press E at any wardrobe) is also a clothes shop: 310 items across tops, bottoms, shoes,
+  hats and accessories (54–72 of each), from parody brands. Try things on for free, buy what you like.
 - **Sound:** every sound is synthesised live with the Web Audio API (no audio files). Rain, wind, hail,
   thunder after each lightning flash, birds by day and crickets on warm nights all follow the real weather's
   severity. Computers hum, spin their fans up when busy or hot, click their drives and chirp data blips,

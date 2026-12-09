@@ -13,6 +13,7 @@
       stats: { jobsDone: 0, jobsFailed: 0, playTime: 0, prestiges: 0, bestIncome: 0 },
       seenTips: {}, layout: null, decor: [], spareUnits: [], weatherCfg: { mode: 'off' },
       player: { x: 0, y: 0, dir: 'down', carry: null, name: '', look: G.defaultLook() },
+      wardrobe: [],
     };
     s.building = building || 0;
     G.world.newLayout(s);
@@ -440,7 +441,7 @@
     const nb = G.nextBuilding(s);
     if (!nb || s.money < nb.price) return false;
     const gained = G.starsFor(s);
-    const keep = { lifetime: s.lifetime, fame: s.fame, stars: s.stars + gained, building: s.building + 1, rep: s.rep, discovered: s.discovered, stats: s.stats, gameTime: s.gameTime, seenTips: s.seenTips, weatherCfg: s.weatherCfg, sound: s.sound };
+    const keep = { lifetime: s.lifetime, fame: s.fame, stars: s.stars + gained, building: s.building + 1, rep: s.rep, discovered: s.discovered, stats: s.stats, gameTime: s.gameTime, seenTips: s.seenTips, weatherCfg: s.weatherCfg, sound: s.sound, wardrobe: s.wardrobe };
     const look = s.player.look, name = s.player.name;
     const fresh = G.newState(keep.building);
     Object.assign(s, fresh, keep);
@@ -482,6 +483,7 @@
       if (!s.spareUnits) s.spareUnits = [];
       if (!s.weatherCfg) s.weatherCfg = { mode: 'off' };
       s.player.look = G.fixLook(s.player.look);
+      G.fixWardrobe(s);
       if ((saved.v || 1) < 3) {
         // racks used to be single machines; turn them into frames and move their parts into server units
         for (const m of [...s.machines]) {

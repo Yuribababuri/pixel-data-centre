@@ -268,7 +268,7 @@
     <h3>Save</h3><p class="sub">The game saves itself every 15 seconds and when you close it. Time keeps ticking while you are away (up to 24h, at reduced pay).</p>
     <h3>Real weather</h3>${weatherBox()}
     <h3>Sound</h3>${soundBox()}
-    <h3>Character</h3><div class="row">${btn('editchar', '👤 Edit character')}</div>
+    <h3>Character</h3><div class="row">${btn('editchar', '👗 Wardrobe & clothes shop')}</div>
     <div class="row wrap">${btn('save', 'Save now')}${btn('export', 'Export')}${btn('import', 'Import')}${btn('wipe', 'Reset game', '', 'danger')}</div>
     <h3>Time</h3><p class="sub">1 real day = 2 in-game days. Electricity is cheaper at night (20:00–06:00).</p>`;
     return h;
@@ -401,7 +401,7 @@
       case 'ejectbay': { const u = S.machines.find((x) => x.id === d.id); if (u) G.ejectUnit(S, u); break; }
       case 'eject': if (m && m.rack) { const r = m.rack; G.ejectUnit(S, m); ui.selected = r; G.toast('Unit moved to the shelf (🗄️ Storage tab).'); } break;
       case 'sellunit': G.sellSpareUnit(S, d.id); break;
-      case 'cc': case 'cctab': case 'ccrandom': case 'ccdone': G.player.onCreator(S, d); return;
+      case 'cc': case 'cctab': case 'ccwear': case 'ccbuy': case 'ccrandom': case 'ccdone': G.player.onCreator(S, d); return;
       case 'editchar': G.player.openCreator(S, false); return;
       case 'select': ui.selected = d.id; ui.picker = null; break;
       case 'shopcat': ui.shopCat = d.cat; ui.shopBrand = ''; break;

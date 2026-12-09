@@ -92,6 +92,7 @@
     if (!t) return;
     if (t.t === 'm') { G.ui.selected = t.o.id; G.ui.picker = null; G.ui.inspDirty = true; return; }
     const D = G.DECOR[t.o.kind];
+    if (t.o.kind === 'wardrobe') { P.openCreator(s, false, 'top'); return; }
     G.render.say(s, D.say[Math.floor(Math.random() * D.say.length)]);
   };
 
@@ -130,49 +131,103 @@
     const sp = G.sprites.person(s.player.look, dir, 1 + (previewDir % 2));
     x.drawImage(sp.cv, c.width / 2 - sp.cv.width * 2.5, c.height - 22 - sp.cv.height * 5 + 5, sp.cv.width * 5, sp.cv.height * 5);
   }
-  let ccTab = 'look';
-  const LIM = { skin: 'skin', hair: 'hair', hairStyle: 'hairStyle', eyes: 'eyes', eyeStyle: 'eyeStyle', face: 'face', facial: 'facial', top: 'top', bottom: 'bottom', hat: 'hat', acc: 'acc' };
-  const listFor = (k) => G.LOOK[LIM[k] || 'colors'];
-  P.openCreator = function (s, first) {
+  let ccTab = 'look', saved = null;
+  const TABS = [['look', 'Body'], ['face', 'Face & hair'], ['top', 'Tops'], ['bottom', 'Bottoms'], ['shoe', 'Shoes'], ['hat', 'Hats'], ['acc', 'Extras']];
+  const COLKEYS = { top: [['topCol', 'Main colour'], ['topCol2', 'Pattern & trim colour']], bottom: [['bottomCol', 'Colour']], shoe: [['shoes', 'Colour']], hat: [['hatCol', 'Colour']], acc: [['accCol', 'Colour']] };
+  // the part of the character each clothing thumbnail shows
+  function cropFor(slot, look) {
+    const l = G.sprites.personLayout(look);
+    const y0 = { top: l.tTop - 3, bottom: l.hipY - 3, shoe: 28, hat: Math.max(0, l.hTop - 9), acc: l.hTop + 3 }[slot];
+    return { x: 1, y: Math.max(0, y0), w: 26, h: 18 };
+  }
+  function drawThumbs(s) {
+    for (const cv of document.querySelectorAll('canvas.thumb')) {
+      const slot = cv.dataset.slot, i = +cv.dataset.i;
+      const look = Object.assign({}, s.player.look, { [slot]: i });
+      const sp = G.sprites.person(look, 'down', 0), cr = cropFor(slot, look);
+      const x = cv.getContext('2d');
+      x.imageSmoothingEnabled = false;
+      x.drawImage(sp.cv, cr.x, cr.y, cr.w, cr.h, 0, 0, cr.w * 2, cr.h * 2);
+    }
+  }
+  function unowned(s) { return G.WEAR_SLOTS.filter((k) => !G.ownsWear(s, k, s.player.look[k])); }
+  P.openCreator = function (s, first, tab) {
     s.player.look = G.fixLook(s.player.look);
+    G.fixWardrobe(s);
+    saved = Object.assign({}, s.player.look);
+    ccTab = tab || 'look';
+    render(s, first);
+  };
+  function render(s, first) {
+    const box = document.querySelector('.ccopts'), scroll = box ? box.scrollTop : 0;
     const L = s.player.look, LK = G.LOOK;
     const sw = (k, label, arr) => `<div class="ccrow"><span>${label}</span><div class="sw">${(arr || LK.colors).map((c, i) => `<button class="swatch ${L[k] === i ? 'on' : ''}" style="background:${c}" data-act="cc" data-k="${k}" data-v="${i}"></button>`).join('')}</div></div>`;
     const cyc = (k, label) => `<div class="ccrow"><span>${label}</span><div class="sw">${LK[k].map((v, i) => `<button class="btn small ${L[k] === i ? 'on' : 'ghost'}" data-act="cc" data-k="${k}" data-v="${i}">${v}</button>`).join('')}</div></div>`;
-    const tabs = { look: 'Look', clothes: 'Clothes', extras: 'Extras' };
     let body = '';
     if (ccTab === 'look') body = `<div class="ccrow"><span>Name</span><input id="ccName" maxlength="16" value="${G.esc(s.player.name || '')}" placeholder="Your name"></div>
-      ${sw('skin', 'Skin', LK.skin)}${cyc('hairStyle', 'Hair style')}${sw('hair', 'Hair colour', LK.hair)}${cyc('eyeStyle', 'Eyes')}${sw('eyes', 'Eye colour', LK.eyes)}${cyc('face', 'Cheeks')}${cyc('facial', 'Facial hair')}`;
-    if (ccTab === 'clothes') body = `${cyc('top', 'Top')}${sw('topCol', 'Top colour')}${sw('topCol2', 'Trim colour')}${cyc('bottom', 'Bottoms')}${sw('bottomCol', 'Bottoms colour')}${sw('shoes', 'Shoes')}`;
-    if (ccTab === 'extras') body = `${cyc('hat', 'Hat')}${sw('hatCol', 'Hat colour')}${cyc('acc', 'Accessory')}${sw('accCol', 'Accessory colour')}`;
-    G.modal(`<h2>${first ? 'Create your character' : 'Edit character'}</h2>
-      <div class="row">${Object.entries(tabs).map(([k, v]) => `<button class="btn small ${ccTab === k ? 'on' : 'ghost'}" data-act="cctab" data-k="${k}">${v}</button>`).join('')}</div>
-      <div class="cc"><canvas id="ccPreview" width="150" height="220"></canvas><div class="ccopts">${body}</div></div>
+      ${cyc('gender', 'Gender')}${cyc('body', 'Body shape')}${cyc('height', 'Height')}${sw('skin', 'Skin', LK.skin)}`;
+    else if (ccTab === 'face') body = `${cyc('hairStyle', 'Hair style')}${sw('hair', 'Hair colour', LK.hair)}${cyc('eyeStyle', 'Eyes')}${sw('eyes', 'Eye colour', LK.eyes)}${cyc('face', 'Cheeks')}${cyc('facial', 'Facial hair')}`;
+    else {
+      const slot = ccTab, list = G.WEAR[slot];
+      const owned = list.filter((w, i) => G.ownsWear(s, slot, i)).length;
+      body = COLKEYS[slot].map(([k, label]) => sw(k, label)).join('') + `<div class="ccrow"><span>${G.WEAR_NAME[slot]}: ${owned} of ${list.length} owned. Click to try on.</span></div>`;
+      const groups = [];
+      list.forEach((w, i) => { let g = groups.find((x) => x.cut === w.cut); if (!g) groups.push((g = { cut: w.cut, items: [] })); g.items.push(i); });
+      body += groups.map((g) => `<div class="ccrow"><span>${g.cut === 'none' ? 'None' : g.cut[0].toUpperCase() + g.cut.slice(1)}</span><div class="sw">${g.items.map((i) => {
+        const w = list[i], own = G.ownsWear(s, slot, i);
+        return `<button class="wear ${L[slot] === i ? 'on' : ''} ${own ? '' : 'locked'}" data-act="ccwear" data-k="${slot}" data-v="${i}" title="${G.esc((w.brand ? w.brand + ' · ' : '') + w.name)}${own ? '' : ' · ' + G.money(w.price, 0)}"><canvas class="thumb" data-slot="${slot}" data-i="${i}" width="52" height="36"></canvas><i>${own ? (L[slot] === i ? '✓ wearing' : 'owned') : G.money(w.price, 0)}</i></button>`;
+      }).join('')}</div></div>`).join('');
+    }
+    // try-on bar: items you're wearing but haven't bought yet
+    const tryOn = unowned(s);
+    const cost = tryOn.reduce((a, k) => a + G.WEAR[k][L[k]].price, 0);
+    const bar = tryOn.length ? `<div class="tryon">👗 Trying on: ${tryOn.map((k) => { const w = G.WEAR[k][L[k]]; return `<b>${G.esc(w.brand)} ${G.esc(w.name)}</b> ${G.money(w.price, 0)}`; }).join(', ')}
+      <span class="dim">They come off when you press ${first ? "Let's go" : 'Done'} unless you buy them.</span>
+      ${G.btnHtml('ccbuy', `Buy for ${G.money(cost, 0)}`, s.money >= cost ? '' : 'ghost')}</div>` : '';
+    G.modal(`<h2>${first ? 'Create your character' : 'Wardrobe & clothes shop'} <span class="dim small">· cash ${G.money(s.money, 0)}</span></h2>
+      <div class="row wrap">${TABS.map(([k, v]) => `<button class="btn small ${ccTab === k ? 'on' : 'ghost'}" data-act="cctab" data-k="${k}">${v}</button>`).join('')}</div>
+      <div class="cc"><canvas id="ccPreview" width="150" height="260"></canvas><div class="ccopts">${body}</div></div>
+      ${bar}
       <div class="row end">${G.btnHtml('ccrandom', '🎲 Random', 'ghost')}${G.btnHtml('ccdone', first ? "Let's go!" : 'Done')}</div>`);
-    document.getElementById('modal').dataset.first = first ? '1' : '';
+    const m = document.getElementById('modal');
+    m.dataset.first = first ? '1' : '';
+    const nb = document.querySelector('.ccopts'); if (nb) nb.scrollTop = scroll;
     drawPreview(s);
+    drawThumbs(s);
     if (!previewTimer) previewTimer = setInterval(() => { previewDir++; drawPreview(s); }, 180);
-  };
+  }
   P.onCreator = function (s, d) {
     const nameEl = document.getElementById('ccName');
     if (nameEl) s.player.name = nameEl.value.trim().slice(0, 16);
     const first = document.getElementById('modal').dataset.first === '1';
-    if (d.act === 'cc') s.player.look[d.k] = +d.v;
+    const L = s.player.look;
+    if (d.act === 'cc' || d.act === 'ccwear') L[d.k] = +d.v;
     if (d.act === 'cctab') ccTab = d.k;
+    if (d.act === 'ccbuy') {
+      const tryOn = unowned(s), cost = tryOn.reduce((a, k) => a + G.WEAR[k][L[k]].price, 0);
+      if (s.money < cost) G.toast(`You need ${G.money(cost - s.money, 0)} more for that.`, 'bad');
+      else { for (const k of tryOn) G.buyWear(s, k, L[k]); G.toast(`🛍️ Bought ${tryOn.length} item${tryOn.length > 1 ? 's' : ''}! Looking sharp.`, 'good'); saved = Object.assign({}, L); }
+    }
     if (d.act === 'ccrandom') {
-      const L = {};
-      for (const k of Object.keys(G.defaultLook())) L[k] = Math.floor(Math.random() * listFor(k).length);
-      // keep it wearable: fewer hats/facial hair, and readable trim
-      if (Math.random() < 0.5) L.hat = 0;
-      if (Math.random() < 0.6) L.facial = 0;
-      if (L.skin === 6 && Math.random() < 0.8) L.skin = Math.floor(Math.random() * 6);
-      s.player.look = G.fixLook(L);
+      const R = (n) => Math.floor(Math.random() * n);
+      const keep = { gender: L.gender, body: L.body, height: L.height };
+      const nl = {};
+      for (const k of Object.keys(G.defaultLook())) nl[k] = R(G.lookOptions(k).length);
+      for (const k of G.WEAR_SLOTS) { const own = G.WEAR[k].map((w, i) => i).filter((i) => G.ownsWear(s, k, i)); nl[k] = own[R(own.length)]; }
+      if (Math.random() < 0.5) nl.hat = 0;
+      if (Math.random() < 0.6 || nl.gender === 0) nl.facial = 0;
+      if (nl.skin >= 7 && Math.random() < 0.8) nl.skin = R(7);
+      // on the Body tab, random rolls everything; elsewhere it keeps your body
+      s.player.look = G.fixLook(Object.assign(nl, ccTab === 'look' ? {} : keep));
     }
     if (d.act === 'ccdone') {
+      // take off anything not bought
+      for (const k of unowned(s)) L[k] = G.ownsWear(s, k, saved[k]) ? saved[k] : G.defaultLook()[k];
       document.getElementById('modal').classList.add('hidden');
       G.save(s);
       if (first && G.onCreatorDone) G.onCreatorDone();
       return;
     }
-    P.openCreator(s, first);
+    render(s, first);
   };
 })(window.G);

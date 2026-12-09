@@ -30,7 +30,7 @@
     setTimeout(() => el.remove(), ms);
   }
   R.spawnFloater = (m, text, color) => { const c = G.chassisById[m.type]; domText((m.x + c.w / 2) * T, m.y * T - 30, text, 'floater', color, 1600); };
-  R.say = (s, text) => domText(s.player.x, s.player.y - 44, text, 'bubble', null, 2600);
+  R.say = (s, text) => domText(s.player.x, s.player.y - 50, text, 'bubble', null, 2600);
 
   // ---------------------------------------------------------------- static layer (floors, walls)
   const GROUND = { suburb: ['#7ec850', '#72bb46'], city: ['#5f6470', '#585d69'], park: ['#86cf5a', '#79c14f'], mountain: ['#717688', '#686d7e'], arctic: ['#eef6ff', '#dde9f6'], moon: ['#8f8f9c', '#84848f'] };
@@ -485,7 +485,7 @@
     const p = s.player;
     const frame = p.moving ? 1 + (Math.floor(time * (p.running ? 12 : 8)) % 2) : 0;
     const sp = SP.person(p.look || G.defaultLook(), p.dir, frame);
-    const x = Math.round(p.x - 13 - cam.x), y = Math.round(p.y - 38 - cam.y);
+    const x = Math.round(p.x - 14 - cam.x), y = Math.round(p.y - 44 - cam.y);
     ctx.fillStyle = 'rgba(20,10,40,0.28)';
     ctx.beginPath(); ctx.ellipse(p.x - cam.x, p.y - 1 - cam.y, 9, 3.5, 0, 0, Math.PI * 2); ctx.fill();
     ctx.drawImage(sp.cv, x, y);
@@ -495,7 +495,7 @@
         const csp = p.carry.t === 'm' ? SP.machine(ob.type, ob.color || G.chassisById[ob.type].color) : SP.decor(ob.kind);
         const k = Math.min(1, 30 / csp.w, 32 / csp.h);
         const bob = Math.floor(time * 4) % 2;
-        ctx.drawImage(csp.cv, Math.round(p.x - (csp.cv.width * k) / 2 - cam.x), Math.round(p.y - 34 - csp.cv.height * k - cam.y + bob), Math.round(csp.cv.width * k), Math.round(csp.cv.height * k));
+        ctx.drawImage(csp.cv, Math.round(p.x - (csp.cv.width * k) / 2 - cam.x), Math.round(p.y - 38 - csp.cv.height * k - cam.y + bob), Math.round(csp.cv.width * k), Math.round(csp.cv.height * k));
       }
     }
   }
