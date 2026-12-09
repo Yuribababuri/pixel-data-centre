@@ -481,6 +481,7 @@
       }
       if (!s.spareUnits) s.spareUnits = [];
       if (!s.weatherCfg) s.weatherCfg = { mode: 'off' };
+      s.player.look = G.fixLook(s.player.look);
       if ((saved.v || 1) < 3) {
         // racks used to be single machines; turn them into frames and move their parts into server units
         for (const m of [...s.machines]) {

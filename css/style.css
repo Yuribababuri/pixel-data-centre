@@ -112,7 +112,7 @@ textarea { height: 120px; font-size: 10px; word-break: break-all; }
 @keyframes pop { from { transform: translate(-50%, -90%) scale(0.7); opacity: 0; } }
 .cc { display: flex; gap: 14px; align-items: flex-start; }
 #ccPreview { background: radial-gradient(circle at 50% 60%, #4d3e6e, #2b2240); border: 3px solid var(--line); border-radius: 6px; image-rendering: pixelated; flex: none; }
-.ccopts { flex: 1; }
+.ccopts { flex: 1; min-height: 300px; max-height: 360px; overflow: auto; }
 .ccrow { margin: 6px 0; }
 .ccrow > span { display: block; font-family: var(--pixel); font-size: 7px; color: var(--dim); margin-bottom: 4px; }
 .sw { display: flex; flex-wrap: wrap; gap: 4px; }

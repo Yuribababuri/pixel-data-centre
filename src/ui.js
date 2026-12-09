@@ -274,7 +274,7 @@
     if (cfg.mode === 'auto') h += `<p class="sub">Auto-detect finds your rough location from your internet connection (via get.geojs.io).</p>`;
     if (cfg.mode !== 'off') {
       if (now.error) h += `<div class="note small bad">Couldn't get the weather: ${G.esc(now.error)}. Will retry shortly.</div>`;
-      else if (now.updated) h += `<div class="note small">${G.weather.ICON[now.type]} <b>${G.weather.NAME[now.type]}</b>, ${Math.round(now.temp)}°C in ${G.esc(now.place)}${k !== 1 ? ` · cooling ${k > 1 ? '+' : ''}${Math.round((k - 1) * 100)}%` : ''}</div>`;
+      else if (now.updated) h += `<div class="note small">${G.weather.ICON[now.type]} <b>${G.weather.label(now)}</b>, ${Math.round(now.temp)}°C in ${G.esc(now.place)}<br><span class="dim">Wind ${Math.round(now.windKmh || 0)} km/h (gusts ${Math.round(now.gusts || 0)}) · ${now.precip ? now.precip + ' mm/h · ' : ''}visibility ${now.visibility >= 10000 ? '10+ km' : (now.visibility / 1000).toFixed(1) + ' km'}</span>${k !== 1 ? `<br>Cooling ${k > 1 ? '+' : ''}${Math.round((k - 1) * 100)}% from the outside air` : ''}</div>`;
       else h += `<div class="note small">Checking the sky…</div>`;
     }
     return h;
@@ -388,7 +388,7 @@
       case 'ejectbay': { const u = S.machines.find((x) => x.id === d.id); if (u) G.ejectUnit(S, u); break; }
       case 'eject': if (m && m.rack) { const r = m.rack; G.ejectUnit(S, m); ui.selected = r; G.toast('Unit moved to the shelf (🗄️ Storage tab).'); } break;
       case 'sellunit': G.sellSpareUnit(S, d.id); break;
-      case 'cc': case 'ccrandom': case 'ccdone': G.player.onCreator(S, d); return;
+      case 'cc': case 'cctab': case 'ccrandom': case 'ccdone': G.player.onCreator(S, d); return;
       case 'editchar': G.player.openCreator(S, false); return;
       case 'select': ui.selected = d.id; ui.picker = null; break;
       case 'shopcat': ui.shopCat = d.cat; ui.shopBrand = ''; break;
@@ -483,7 +483,8 @@
     $('#tStars').textContent = S.stars;
     $('#tFame').textContent = G.fmt(S.fame, 0);
     const wn = G.weather.now;
-    $('#tWeather').textContent = S.weatherCfg.mode === 'off' ? 'Off' : wn.updated && !wn.error ? `${G.weather.ICON[wn.type]} ${Math.round(wn.temp)}°C` : wn.error ? '⚠ offline' : '…';
+    $('#tWeatherBox').title = S.weatherCfg.mode === 'off' ? 'Real weather is off. Click to turn it on.' : wn.updated && !wn.error ? `${G.weather.label(wn)}, ${Math.round(wn.temp)}°C in ${wn.place}` : '';
+    $('#tWeather').textContent = S.weatherCfg.mode === 'off' ? 'Off' : wn.updated && !wn.error ? `${G.weather.ICON[wn.type]} ${Math.round(wn.temp)}°C ${wn.intensity >= 0.65 && wn.type !== 'cloudy' && wn.type !== 'clear' ? '!' : ''}` : wn.error ? '⚠ offline' : '…';
     $('#tBuilding').textContent = G.BUILDINGS[S.building].name;
   };
 })(window.G);

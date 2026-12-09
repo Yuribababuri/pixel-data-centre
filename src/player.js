@@ -126,15 +126,23 @@
     const sp = G.sprites.person(s.player.look, dir, 1 + (previewDir % 2));
     x.drawImage(sp.cv, c.width / 2 - sp.cv.width * 2.5, c.height - 22 - sp.cv.height * 5 + 5, sp.cv.width * 5, sp.cv.height * 5);
   }
+  let ccTab = 'look';
+  const LIM = { skin: 'skin', hair: 'hair', hairStyle: 'hairStyle', eyes: 'eyes', eyeStyle: 'eyeStyle', face: 'face', facial: 'facial', top: 'top', bottom: 'bottom', hat: 'hat', acc: 'acc' };
+  const listFor = (k) => G.LOOK[LIM[k] || 'colors'];
   P.openCreator = function (s, first) {
+    s.player.look = G.fixLook(s.player.look);
     const L = s.player.look, LK = G.LOOK;
-    const sw = (k, arr) => `<div class="ccrow"><span>${{ skin: 'Skin', hair: 'Hair colour', shirt: 'Top', pants: 'Bottoms' }[k]}</span><div class="sw">${arr.map((c, i) => `<button class="swatch ${L[k] === i ? 'on' : ''}" style="background:${c}" data-act="cc" data-k="${k}" data-v="${i}"></button>`).join('')}</div></div>`;
-    const cyc = (k, arr, label) => `<div class="ccrow"><span>${label}</span><div class="sw">${arr.map((v, i) => `<button class="btn small ${L[k] === i ? 'on' : 'ghost'}" data-act="cc" data-k="${k}" data-v="${i}">${v}</button>`).join('')}</div></div>`;
+    const sw = (k, label, arr) => `<div class="ccrow"><span>${label}</span><div class="sw">${(arr || LK.colors).map((c, i) => `<button class="swatch ${L[k] === i ? 'on' : ''}" style="background:${c}" data-act="cc" data-k="${k}" data-v="${i}"></button>`).join('')}</div></div>`;
+    const cyc = (k, label) => `<div class="ccrow"><span>${label}</span><div class="sw">${LK[k].map((v, i) => `<button class="btn small ${L[k] === i ? 'on' : 'ghost'}" data-act="cc" data-k="${k}" data-v="${i}">${v}</button>`).join('')}</div></div>`;
+    const tabs = { look: 'Look', clothes: 'Clothes', extras: 'Extras' };
+    let body = '';
+    if (ccTab === 'look') body = `<div class="ccrow"><span>Name</span><input id="ccName" maxlength="16" value="${G.esc(s.player.name || '')}" placeholder="Your name"></div>
+      ${sw('skin', 'Skin', LK.skin)}${cyc('hairStyle', 'Hair style')}${sw('hair', 'Hair colour', LK.hair)}${cyc('eyeStyle', 'Eyes')}${sw('eyes', 'Eye colour', LK.eyes)}${cyc('face', 'Cheeks')}${cyc('facial', 'Facial hair')}`;
+    if (ccTab === 'clothes') body = `${cyc('top', 'Top')}${sw('topCol', 'Top colour')}${sw('topCol2', 'Trim colour')}${cyc('bottom', 'Bottoms')}${sw('bottomCol', 'Bottoms colour')}${sw('shoes', 'Shoes')}`;
+    if (ccTab === 'extras') body = `${cyc('hat', 'Hat')}${sw('hatCol', 'Hat colour')}${cyc('acc', 'Accessory')}${sw('accCol', 'Accessory colour')}`;
     G.modal(`<h2>${first ? 'Create your character' : 'Edit character'}</h2>
-      <div class="cc"><canvas id="ccPreview" width="150" height="200"></canvas><div class="ccopts">
-      <div class="ccrow"><span>Name</span><input id="ccName" maxlength="16" value="${G.esc(s.player.name || '')}" placeholder="Your name"></div>
-      ${sw('skin', LK.skin)}${cyc('hairStyle', LK.hairStyle, 'Hair style')}${sw('hair', LK.hair)}${sw('shirt', LK.shirt)}${sw('pants', LK.pants)}${cyc('extra', LK.extra, 'Extra')}
-      </div></div>
+      <div class="row">${Object.entries(tabs).map(([k, v]) => `<button class="btn small ${ccTab === k ? 'on' : 'ghost'}" data-act="cctab" data-k="${k}">${v}</button>`).join('')}</div>
+      <div class="cc"><canvas id="ccPreview" width="150" height="220"></canvas><div class="ccopts">${body}</div></div>
       <div class="row end">${G.btnHtml('ccrandom', '🎲 Random', 'ghost')}${G.btnHtml('ccdone', first ? "Let's go!" : 'Done')}</div>`);
     document.getElementById('modal').dataset.first = first ? '1' : '';
     drawPreview(s);
@@ -145,7 +153,16 @@
     if (nameEl) s.player.name = nameEl.value.trim().slice(0, 16);
     const first = document.getElementById('modal').dataset.first === '1';
     if (d.act === 'cc') s.player.look[d.k] = +d.v;
-    if (d.act === 'ccrandom') for (const k of Object.keys(G.LOOK)) s.player.look[k] = Math.floor(Math.random() * G.LOOK[k].length);
+    if (d.act === 'cctab') ccTab = d.k;
+    if (d.act === 'ccrandom') {
+      const L = {};
+      for (const k of Object.keys(G.defaultLook())) L[k] = Math.floor(Math.random() * listFor(k).length);
+      // keep it wearable: fewer hats/facial hair, and readable trim
+      if (Math.random() < 0.5) L.hat = 0;
+      if (Math.random() < 0.6) L.facial = 0;
+      if (L.skin === 6 && Math.random() < 0.8) L.skin = Math.floor(Math.random() * 6);
+      s.player.look = G.fixLook(L);
+    }
     if (d.act === 'ccdone') {
       document.getElementById('modal').classList.add('hidden');
       G.save(s);
