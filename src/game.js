@@ -5,20 +5,25 @@
   const PAY = { c: 0.04, g: 0.018, m: 0.024 }; // $ per compute unit by job kind
   const POWER_PRICE = 0.0015; // $ per watt per real second (daytime)
 
-  G.newState = function () {
+  G.newState = function (building) {
     const s = {
-      v: 1, money: 120, lifetime: 0, runEarned: 0, fame: 0, stars: 0, building: 0,
+      v: 2, money: 120, lifetime: 0, runEarned: 0, fame: 0, stars: 0, building: 0,
       machines: [], inventory: {}, research: {}, offers: [], queue: [], rep: {}, discovered: {},
       gameTime: 8 * 3600, lastSave: Date.now(), autoAccept: false, offerTimer: 0, unlockedFloor: 0,
       stats: { jobsDone: 0, jobsFailed: 0, playTime: 0, prestiges: 0, bestIncome: 0 },
-      seenTips: {},
+      seenTips: {}, layout: null, decor: [],
+      player: { x: 0, y: 0, dir: 'down', carry: null, name: '', look: G.defaultLook() },
     };
+    s.building = building || 0;
+    G.world.newLayout(s);
     giveStarterKit(s);
     return s;
   };
 
   function giveStarterKit(s) {
-    const m = makeMachine('mini', 2, 1);
+    const st = G.player.standTile(s.player);
+    const spot = G.world.findNear(s, 1, 1, st.x + 1, st.y - 1);
+    const m = makeMachine('mini', spot.x, spot.y);
     const pick = (cat, brand) => G.parts.find((p) => p.cat === cat && p.brand === brand && p.tier === 0).id;
     m.parts.cpu[0] = { pid: pick('cpu', 'Intol'), oc: 0 };
     m.parts.ram[0] = { pid: pick('ram', 'Crucible'), oc: 0 };
@@ -82,7 +87,8 @@
       }
     }
     st.status = 'ok';
-    if (!st.count.cpu) st.status = 'Needs a CPU';
+    if (m.carried) st.status = 'Being carried';
+    else if (!st.count.cpu) st.status = 'Needs a CPU';
     else if (!st.count.ram) st.status = 'Needs RAM';
     else if (!st.count.ssd) st.status = 'Needs storage';
     else if (!st.count.psu) st.status = 'Needs a PSU';
@@ -257,32 +263,24 @@
   };
 
   // ---------------------------------------------------------------- player actions
-  G.canPlace = function (s, type, x, y, ignoreId) {
-    const ch = G.chassisById[type];
-    const b = G.BUILDINGS[s.building];
-    if (x < 0 || y < 0 || x + ch.w > b.w || y + ch.h > b.h) return false;
-    for (const m of s.machines) {
-      if (m.id === ignoreId) continue;
-      const c2 = G.chassisById[m.type];
-      if (x < m.x + c2.w && x + ch.w > m.x && y < m.y + c2.h && y + ch.h > m.y) return false;
-    }
-    return true;
-  };
-  G.buyMachine = function (s, type, x, y) {
+  // Buying a machine puts it straight into the player's hands; they walk it to a spot and put it down.
+  G.buyMachine = function (s, type) {
     const ch = G.chassisById[type];
     const price = G.chassisPrice(s, ch);
-    if (s.money < price || !G.canPlace(s, type, x, y)) return null;
+    if (s.money < price || s.player.carry || s.machines.length >= G.BUILDINGS[s.building].slots) return null;
     s.money -= price;
-    const m = makeMachine(type, x, y);
+    const m = makeMachine(type, -1, -1);
+    m.carried = true;
     s.machines.push(m);
+    s.player.carry = { t: 'm', id: m.id };
     return m;
   };
-  G.moveMachine = function (s, m, x, y) { if (!G.canPlace(s, m.type, x, y, m.id)) return false; m.x = x; m.y = y; return true; };
   G.sellMachine = function (s, m) {
     for (const c of G.CAT_ORDER) m.parts[c].forEach((inst, i) => { if (inst) G.uninstall(s, m, c, i); });
     unassign(s, m);
     s.money += G.chassisPrice(s, G.chassisById[m.type]) * G.mults(s).sell;
     s.machines = s.machines.filter((x) => x !== m);
+    if (s.player.carry && s.player.carry.id === m.id) s.player.carry = null;
   };
   function unassign(s, m) {
     if (!m.job) return;
@@ -355,20 +353,25 @@
   };
 
   // ---------------------------------------------------------------- prestige
-  G.starsFor = (s) => Math.floor(Math.pow(s.runEarned / 1e4, 0.4));
+  // Stars scale with how far past the next building's price you earned this run (gentle, no runaway)
+  G.starsFor = (s) => {
+    const nb = G.nextBuilding(s);
+    const target = nb ? nb.price : G.BUILDINGS[s.building].price * 200;
+    return Math.floor(5 * (s.building + 1) * Math.pow(Math.max(0, s.runEarned) / target, 0.25));
+  };
   G.nextBuilding = (s) => G.BUILDINGS[s.building + 1] || null;
   G.prestige = function (s) {
     const nb = G.nextBuilding(s);
     if (!nb || s.money < nb.price) return false;
     const gained = G.starsFor(s);
     const keep = { lifetime: s.lifetime, fame: s.fame, stars: s.stars + gained, building: s.building + 1, rep: s.rep, discovered: s.discovered, stats: s.stats, gameTime: s.gameTime, seenTips: s.seenTips };
-    const fresh = G.newState();
+    const look = s.player.look, name = s.player.name;
+    const fresh = G.newState(keep.building);
     Object.assign(s, fresh, keep);
+    s.player.look = look; s.player.name = name;
     s.stats.prestiges++;
     s.unlockedFloor = Math.floor(G.BUILDINGS[s.building - 1].cap / 2);
     s.money = 120 * Math.pow(10, s.building);
-    // move starter machine into the middle of the bigger room
-    s.machines[0].x = 2; s.machines[0].y = 1;
     return gained;
   };
 
@@ -385,6 +388,22 @@
       // Drop anything referring to content that no longer exists
       for (const m of s.machines) for (const c of G.CAT_ORDER) m.parts[c] = (m.parts[c] || []).map((i) => (i && G.partsById[i.pid] ? i : null));
       for (const id of Object.keys(s.inventory)) if (!G.partsById[id]) delete s.inventory[id];
+      const saved = JSON.parse(raw);
+      if (!saved.layout || (saved.v || 1) < 2) {
+        // save from before rooms existed: build a floor plan and find homes for the machines
+        const machines = saved.machines || [];
+        s.machines = [];
+        G.world.newLayout(s);
+        for (const m of machines) {
+          const c = G.chassisById[m.type];
+          const spot = G.world.findFree(s, c.w, c.h);
+          if (spot) { m.x = spot.x; m.y = spot.y; m.carried = false; s.machines.push(m); }
+        }
+        s.player.look = s.player.look || G.defaultLook();
+        s.needsCreator = true;
+        s.v = 2;
+      }
+      if (s.player.carry && !(s.player.carry.t === 'm' ? s.machines : s.decor).some((o) => o.id === s.player.carry.id)) s.player.carry = null;
       return s;
     } catch (e) { console.warn('load failed', e); return null; }
   };

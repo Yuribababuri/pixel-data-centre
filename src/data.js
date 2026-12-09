@@ -176,22 +176,23 @@
     { id: 'mini', name: 'Mini PC', w: 1, h: 1, price: 40, base: 10, slots: { cpu: 1, gpu: 0, ram: 1, ssd: 1, cool: 1, psu: 1 }, unlock: 0, color: '#f6e7c1' },
     { id: 'tower', name: 'Tower PC', w: 1, h: 1, price: 180, base: 20, slots: { cpu: 1, gpu: 1, ram: 2, ssd: 1, cool: 2, psu: 1 }, unlock: 0, color: '#c8d6ff' },
     { id: 'work', name: 'Workstation', w: 2, h: 1, price: 2500, base: 40, slots: { cpu: 2, gpu: 2, ram: 4, ssd: 2, cool: 3, psu: 2 }, unlock: 2, color: '#ffd1dc' },
-    { id: 'rack', name: 'Server Rack', w: 1, h: 2, price: 60000, base: 80, slots: { cpu: 4, gpu: 4, ram: 8, ssd: 4, cool: 4, psu: 3 }, unlock: 5, color: '#b9f3e4' },
-    { id: 'pod', name: 'GPU Pod', w: 2, h: 2, price: 4e6, base: 200, slots: { cpu: 4, gpu: 10, ram: 12, ssd: 4, cool: 8, psu: 6 }, unlock: 9, color: '#e1c6ff' },
-    { id: 'mega', name: 'Mega Rack', w: 2, h: 2, price: 2e8, base: 400, slots: { cpu: 12, gpu: 12, ram: 24, ssd: 10, cool: 12, psu: 8 }, unlock: 13, color: '#fff3a8' },
+    { id: 'rack', name: 'Server Rack', w: 1, h: 1, price: 60000, base: 80, slots: { cpu: 4, gpu: 4, ram: 8, ssd: 4, cool: 4, psu: 3 }, unlock: 5, color: '#b9f3e4' },
+    { id: 'pod', name: 'GPU Pod', w: 2, h: 1, price: 4e6, base: 200, slots: { cpu: 4, gpu: 10, ram: 12, ssd: 4, cool: 8, psu: 6 }, unlock: 9, color: '#e1c6ff' },
+    { id: 'mega', name: 'Mega Rack', w: 2, h: 1, price: 2e8, base: 400, slots: { cpu: 12, gpu: 12, ram: 24, ssd: 10, cool: 12, psu: 8 }, unlock: 13, color: '#fff3a8' },
   ];
   G.chassisById = Object.fromEntries(G.CHASSIS.map((c) => [c.id, c]));
 
   // ---------------------------------------------------------------- Buildings (prestige ladder)
+  // Each move (prestige) generates a fresh random floor plan in the next building style.
   G.BUILDINGS = [
-    { name: 'Cozy Garage', w: 6, h: 4, cap: 6, price: 0, wall: '#d9a679', wall2: '#c48b5e', floor: ['#8d7b68', '#9c8a76'], scene: 'suburb' },
-    { name: 'Basement Office', w: 8, h: 5, cap: 10, price: 2.5e5, wall: '#9aa5b1', wall2: '#86919d', floor: ['#5f6b7a', '#6a7787'], scene: 'city' },
-    { name: 'Corner Warehouse', w: 10, h: 6, cap: 14, price: 5e7, wall: '#b5838d', wall2: '#a0707a', floor: ['#6d6875', '#7a7582'], scene: 'city' },
-    { name: 'Tech Park Unit', w: 12, h: 7, cap: 18, price: 1e10, wall: '#a8dadc', wall2: '#94c6c8', floor: ['#457b9d', '#4f87aa'], scene: 'park' },
-    { name: 'Mountain Bunker', w: 14, h: 8, cap: 22, price: 2e12, wall: '#8e9aaf', wall2: '#7c889d', floor: ['#4a4e69', '#555a77'], scene: 'mountain' },
-    { name: 'Arctic Vault', w: 16, h: 8, cap: 25, price: 4e14, wall: '#dbe9f4', wall2: '#c5d6e5', floor: ['#7d99b3', '#88a5bf'], scene: 'arctic' },
-    { name: 'Seabed Dome', w: 18, h: 9, cap: 28, price: 8e16, wall: '#2a9d8f', wall2: '#238a7e', floor: ['#264653', '#2d5261'], scene: 'sea' },
-    { name: 'Lunar Server Farm', w: 20, h: 10, cap: 30, price: 1.6e19, wall: '#cfcfd8', wall2: '#babac6', floor: ['#5c5c6e', '#68687b'], scene: 'moon' },
+    { name: 'Cozy Cottage', theme: 'house', w: 18, h: 13, slots: 24, cap: 6, price: 0, scene: 'suburb' },
+    { name: 'Family House', theme: 'house', w: 23, h: 15, slots: 40, cap: 10, price: 2.5e5, scene: 'suburb' },
+    { name: 'Small Warehouse', theme: 'warehouse', w: 26, h: 17, slots: 60, cap: 14, price: 5e7, scene: 'city' },
+    { name: 'Big Warehouse', theme: 'warehouse', w: 31, h: 19, slots: 84, cap: 18, price: 1e10, scene: 'city' },
+    { name: 'Tech Office', theme: 'office', w: 34, h: 20, slots: 112, cap: 22, price: 5e12, scene: 'park' },
+    { name: 'Data Centre', theme: 'datacentre', w: 38, h: 22, slots: 128, cap: 25, price: 5e15, scene: 'mountain' },
+    { name: 'Arctic Data Centre', theme: 'datacentre', w: 44, h: 24, slots: 162, cap: 28, price: 5e18, scene: 'arctic' },
+    { name: 'Lunar Hyperscale Campus', theme: 'datacentre', w: 50, h: 26, slots: 200, cap: 30, price: 5e21, scene: 'moon' },
   ];
   // Part tiers unlock as you earn within a run (and are capped by the building).
   G.tierUnlockAt = (t) => (t === 0 ? 0 : 120 * Math.pow(3.1, t));

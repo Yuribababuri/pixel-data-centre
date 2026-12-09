@@ -30,7 +30,7 @@ p { margin: 6px 0; line-height: 1.5; }
 #main { display: flex; height: calc(100% - 56px); }
 #stage { flex: 1; position: relative; display: flex; align-items: center; justify-content: center; background:
   radial-gradient(circle at 50% 40%, #2e2450, #150f26); overflow: hidden; }
-#cv { image-rendering: pixelated; image-rendering: crisp-edges; box-shadow: 0 0 0 4px #120d22, 0 10px 30px #0008; border-radius: 2px; }
+#cv { image-rendering: pixelated; image-rendering: crisp-edges; display: block; }
 
 #side { width: 400px; display: flex; flex-direction: column; background: var(--panel); border-left: 4px solid #120d22; }
 #tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; padding: 6px; background: #221a36; }
@@ -92,7 +92,7 @@ textarea { height: 120px; font-size: 10px; word-break: break-all; }
 .slot .oc { display: flex; align-items: center; gap: 2px; font-family: var(--pixel); font-size: 7px; }
 .picker { background: #120d22; border: 2px solid var(--mint); padding: 4px; margin: 0 0 6px; border-radius: 3px; max-height: 200px; overflow-y: auto; }
 
-#toasts { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; flex-direction: column; gap: 6px; align-items: center; z-index: 20; pointer-events: none; }
+#toasts { position: fixed; left: 50%; bottom: 70px; transform: translateX(-50%); display: flex; flex-direction: column; gap: 6px; align-items: center; z-index: 20; pointer-events: none; }
 .toast { background: #2b2240; border: 3px solid var(--mint); padding: 8px 12px; border-radius: 4px; box-shadow: 0 4px 0 #0008; max-width: 560px; line-height: 1.5; transition: opacity 0.5s, transform 0.5s; }
 .toast.bad { border-color: var(--red); } .toast.good { border-color: var(--yellow); } .toast.tip { border-color: var(--pink); }
 .toast.out { opacity: 0; transform: translateY(10px); }
@@ -101,3 +101,22 @@ textarea { height: 120px; font-size: 10px; word-break: break-all; }
 
 .floater { position: fixed; transform: translate(-50%, 0); font-family: var(--pixel); font-size: 12px; text-shadow: 2px 2px 0 #1b1530, -1px -1px 0 #1b1530; pointer-events: none; z-index: 10; animation: floatUp 1.6s ease-out forwards; }
 @keyframes floatUp { 0% { opacity: 0; transform: translate(-50%, 6px) scale(0.8); } 15% { opacity: 1; transform: translate(-50%, 0) scale(1.1); } 100% { opacity: 0; transform: translate(-50%, -40px) scale(1); } }
+
+#stage { align-items: flex-start; justify-content: flex-start; }
+#prompt { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); background: #2b2240ee; border: 3px solid var(--yellow); border-radius: 6px; padding: 8px 14px; font-family: var(--pixel); font-size: 9px; box-shadow: 0 4px 0 #0008; white-space: nowrap; }
+#prompt b { color: var(--yellow); font-weight: normal; background: #ffffff18; padding: 1px 4px; border-radius: 2px; }
+#controls { position: absolute; left: 10px; top: 10px; background: #1b1530cc; padding: 8px 10px; border-radius: 4px; font-family: var(--pixel); font-size: 9px; line-height: 1.8; color: var(--yellow); pointer-events: none; border: 2px solid #ffffff22; }
+#controls span { font-size: 7px; color: var(--dim); }
+.bubble { position: fixed; transform: translate(-50%, -100%); background: #fff; color: #2b2236; border: 3px solid #2b2236; border-radius: 8px; padding: 6px 10px; font-size: 12px; max-width: 260px; pointer-events: none; z-index: 11; box-shadow: 0 3px 0 #0005; animation: pop 0.2s ease-out; }
+.bubble::after { content: ''; position: absolute; left: 50%; bottom: -9px; margin-left: -6px; border: 6px solid transparent; border-top-color: #2b2236; }
+@keyframes pop { from { transform: translate(-50%, -90%) scale(0.7); opacity: 0; } }
+.cc { display: flex; gap: 14px; align-items: flex-start; }
+#ccPreview { background: radial-gradient(circle at 50% 60%, #4d3e6e, #2b2240); border: 3px solid var(--line); border-radius: 6px; image-rendering: pixelated; flex: none; }
+.ccopts { flex: 1; }
+.ccrow { margin: 6px 0; }
+.ccrow > span { display: block; font-family: var(--pixel); font-size: 7px; color: var(--dim); margin-bottom: 4px; }
+.sw { display: flex; flex-wrap: wrap; gap: 4px; }
+.sw .btn { margin: 0; }
+.swatch { width: 20px; height: 20px; border: 3px solid #1b1530; border-radius: 4px; cursor: pointer; padding: 0; }
+.swatch.on { border-color: #fff; box-shadow: 0 0 0 2px var(--pink); }
+.mbox { width: 560px; }

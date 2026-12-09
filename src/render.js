@@ -1,286 +1,332 @@
-// Pixel-art renderer. Everything is drawn from code with rectangles on a small canvas that is scaled up
-// with nearest-neighbour filtering, so there are no image files to manage.
+// World renderer: camera that follows the player, cached floor/wall layer, y-sorted sprites,
+// animated LEDs/fans/screens, day/night sky in the windows and night lighting.
 (function (G) {
-  const T = 16; // tile size in art pixels
-  const WALL = 48; // wall height in art pixels
-  const PAD = 8;
+  const T = G.TILE;
+  const SP = G.sprites;
   const R = (G.render = {});
-  let cv, ctx, light, lctx, W = 0, H = 0;
-  const mascot = { x: 0, y: 0, tx: 0, ty: 0, wait: 0, dir: 1 };
+  let cv, ctx, light, lctx, scale = 2;
+  const cam = { x: 0, y: 0 };
   const particles = [];
+  const cat = { x: 0, y: 0, tx: 0, ty: 0, wait: 0, dir: 'right', placed: false };
 
-  R.init = function (canvas) {
-    cv = canvas; ctx = cv.getContext('2d');
-    light = document.createElement('canvas'); lctx = light.getContext('2d');
+  R.init = function (canvas) { cv = canvas; ctx = cv.getContext('2d'); light = document.createElement('canvas'); lctx = light.getContext('2d'); };
+  R.resize = function (sw, sh) {
+    scale = sw > 1700 ? 3 : 2;
+    cv.width = Math.max(200, Math.floor(sw / scale)); cv.height = Math.max(150, Math.floor(sh / scale));
+    cv.style.width = cv.width * scale + 'px'; cv.style.height = cv.height * scale + 'px';
+    light.width = cv.width; light.height = cv.height;
   };
-  R.layout = function (s) {
-    const b = G.BUILDINGS[s.building];
-    W = b.w * T + PAD * 2; H = b.h * T + WALL + PAD;
-    if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; light.width = W; light.height = H; }
-    return { W, H };
-  };
-  R.toTile = (px, py) => ({ x: Math.floor((px - PAD) / T), y: Math.floor((py - WALL) / T) });
-  R.machineAt = function (s, px, py) {
-    const { x, y } = R.toTile(px, py);
-    // check from front-most (largest y) so overlapping tall sprites pick the visible one
-    const ms = [...s.machines].sort((a, b) => b.y - a.y);
-    return ms.find((m) => { const c = G.chassisById[m.type]; return x >= m.x && x < m.x + c.w && y >= m.y && y < m.y + c.h; }) || null;
-  };
-  // Floating "+$" text is drawn as crisp HTML on top of the canvas (canvas text blurs when scaled up)
-  R.spawnFloater = (m, text, color) => {
-    const c = G.chassisById[m.type];
-    const r = cv.getBoundingClientRect(), k = r.width / cv.width;
+  R.cam = cam;
+  R.toWorld = (clientX, clientY) => { const r = cv.getBoundingClientRect(); return { x: ((clientX - r.left) / r.width) * cv.width + cam.x, y: ((clientY - r.top) / r.height) * cv.height + cam.y }; };
+  R.toScreen = (wx, wy) => { const r = cv.getBoundingClientRect(); return { x: r.left + ((wx - cam.x) * r.width) / cv.width, y: r.top + ((wy - cam.y) * r.height) / cv.height }; };
+
+  // ---------------------------------------------------------------- DOM text above the world
+  function domText(wx, wy, text, cls, color, ms) {
+    const p = R.toScreen(wx, wy);
     const el = document.createElement('div');
-    el.className = 'floater';
-    el.textContent = text; el.style.color = color;
-    el.style.left = r.left + (PAD + (m.x + c.w / 2) * T) * k + 'px';
-    el.style.top = r.top + (WALL + m.y * T - 6) * k + 'px';
+    el.className = cls; el.textContent = text; if (color) el.style.color = color;
+    el.style.left = p.x + 'px'; el.style.top = p.y + 'px';
     document.body.appendChild(el);
-    setTimeout(() => el.remove(), 1600);
-  };
+    setTimeout(() => el.remove(), ms);
+  }
+  R.spawnFloater = (m, text, color) => { const c = G.chassisById[m.type]; domText((m.x + c.w / 2) * T, m.y * T - 30, text, 'floater', color, 1600); };
+  R.say = (s, text) => domText(s.player.x, s.player.y - 44, text, 'bubble', null, 2600);
 
-  const rect = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), w, h); };
-  const lerp = (a, b, t) => a + (b - a) * t;
-  const hex = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
-  const mix = (a, b, t) => { const A = hex(a), B = hex(b); return `rgb(${A.map((v, i) => Math.round(lerp(v, B[i], t))).join(',')})`; };
+  // ---------------------------------------------------------------- static layer (floors, walls)
+  const GROUND = { suburb: ['#7ec850', '#72bb46'], city: ['#5f6470', '#585d69'], park: ['#86cf5a', '#79c14f'], mountain: ['#717688', '#686d7e'], arctic: ['#eef6ff', '#dde9f6'], moon: ['#8f8f9c', '#84848f'] };
+  const CAP = '#45375a', CAP2 = '#56466e';
+  function hashN(x, y, k) { let h = (x * 374761393 + y * 668265263 + k * 2147483647) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
 
-  // ---------------------------------------------------------------- sky & daylight
+  function floorTile(c, w, x, y, rm) {
+    const st = G.ROOMS[rm ? rm.type : 'hall'];
+    const px = x * T, py = y * T;
+    const [c0, c1] = st.c;
+    const F = (a, b, ww, hh, col) => { c.fillStyle = col; c.fillRect(px + a, py + b, ww, hh); };
+    switch (st.floor) {
+      case 'wood':
+        for (let k = 0; k < 4; k++) { F(0, k * 8, 32, 8, k % 2 ? c0 : c1); F(0, k * 8 + 7, 32, 1, SP.shade(c0, -0.2)); const seam = Math.floor(hashN(x, y, k) * 24) + 4; F(seam, k * 8, 1, 7, SP.shade(c0, -0.2)); F(0, k * 8, 32, 1, SP.shade(c0, 0.12)); }
+        break;
+      case 'carpet': F(0, 0, 32, 32, c0); for (let k = 0; k < 18; k++) F(Math.floor(hashN(x, y, k) * 32), Math.floor(hashN(y, x, k) * 32), 1, 1, c1); break;
+      case 'checker': F(0, 0, 32, 32, c0); F(0, 0, 16, 16, c1); F(16, 16, 16, 16, c1); break;
+      case 'tile': F(0, 0, 32, 32, c0); F(0, 15, 32, 2, c1); F(15, 0, 2, 32, c1); F(1, 1, 6, 1, '#ffffff'); break;
+      case 'marble': F(0, 0, 32, 32, (x + y) % 2 ? c0 : c1); F(0, 0, 32, 1, '#ffffff55'); for (let k = 0; k < 10; k++) F(k * 3 + Math.floor(hashN(x, y, 1) * 4), k * 3, 2, 1, SP.shade(c1, -0.08)); break;
+      case 'raised': {
+        F(0, 0, 32, 32, c0); F(0, 0, 32, 2, SP.shade(c0, 0.25)); F(0, 30, 32, 2, SP.shade(c0, -0.25)); F(30, 0, 2, 32, SP.shade(c0, -0.15)); F(0, 0, 2, 32, SP.shade(c0, 0.1));
+        if ((x * 7 + y * 3) % 5 === 0) for (let yy = 6; yy < 28; yy += 4) for (let xx = 6; xx < 28; xx += 4) F(xx, yy, 2, 2, SP.shade(c0, -0.35));
+        break;
+      }
+      default: // concrete
+        F(0, 0, 32, 32, c0);
+        for (let k = 0; k < 10; k++) F(Math.floor(hashN(x, y, k) * 31), Math.floor(hashN(y, x, k + 3) * 31), 2, 1, k % 2 ? c1 : SP.shade(c0, 0.08));
+        if (hashN(x, y, 99) < 0.08) F(4, 10, 14, 1, SP.shade(c0, -0.2));
+        F(0, 0, 32, 1, SP.shade(c0, -0.06)); F(0, 0, 1, 32, SP.shade(c0, -0.06));
+    }
+    if (rm && st.lines) { const Y = '#f2c230'; if (x === rm.x0 + 2) F(0, 0, 3, 32, Y); if (x === rm.x1 - 2) F(29, 0, 3, 32, Y); if (y === rm.y0 + 2) F(0, 0, 32, 3, Y); if (y === rm.y1 - 2) F(0, 29, 32, 3, Y); }
+    if (rm && st.hazard && y === rm.y1 - 1) { for (let k = 0; k < 32; k += 8) { F(k, 26, 4, 6, '#f2c230'); F(k + 4, 26, 4, 6, '#2b2236'); } }
+  }
+
+  function wallFace(c, x, y, st) {
+    const px = x * T, py = y * T;
+    const F = (a, b, ww, hh, col) => { c.fillStyle = col; c.fillRect(px + a, py + b, ww, hh); };
+    F(0, 0, 32, 32, st.wall);
+    for (let k = 0; k < 4; k++) F(k * 8 + 3, 8, 2, 18, SP.shade(st.wall, 0.12));
+    F(0, 0, 32, 8, CAP); F(0, 6, 32, 2, CAP2); F(0, 8, 32, 1, '#00000030');
+    F(0, 26, 32, 6, st.trim); F(0, 26, 32, 1, SP.shade(st.trim, 0.3)); F(0, 31, 32, 1, SP.shade(st.trim, -0.35));
+  }
+
+  function buildStatic(w) {
+    const sc = document.createElement('canvas');
+    sc.width = w.W * T; sc.height = w.H * T;
+    const c = sc.getContext('2d');
+    const { FLOOR, DOOR, WALL } = G.TILES;
+    const tile = (x, y) => G.world.tile(w, x, y);
+    const roomAt = (x, y) => G.world.room(w, x, y);
+    for (let y = 0; y < w.H; y++) for (let x = 0; x < w.W; x++) {
+      const t = tile(x, y);
+      if (t === FLOOR) floorTile(c, w, x, y, roomAt(x, y));
+      else if (t === DOOR) {
+        const nb = roomAt(x, y + 1) || roomAt(x + 1, y) || roomAt(x - 1, y) || roomAt(x, y - 1);
+        floorTile(c, w, x, y, nb);
+        const d = w.doors.find((q) => q.x === x && q.y === y);
+        if (d && !d.v) { c.fillStyle = CAP; c.fillRect(x * T, y * T, 32, 6); c.fillStyle = '#00000030'; c.fillRect(x * T, y * T + 6, 32, 6); }
+        else { c.fillStyle = '#00000022'; c.fillRect(x * T, y * T, 32, 32); }
+      } else if (t === WALL) {
+        const below = tile(x, y + 1);
+        if (below === FLOOR || below === DOOR) {
+          const rm = roomAt(x, y + 1) || roomAt(x, y + 2);
+          const st = G.ROOMS[rm ? rm.type : 'hall'];
+          wallFace(c, x, y, st);
+          if (tile(x + 1, y) === DOOR) { c.fillStyle = SP.shade(st.wall, -0.25); c.fillRect(x * T + 28, y * T + 6, 4, 26); }
+          if (tile(x - 1, y) === DOOR) { c.fillStyle = SP.shade(st.wall, -0.25); c.fillRect(x * T, y * T + 6, 4, 26); }
+        } else {
+          c.fillStyle = CAP; c.fillRect(x * T, y * T, 32, 32);
+          c.fillStyle = CAP2;
+          if (tile(x - 1, y) === FLOOR || tile(x - 1, y) === DOOR) c.fillRect(x * T, y * T, 3, 32);
+          if (tile(x + 1, y) === FLOOR || tile(x + 1, y) === DOOR) c.fillRect(x * T + 29, y * T, 3, 32);
+          if (tile(x, y - 1) === FLOOR || tile(x, y - 1) === DOOR) { c.fillRect(x * T, y * T, 32, 3); }
+        }
+      }
+    }
+    // soft shadow under walls on the floor
+    for (let y = 1; y < w.H; y++) for (let x = 0; x < w.W; x++) {
+      if (tile(x, y) === FLOOR && tile(x, y - 1) === WALL) { c.fillStyle = '#00000026'; c.fillRect(x * T, y * T, 32, 5); }
+      if (tile(x, y) === FLOOR && tile(x - 1, y) === WALL) { c.fillStyle = '#0000001a'; c.fillRect(x * T, y * T, 4, 32); }
+    }
+    // rugs
+    for (const rg of w.rugs) {
+      const x = rg.x * T + 6, y = rg.y * T + 6, ww = rg.w * T - 12, hh = rg.h * T - 12;
+      c.fillStyle = SP.shade(rg.c, -0.25); c.fillRect(x - 2, y - 2, ww + 4, hh + 4);
+      c.fillStyle = rg.c; c.fillRect(x, y, ww, hh);
+      c.fillStyle = SP.shade(rg.c, 0.35); c.fillRect(x + 6, y + 6, ww - 12, 2); c.fillRect(x + 6, y + hh - 8, ww - 12, 2); c.fillRect(x + 6, y + 6, 2, hh - 12); c.fillRect(x + ww - 8, y + 6, 2, hh - 12);
+      for (let k = x + 4; k < x + ww - 4; k += 4) { c.fillRect(k, y - 4, 1, 2); c.fillRect(k, y + hh + 2, 1, 2); }
+    }
+    // window frames (the sky inside is drawn live)
+    for (const wn of w.windows) { const x = wn.x * T, y = wn.y * T; c.fillStyle = '#fff7e6'; c.fillRect(x + 3, y + 8, 26, 18); c.fillStyle = '#d8c9ad'; c.fillRect(x + 1, y + 24, 30, 3); }
+    return sc;
+  }
+
+  // ---------------------------------------------------------------- sky
   const SKY = [[0, '#0b1026', '#1a1f45'], [5, '#151a40', '#2b2d63'], [6, '#f19a8b', '#ffd3a5'], [8, '#7cc8ff', '#c4ecff'], [17, '#7cc8ff', '#c4ecff'], [19, '#ff8f70', '#ffd08a'], [20.5, '#2a2a5e', '#4a3f7a'], [24, '#0b1026', '#1a1f45']];
   function skyAt(h) {
-    for (let i = 0; i < SKY.length - 1; i++) {
-      const [h0, a0, b0] = SKY[i], [h1, a1, b1] = SKY[i + 1];
-      if (h >= h0 && h <= h1) { const t = (h - h0) / (h1 - h0); return [mix(a0, a1, t), mix(b0, b1, t)]; }
-    }
+    for (let i = 0; i < SKY.length - 1; i++) { const [h0, a0, b0] = SKY[i], [h1, a1, b1] = SKY[i + 1]; if (h >= h0 && h <= h1) { const t = (h - h0) / (h1 - h0); return [SP.mix(a0, a1, t), SP.mix(b0, b1, t)]; } }
     return [SKY[0][1], SKY[0][2]];
   }
-  R.darkness = function (h) {
-    if (h >= 7 && h <= 18) return 0;
-    if (h > 18 && h < 21) return ((h - 18) / 3) * 0.55;
-    if (h > 5 && h < 7) return ((7 - h) / 2) * 0.55;
-    return 0.55;
-  };
-
-  function drawWall(s, b, hour, time) {
-    rect(0, 0, W, H, '#2b2236');
-    rect(0, 0, W, WALL, b.wall);
-    for (let y = 2; y < WALL - 6; y += 6) for (let x = (y / 6) % 2 ? 0 : 6; x < W; x += 12) rect(x, y, 11, 1, b.wall2); // bricks
-    rect(0, WALL - 6, W, 6, b.wall2); // skirting
-    rect(0, WALL - 6, W, 1, 'rgba(0,0,0,0.15)');
-    // windows
-    const n = Math.max(1, Math.floor(b.w / 4));
-    const ww = 28, wh = 22, gap = (W - n * ww) / (n + 1);
-    const [top, bot] = b.scene === 'sea' ? ['#0e4f6b', '#2bb5c9'] : b.scene === 'moon' ? ['#05050f', '#141428'] : skyAt(hour);
-    const night = R.darkness(hour);
-    const sunT = (hour - 6) / 14; // 6:00 -> 20:00 sun path
-    const moonT = ((hour + 24 - 19) % 24) / 12;
-    for (let i = 0; i < n; i++) {
-      const wx = Math.round(gap + i * (ww + gap)), wy = 8;
-      ctx.save();
-      ctx.beginPath(); ctx.rect(wx, wy, ww, wh); ctx.clip();
-      const grd = ctx.createLinearGradient(0, wy, 0, wy + wh); grd.addColorStop(0, top); grd.addColorStop(1, bot);
-      ctx.fillStyle = grd; ctx.fillRect(wx, wy, ww, wh);
-      const gx = (px) => px * W - wx; // global sky position -> window-local
-      if (b.scene !== 'sea') {
-        if (night > 0.2 || b.scene === 'moon') for (let k = 0; k < 6; k++) { const sx = wx + ((k * 13 + i * 7) % ww), sy = wy + ((k * 5 + i * 3) % 12); if (((time * 2 + k) | 0) % 5) rect(sx, sy, 1, 1, '#fff9d6'); }
-        if (sunT > 0 && sunT < 1 && b.scene !== 'moon') { const sx = wx + gx(sunT), sy = wy + 16 - Math.sin(sunT * Math.PI) * 14; rect(sx - 2, sy - 2, 5, 5, '#ffe066'); rect(sx - 1, sy - 3, 3, 7, '#ffe066'); rect(sx - 3, sy - 1, 7, 3, '#ffe066'); }
-        if (moonT > 0 && moonT < 1) { const mx = wx + gx(moonT), my = wy + 16 - Math.sin(moonT * Math.PI) * 14; rect(mx - 2, my - 2, 4, 4, '#f4f1de'); rect(mx, my - 2, 2, 2, top); }
-        if (b.scene === 'moon') { const ex = wx + gx(0.3); rect(ex - 3, wy + 4, 6, 6, '#3d8bfd'); rect(ex - 1, wy + 5, 3, 2, '#5bd75b'); }
-      }
-      drawScene(b.scene, wx, wy, ww, wh, time, night);
-      ctx.restore();
-      rect(wx - 2, wy - 2, ww + 4, 2, '#fff7e6'); rect(wx - 2, wy + wh, ww + 4, 3, '#fff7e6');
-      rect(wx - 2, wy, 2, wh, '#fff7e6'); rect(wx + ww, wy, 2, wh, '#fff7e6'); rect(wx + ww / 2 - 1, wy, 2, wh, '#fff7e6');
-      // little plant on the sill
-      rect(wx + 3, wy + wh - 4, 4, 4, '#e07a5f'); rect(wx + 3, wy + wh - 7, 1, 3, '#81b29a'); rect(wx + 5, wy + wh - 8, 1, 4, '#81b29a'); rect(wx + 6, wy + wh - 6, 1, 2, '#81b29a');
-    }
-    // wall clock between windows
-    const h12 = hour % 12, cx = W - 12, cy = 14;
-    rect(cx - 5, cy - 5, 11, 11, '#fff7e6'); rect(cx - 4, cy - 4, 9, 9, '#ffffff');
-    const ang = (h12 / 12) * Math.PI * 2 - Math.PI / 2;
-    rect(cx + Math.round(Math.cos(ang) * 2), cy + Math.round(Math.sin(ang) * 2), 1, 1, '#333');
-    rect(cx, cy, 1, 1, '#333');
-    const ma = ((hour % 1) * Math.PI * 2) - Math.PI / 2;
-    rect(cx + Math.round(Math.cos(ma) * 3), cy + Math.round(Math.sin(ma) * 3), 1, 1, '#e63946');
+  R.darkness = function (h) { if (h >= 7 && h <= 18) return 0; if (h > 18 && h < 21) return ((h - 18) / 3) * 0.68; if (h > 5 && h < 7) return ((7 - h) / 2) * 0.68; return 0.68; };
+  function drawWindow(w, wn, hour, time) {
+    const x = wn.x * T + 5 - cam.x, y = wn.y * T + 10 - cam.y, ww = 22, hh = 13;
+    const [top, bot] = w.scene === 'moon' ? ['#05050f', '#141428'] : skyAt(hour);
+    const g = ctx.createLinearGradient(0, y, 0, y + hh); g.addColorStop(0, top); g.addColorStop(1, bot);
+    ctx.fillStyle = g; ctx.fillRect(x, y, ww, hh);
+    const night = R.darkness(hour) > 0.3 || w.scene === 'moon';
+    if (night) for (let k = 0; k < 4; k++) if (((time * 2 + k + wn.x) | 0) % 5) { ctx.fillStyle = '#fff9d6'; ctx.fillRect(x + ((k * 7 + wn.x * 3) % ww), y + ((k * 5 + wn.x) % 7), 1, 1); }
+    const sunT = (hour - 6) / 14, gx = (wn.x * T) / (w.W * T);
+    if (w.scene !== 'moon' && sunT > 0 && sunT < 1 && Math.abs(sunT - gx) < 0.1) { ctx.fillStyle = '#ffe066'; ctx.fillRect(x + ww / 2 - 3, y + 7 - Math.sin(sunT * Math.PI) * 5, 5, 5); }
+    const sc = { suburb: '#5aa83c', city: '#4b5160', park: '#4caf50', mountain: '#5f6c8a', arctic: '#ffffff', moon: '#9a9aa8' }[w.scene];
+    ctx.fillStyle = night ? SP.mix(sc, '#101030', 0.6) : sc;
+    if (w.scene === 'city') { ctx.fillRect(x + 2, y + 6, 5, 7); ctx.fillRect(x + 9, y + 3, 6, 10); ctx.fillRect(x + 16, y + 8, 5, 5); if (night) { ctx.fillStyle = '#ffe066'; ctx.fillRect(x + 11, y + 6, 1, 1); ctx.fillRect(x + 4, y + 9, 1, 1); } }
+    else if (w.scene === 'mountain') { for (let k = 0; k < ww; k++) { const hh2 = 3 + Math.abs(((k + wn.x * 5) % 12) - 6); ctx.fillRect(x + k, y + hh - hh2, 1, hh2); } }
+    else ctx.fillRect(x, y + hh - 3, ww, 3);
+    if (w.scene === 'moon') { ctx.fillStyle = '#3d8bfd'; ctx.fillRect(x + 14, y + 2, 5, 5); ctx.fillStyle = '#5bd75b'; ctx.fillRect(x + 15, y + 3, 2, 2); }
+    ctx.fillStyle = '#fff7e6'; ctx.fillRect(x + 10, y, 2, hh);
+    ctx.fillStyle = '#ffffff30'; ctx.fillRect(x + 1, y + 1, 3, hh - 2);
   }
 
-  function drawScene(scene, x, y, w, h, time, night) {
-    const dk = (c) => (night > 0.3 ? mix(c, '#101030', 0.6) : c);
-    const by = y + h;
-    if (scene === 'suburb') { rect(x, by - 4, w, 4, dk('#6ab04c')); rect(x + 3, by - 10, 8, 6, dk('#f8c291')); rect(x + 2, by - 12, 10, 2, dk('#b33939')); rect(x + 17, by - 9, 8, 5, dk('#82ccdd')); rect(x + 16, by - 11, 10, 2, dk('#3c6382')); if (night > 0.3) { rect(x + 6, by - 8, 2, 2, '#ffe066'); rect(x + 20, by - 7, 2, 2, '#ffe066'); } }
-    else if (scene === 'city' || scene === 'park') {
-      const hs = [9, 14, 7, 16, 11, 13];
-      for (let i = 0; i < 6; i++) { const bx = x + i * 5, bh = hs[i]; rect(bx, by - bh, 5, bh, dk(scene === 'park' ? '#6c5ce7' : '#57606f')); if (night > 0.3) for (let k = 2; k < bh - 1; k += 3) if ((i * 7 + k) % 3) rect(bx + 2, by - bh + k, 1, 1, '#ffe066'); }
-      if (scene === 'park') { rect(x, by - 3, w, 3, dk('#2ecc71')); rect(x + 22, by - 8, 4, 5, dk('#27ae60')); }
-    } else if (scene === 'mountain') { for (let i = 0; i < w; i++) { const hh = 6 + Math.abs(((i * 7) % 20) - 10); rect(x + i, by - hh, 1, hh, dk('#5f6c8a')); if (hh > 13) rect(x + i, by - hh, 1, 2, '#fff'); } }
-    else if (scene === 'arctic') { rect(x, by - 5, w, 5, dk('#e8f4ff')); rect(x + 18, by - 9, 8, 4, dk('#cfe8ff')); for (let k = 0; k < 8; k++) rect(x + ((k * 11 + time * 6) % w), y + ((k * 7 + time * 10) % h), 1, 1, '#fff'); rect(x + 6, by - 8, 3, 3, '#222'); rect(x + 7, by - 7, 1, 1, '#fff'); }
-    else if (scene === 'sea') { rect(x, by - 3, w, 3, '#c2a878'); rect(x + 4, by - 8, 1, 5, '#2ecc71'); rect(x + 6, by - 6, 1, 3, '#2ecc71'); const fx = x + ((time * 8) % (w + 10)) - 5; rect(fx, y + 8, 4, 2, '#ff9f43'); rect(fx - 1, y + 8, 1, 2, '#ff9f43'); for (let k = 0; k < 4; k++) rect(x + 20 + k % 2, by - ((time * 10 + k * 5) % h), 1, 1, '#bdf'); }
-    else if (scene === 'moon') { rect(x, by - 4, w, 4, '#9a9aa8'); rect(x + 5, by - 4, 3, 1, '#7a7a88'); rect(x + 18, by - 3, 4, 1, '#7a7a88'); }
+  // ---------------------------------------------------------------- live overlays on sprites
+  function ledColor(state, time, k) {
+    if (state === 'run') return (Math.floor(time * 8 + k * 3) % 4) ? '#3cff8a' : '#13803f';
+    if (state === 'hot') return (Math.floor(time * 6 + k) % 2) ? '#ff8c42' : '#ffd23f';
+    if (state === 'err') return (Math.floor(time * 3) % 2) ? '#ff3b3b' : '#5a1010';
+    return '#ffd23f';
   }
-
-  function drawFloor(b) {
-    for (let y = 0; y < b.h; y++) for (let x = 0; x < b.w; x++) {
-      rect(PAD + x * T, WALL + y * T, T, T, b.floor[(x + y) % 2]);
-      rect(PAD + x * T, WALL + y * T, T, 1, 'rgba(255,255,255,0.06)');
-    }
-    rect(0, WALL, PAD, H - WALL, '#3b2f4a'); rect(W - PAD, WALL, PAD, H - WALL, '#3b2f4a'); rect(0, H - PAD, W, PAD, '#3b2f4a');
-    rect(0, WALL, PAD, 2, '#4d3e60'); rect(W - PAD, WALL, PAD, 2, '#4d3e60');
-  }
-
-  // ---------------------------------------------------------------- machine sprites
-  function led(x, y, state, time, k) {
-    let c = '#ffd23f';
-    if (state === 'run') c = (Math.floor(time * 8 + k * 3) % 4) ? '#3cff8a' : '#0f7a3d';
-    else if (state === 'hot') c = (Math.floor(time * 6 + k) % 2) ? '#ff8c42' : '#ffd23f';
-    else if (state === 'err') c = (Math.floor(time * 3) % 2) ? '#ff3b3b' : '#5a1010';
-    rect(x, y, 1, 1, c);
-    return c;
-  }
-  function shade(c, amt) { return mix(c.length === 7 ? c : '#cccccc', amt > 0 ? '#ffffff' : '#000000', Math.abs(amt)); }
-
-  function drawMachine(s, m, st, time, alpha, tint) {
-    const ch = G.chassisById[m.type];
-    const x = PAD + m.x * T, y = WALL + m.y * T;
-    const state = st.status !== 'ok' ? 'err' : m.job ? (st.throttle < 0.95 ? 'hot' : 'run') : 'idle';
-    const col = tint || ch.color, dark = shade(col, -0.35), mid = shade(col, -0.15), lite = shade(col, 0.4);
+  const glows = [];
+  function drawSprite(sp, fx, fy, fw, fh, state, time, alpha) {
+    // anchor: centred on the footprint, bottom aligned with the footprint bottom
+    const x = Math.round(fx + (fw - sp.w) / 2 - 1 - cam.x), y = Math.round(fy + fh - sp.h - 3 - cam.y);
     ctx.globalAlpha = alpha == null ? 1 : alpha;
-    // soft shadow
-    rect(x + 2, y + ch.h * T - 3, ch.w * T - 3, 3, 'rgba(0,0,0,0.25)');
-    const leds = [];
-    const L = (lx, ly, k) => leds.push([lx, ly, led(lx, ly, state, time, k)]);
-    const fan = (fx, fy) => { rect(fx, fy, 5, 5, dark); const f = state === 'run' || state === 'hot' ? Math.floor(time * 12) % 2 : 0; rect(fx + 2, fy + 1, 1, 3, f ? lite : mid); rect(fx + 1, fy + 2, 3, 1, f ? mid : lite); };
-    switch (m.type) {
-      case 'mini':
-        rect(x + 2, y + 6, 12, 3, lite); rect(x + 2, y + 9, 12, 6, col); rect(x + 2, y + 14, 12, 1, dark);
-        rect(x + 4, y + 11, 5, 1, dark); L(x + 11, y + 11, 0); break;
-      case 'tower':
-        rect(x + 3, y - 2, 10, 3, lite); rect(x + 3, y + 1, 10, 14, col); rect(x + 3, y + 14, 10, 1, dark); rect(x + 12, y + 1, 1, 14, mid);
-        fan(x + 5, y + 3); rect(x + 5, y + 10, 6, 1, dark); rect(x + 5, y + 12, 6, 1, dark); L(x + 10, y + 3, 0); L(x + 10, y + 5, 1); break;
-      case 'work':
-        // desk + monitor + tower
-        rect(x + 1, y + 6, 30, 3, '#c68b59'); rect(x + 1, y + 9, 30, 2, '#a0673e'); rect(x + 2, y + 11, 2, 4, '#a0673e'); rect(x + 28, y + 11, 2, 4, '#a0673e');
-        rect(x + 5, y - 4, 14, 10, '#2d2d3a'); rect(x + 6, y - 3, 12, 8, state === 'err' ? '#5a1010' : '#1b2b4b');
-        if (state === 'run' || state === 'hot') for (let k = 0; k < 4; k++) rect(x + 7, y - 2 + k * 2, 2 + ((Math.floor(time * 4) + k * 3) % 8), 1, ['#5ee6c8', '#ff7b9c', '#ffd166', '#9b7bff'][k]);
-        rect(x + 11, y + 5, 2, 1, '#2d2d3a');
-        rect(x + 21, y - 5, 8, 11, col); rect(x + 21, y - 6, 8, 1, lite); rect(x + 28, y - 5, 1, 11, mid); fan(x + 22, y - 3); L(x + 27, y + 3, 0); L(x + 25, y + 3, 1); break;
-      case 'rack':
-        rect(x + 1, y - 6, 14, 3, lite); rect(x + 1, y - 3, 14, 33, '#2f3542'); rect(x + 2, y - 2, 12, 31, '#3d4454');
-        for (let k = 0; k < 7; k++) { rect(x + 3, y - 1 + k * 4, 10, 3, col); rect(x + 4, y + k * 4, 5, 1, dark); L(x + 11, y + k * 4, k); }
-        break;
-      case 'pod':
-        rect(x + 1, y - 5, 30, 4, lite); rect(x + 1, y - 1, 30, 31, col); rect(x + 1, y + 29, 30, 1, dark); rect(x + 30, y - 1, 1, 31, mid);
-        for (let k = 0; k < 6; k++) fan(x + 3 + (k % 3) * 9, y + 2 + Math.floor(k / 3) * 9);
-        rect(x + 3, y + 21, 26, 6, '#2d2d3a'); for (let k = 0; k < 8; k++) L(x + 5 + k * 3, y + 23, k); break;
-      case 'mega':
-        for (let r2 = 0; r2 < 2; r2++) {
-          const rx = x + 1 + r2 * 15;
-          rect(rx, y - 8, 14, 3, lite); rect(rx, y - 5, 14, 35, '#22262f'); rect(rx + 1, y - 4, 12, 33, '#2f3542');
-          for (let k = 0; k < 8; k++) { rect(rx + 2, y - 3 + k * 4, 10, 3, col); L(rx + 10, y - 2 + k * 4, k + r2 * 8); L(rx + 8, y - 2 + k * 4, k + 3); }
-        }
-        break;
+    ctx.fillStyle = 'rgba(20,10,40,0.22)';
+    ctx.beginPath(); ctx.ellipse(fx + fw / 2 - cam.x, fy + fh - 5 - cam.y, Math.max(6, sp.w / 2 - 1), 5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.drawImage(sp.cv, x, y);
+    const on = state === 'run' || state === 'hot';
+    for (const [fx2, fy2, r] of sp.fans) {
+      const a = on ? time * 18 : 0.5;
+      ctx.fillStyle = '#1b1530'; ctx.fillRect(x + 1 + fx2 - r, y + 1 + fy2 - r, r * 2, r * 2);
+      ctx.fillStyle = on ? (sp.glow || '#8fd3ff') : '#5a5a6a';
+      for (let k = 0; k < 4; k++) { const ang = a + (k * Math.PI) / 2; ctx.fillRect(Math.round(x + 1 + fx2 + Math.cos(ang) * (r - 2)) - 1, Math.round(y + 1 + fy2 + Math.sin(ang) * (r - 2)) - 1, 2, 2); }
+      ctx.fillStyle = '#d0d0e0'; ctx.fillRect(x + fx2, y + fy2, 2, 2);
     }
+    for (const [sx, sy, sw, sh] of sp.screens) {
+      if (state === 'err') { ctx.fillStyle = (Math.floor(time * 2) % 2) ? '#5a1010' : '#2b0b0b'; ctx.fillRect(x + 1 + sx, y + 1 + sy, sw, sh); continue; }
+      for (let k = 0; k < Math.floor((sh - 2) / 3); k++) { ctx.fillStyle = ['#5ee6c8', '#ff7b9c', '#ffd166', '#9b7bff', '#8fd3ff'][k % 5]; ctx.fillRect(x + 1 + sx + 2, y + 1 + sy + 2 + k * 3, Math.max(2, ((Math.floor(time * (on ? 4 : 0.5)) + k * 5) % (sw - 4))), 1); }
+      glows.push([x + 1 + sx + sw / 2, y + 1 + sy + sh / 2, '#8fd3ff', 24]);
+    }
+    sp.leds.forEach(([lx, ly], k) => { const c = ledColor(state, time, k); ctx.fillStyle = c; ctx.fillRect(x + 1 + lx, y + 1 + ly, 2, 1); glows.push([x + 1 + lx, y + 1 + ly, c, 7]); });
+    if (sp.glow) glows.push([x + sp.w / 2, y + sp.h / 2, sp.glow, 44]);
     ctx.globalAlpha = 1;
-    // heat shimmer particles
-    if (state === 'hot' && Math.random() < 0.15) particles.push({ x: x + Math.random() * ch.w * T, y: y, vy: -8, life: 1, c: Math.random() < 0.5 ? '#ff6b6b' : '#ffa94d' });
-    if (state === 'run' && Math.random() < 0.02) particles.push({ x: x + Math.random() * ch.w * T, y: y + 2, vy: -6, life: 0.8, c: '#bde0fe' });
-    return leds;
+    return { x, y };
   }
 
-  function outline(m, color, dash) {
-    const ch = G.chassisById[m.type || m];
-    const x = PAD + m.x * T, y = WALL + m.y * T, w = ch.w * T, h = ch.h * T;
-    ctx.fillStyle = color;
-    for (let i = 0; i < w; i++) if (!dash || ((i >> 1) + dash) % 2) { ctx.fillRect(x + i, y, 1, 1); ctx.fillRect(x + i, y + h - 1, 1, 1); }
-    for (let i = 0; i < h; i++) if (!dash || ((i >> 1) + dash) % 2) { ctx.fillRect(x, y + i, 1, 1); ctx.fillRect(x + w - 1, y + i, 1, 1); }
+  function bracket(x, y, w, h, col, t) {
+    const o = Math.floor(t * 4) % 2;
+    ctx.fillStyle = col;
+    const L = 6;
+    x -= cam.x + 2 + o; y -= cam.y + 2 + o; w += 4 + o * 2; h += 4 + o * 2;
+    ctx.fillRect(x, y, L, 2); ctx.fillRect(x, y, 2, L); ctx.fillRect(x + w - L, y, L, 2); ctx.fillRect(x + w - 2, y, 2, L);
+    ctx.fillRect(x, y + h - 2, L, 2); ctx.fillRect(x, y + h - L, 2, L); ctx.fillRect(x + w - L, y + h - 2, L, 2); ctx.fillRect(x + w - 2, y + h - L, 2, L);
   }
 
-  // ---------------------------------------------------------------- mascot (a tiny cat-bot called Byte)
-  function updateMascot(s, b, dt) {
-    if (mascot.wait > 0) { mascot.wait -= dt; return; }
-    const tx = PAD + mascot.tx * T + 4, ty = WALL + mascot.ty * T + 6;
-    const dx = tx - mascot.x, dy = ty - mascot.y, d = Math.hypot(dx, dy);
-    if (d < 1) {
-      mascot.wait = 1 + Math.random() * 4;
-      for (let k = 0; k < 20; k++) {
-        const nx = Math.floor(Math.random() * b.w), ny = Math.floor(Math.random() * b.h);
-        if (!s.machines.some((m) => { const c = G.chassisById[m.type]; return nx >= m.x && nx < m.x + c.w && ny >= m.y && ny < m.y + c.h; })) { mascot.tx = nx; mascot.ty = ny; break; }
+  // ---------------------------------------------------------------- the cat-bot mascot
+  function lineFree(s, w, x0, y0, x1, y1) { const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 8); for (let i = 1; i <= n; i++) if (G.world.solidAt(s, w, x0 + ((x1 - x0) * i) / n, y0 + ((y1 - y0) * i) / n)) return false; return true; }
+  function updateCat(s, w, dt) {
+    if (!cat.placed) { cat.x = s.player.x; cat.y = s.player.y; cat.tx = cat.x; cat.ty = cat.y; cat.placed = true; }
+    if (cat.wait > 0) { cat.wait -= dt; return; }
+    const dx = cat.tx - cat.x, dy = cat.ty - cat.y, d = Math.hypot(dx, dy);
+    if (d < 1.5) {
+      cat.wait = 1 + Math.random() * 4;
+      const follow = Math.random() < 0.4;
+      const bx = follow ? s.player.x : cat.x, by = follow ? s.player.y : cat.y;
+      for (let k = 0; k < 15; k++) {
+        const nx = bx + (Math.random() - 0.5) * 160, ny = by + (Math.random() - 0.5) * 120;
+        if (!G.world.solidAt(s, w, nx, ny) && lineFree(s, w, cat.x, cat.y, nx, ny)) { cat.tx = nx; cat.ty = ny; break; }
       }
       return;
     }
-    const sp = 14 * dt;
-    mascot.x += (dx / d) * Math.min(sp, d); mascot.y += (dy / d) * Math.min(sp, d);
-    if (Math.abs(dx) > 0.5) mascot.dir = dx > 0 ? 1 : -1;
+    const sp = 40 * dt;
+    const nx = cat.x + (dx / d) * Math.min(sp, d), ny = cat.y + (dy / d) * Math.min(sp, d);
+    if (G.world.solidAt(s, w, nx, ny)) { cat.tx = cat.x; cat.ty = cat.y; return; }
+    cat.x = nx; cat.y = ny;
+    if (Math.abs(dx) > 0.5) cat.dir = dx > 0 ? 'right' : 'left';
   }
-  function drawMascot(time) {
-    const x = Math.round(mascot.x), y = Math.round(mascot.y);
-    const step = mascot.wait > 0 ? 0 : Math.floor(time * 8) % 2;
-    rect(x + 1, y + 8, 7, 1, 'rgba(0,0,0,0.25)');
-    rect(x + 1, y + 2, 7, 5, '#f8f8ff'); rect(x + 1, y + 1, 2, 1, '#f8f8ff'); rect(x + 6, y + 1, 2, 1, '#f8f8ff');
-    rect(x + 2, y + 1, 1, 1, '#ffb3c6'); rect(x + 6, y + 1, 1, 1, '#ffb3c6');
-    const ex = mascot.dir > 0 ? 1 : 0;
-    rect(x + 2 + ex, y + 3, 1, 2, '#2b2236'); rect(x + 5 + ex, y + 3, 1, 2, '#2b2236');
-    rect(x + 3 + ex, y + 5, 2, 1, '#ff8fab');
-    rect(x + 2, y + 7, 2, 1 + step, '#d0d0e0'); rect(x + 5, y + 7, 2, 2 - step, '#d0d0e0');
-    const tx = mascot.dir > 0 ? x : x + 8; rect(tx, y + 4 - step, 1, 2, '#f8f8ff');
-    rect(x + 4, y - 1, 1, 2, '#9b7bff'); rect(x + 4, y - 2, 1, 1, (Math.floor(time * 2) % 2) ? '#5ee6c8' : '#ff7b9c');
-  }
+  R.resetCat = () => { cat.placed = false; };
 
   // ---------------------------------------------------------------- main draw
   let lastT = 0;
-  R.draw = function (s, ui, statsMap, time) {
+  R.draw = function (s, ui, stats, time) {
     const dt = Math.min(0.1, time - lastT || 0.016); lastT = time;
-    const b = G.BUILDINGS[s.building];
-    R.layout(s);
+    const w = G.world.get(s);
+    if (!w.staticCanvas) w.staticCanvas = buildStatic(w);
+    const p = s.player;
+    const VW = cv.width, VH = cv.height, MW = w.W * T, MH = w.H * T;
+    const tx = MW <= VW ? (MW - VW) / 2 : G.clamp(p.x - VW / 2, 0, MW - VW);
+    const ty = MH <= VH ? (MH - VH) / 2 : G.clamp(p.y - VH / 2, 0, MH - VH);
+    cam.x += (tx - cam.x) * Math.min(1, dt * 8); cam.y += (ty - cam.y) * Math.min(1, dt * 8);
+    if (Math.abs(tx - cam.x) > 300 || Math.abs(ty - cam.y) > 300 || !R._camInit) { cam.x = tx; cam.y = ty; R._camInit = true; }
+    cam.x = Math.round(cam.x); cam.y = Math.round(cam.y);
     ctx.imageSmoothingEnabled = false;
+
+    // outside ground
+    const gr = GROUND[w.scene] || GROUND.suburb;
+    ctx.fillStyle = gr[0]; ctx.fillRect(0, 0, VW, VH);
+    ctx.fillStyle = gr[1];
+    const ox = ((cam.x % 16) + 16) % 16, oy = ((cam.y % 16) + 16) % 16;
+    for (let y = -oy; y < VH; y += 16) for (let x = -ox; x < VW; x += 16) if (hashN(Math.floor((x + cam.x) / 16), Math.floor((y + cam.y) / 16), 7) < 0.3) ctx.fillRect(x + 4, y + 6, 2, 2);
+    ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(-cam.x + 6, -cam.y + 8, MW, MH);
+    ctx.drawImage(w.staticCanvas, -cam.x, -cam.y);
     const hour = (s.gameTime / 3600) % 24;
-    drawWall(s, b, hour, time);
-    drawFloor(b);
+    for (const wn of w.windows) drawWindow(w, wn, hour, time);
 
-    if (ui.hoverTile && !ui.drag && !ui.placing) { const { x, y } = ui.hoverTile; if (x >= 0 && y >= 0 && x < b.w && y < b.h) rect(PAD + x * T, WALL + y * T, T, T, 'rgba(255,255,255,0.12)'); }
+    updateCat(s, w, dt);
+    glows.length = 0;
 
-    updateMascot(s, b, dt);
-    const ms = [...s.machines].sort((a, b2) => (a.y + G.chassisById[a.type].h) - (b2.y + G.chassisById[b2.type].h));
-    const allLeds = [];
-    let mascotDrawn = false;
-    for (const m of ms) {
-      if (ui.drag && ui.drag.m === m && ui.drag.moved) continue;
-      const bottom = WALL + (m.y + G.chassisById[m.type].h) * T;
-      if (!mascotDrawn && mascot.y + 8 < bottom) { drawMascot(time); mascotDrawn = true; }
-      allLeds.push(...drawMachine(s, m, statsMap.get(m.id) || { status: 'ok', throttle: 1 }, time));
-      if (ui.selected === m.id) outline(m, '#ffffff', Math.floor(time * 6) % 2);
+    // y-sorted objects
+    const items = [];
+    for (const m of s.machines) if (!m.carried) { const c = G.chassisById[m.type]; items.push({ by: (m.y + c.h) * T, t: 'm', o: m }); }
+    for (const d of s.decor) if (!(p.carry && p.carry.id === d.id)) { const D = G.DECOR[d.kind]; items.push({ by: (d.y + D.h) * T, t: 'd', o: d }); }
+    items.push({ by: p.y + 1, t: 'p' });
+    items.push({ by: cat.y + 1, t: 'c' });
+    items.sort((a, b) => a.by - b.by);
+    for (const it of items) {
+      if (it.t === 'm') {
+        const m = it.o, c = G.chassisById[m.type], st = stats.get(m.id) || { status: 'ok', throttle: 1 };
+        const state = st.status !== 'ok' ? 'err' : m.job ? (st.throttle < 0.95 ? 'hot' : 'run') : 'idle';
+        const pos = drawSprite(SP.machine(m.type, c.color), m.x * T, m.y * T, c.w * T, c.h * T, state, time);
+        if (state === 'hot' && Math.random() < 0.2) particles.push({ x: pos.x + cam.x + Math.random() * c.w * T, y: pos.y + cam.y, vy: -14, life: 1, c: Math.random() < 0.5 ? '#ff6b6b' : '#ffa94d' });
+        if (ui.selected === m.id) bracket(m.x * T, m.y * T, c.w * T, c.h * T, '#ffffff', time);
+      } else if (it.t === 'd') {
+        const d = it.o, D = G.DECOR[d.kind];
+        drawSprite(SP.decor(d.kind), d.x * T, d.y * T, D.w * T, D.h * T, 'run', time);
+        if (D.light && d.kind !== 'desk') glows.push([d.x * T + (D.w * T) / 2 - cam.x, d.y * T - 4 - cam.y, D.light, d.kind === 'lamp' ? 70 : 36]);
+      } else if (it.t === 'p') drawPlayer(s, time);
+      else {
+        const sp = SP.cat(cat.dir, cat.wait > 0 ? 0 : Math.floor(time * 8) % 2);
+        ctx.fillStyle = 'rgba(20,10,40,0.22)'; ctx.fillRect(Math.round(cat.x - 7 - cam.x), Math.round(cat.y - 2 - cam.y), 14, 3);
+        ctx.drawImage(sp.cv, Math.round(cat.x - 9 - cam.x), Math.round(cat.y - 17 - cam.y));
+      }
     }
-    if (!mascotDrawn) drawMascot(time);
 
-    // placement / drag ghost
-    const ghost = ui.placing ? { type: ui.placing, x: ui.hoverTile && ui.hoverTile.x, y: ui.hoverTile && ui.hoverTile.y, ignore: null } : ui.drag && ui.drag.moved ? { type: ui.drag.m.type, x: ui.drag.tx, y: ui.drag.ty, ignore: ui.drag.m.id } : null;
-    if (ghost && ghost.x != null) {
-      const ok = G.canPlace(s, ghost.type, ghost.x, ghost.y, ghost.ignore);
-      const gm = { type: ghost.type, x: ghost.x, y: ghost.y, parts: {}, job: null };
-      drawMachine(s, gm, { status: 'ok', throttle: 1 }, time, 0.6, ok ? '#9cff9c' : '#ff8a8a');
-      outline(gm, ok ? '#3cff8a' : '#ff3b3b', 0);
+    // interaction target / placement ghost
+    const tgt = ui.target;
+    if (tgt && !p.carry) {
+      const fw = tgt.t === 'm' ? G.chassisById[tgt.o.type].w : G.DECOR[tgt.o.kind].w, fh = tgt.t === 'm' ? G.chassisById[tgt.o.type].h : G.DECOR[tgt.o.kind].h;
+      bracket(tgt.o.x * T, tgt.o.y * T, fw * T, fh * T, '#ffe066', time);
+    }
+    if (p.carry && ui.ghost) {
+      const g = ui.ghost;
+      ctx.fillStyle = g.ok ? 'rgba(60,255,138,0.25)' : 'rgba(255,59,59,0.25)';
+      ctx.fillRect(g.x * T - cam.x, g.y * T - cam.y, g.w * T, g.h * T);
+      bracket(g.x * T, g.y * T, g.w * T, g.h * T, g.ok ? '#3cff8a' : '#ff3b3b', time);
     }
 
-    // particles
-    for (let i = particles.length - 1; i >= 0; i--) { const p = particles[i]; p.y += p.vy * dt; p.life -= dt; if (p.life <= 0) particles.splice(i, 1); else rect(p.x, p.y, 1, 1, p.c); }
+    for (let i = particles.length - 1; i >= 0; i--) { const q = particles[i]; q.y += q.vy * dt; q.life -= dt; if (q.life <= 0) particles.splice(i, 1); else { ctx.fillStyle = q.c; ctx.fillRect(Math.round(q.x - cam.x), Math.round(q.y - cam.y), 2, 2); } }
 
-    // night lighting: darken, then punch out ceiling-lamp pools and LED glows
-    const dark = b.scene === 'moon' ? Math.max(0.3, R.darkness(hour)) : R.darkness(hour);
+    // night lighting
+    const dark = w.scene === 'moon' ? Math.max(0.25, R.darkness(hour)) : R.darkness(hour);
     if (dark > 0) {
       lctx.globalCompositeOperation = 'source-over';
-      lctx.clearRect(0, 0, W, H);
-      lctx.fillStyle = `rgba(12,10,40,${dark})`; lctx.fillRect(0, 0, W, H);
+      lctx.clearRect(0, 0, VW, VH);
+      lctx.fillStyle = `rgba(14,10,46,${dark})`; lctx.fillRect(0, 0, VW, VH);
       lctx.globalCompositeOperation = 'destination-out';
-      const lamps = Math.max(1, Math.floor(b.w / 3));
-      for (let i = 0; i < lamps; i++) {
-        const lx = PAD + ((i + 0.5) * b.w * T) / lamps, ly = WALL + (b.h * T) / 2;
-        const g = lctx.createRadialGradient(lx, ly, 2, lx, ly, 34);
-        g.addColorStop(0, 'rgba(0,0,0,0.75)'); g.addColorStop(1, 'rgba(0,0,0,0)');
-        lctx.fillStyle = g; lctx.fillRect(lx - 34, ly - 34, 68, 68);
+      const hole = (x, y, r, a) => { const g = lctx.createRadialGradient(x, y, 1, x, y, r); g.addColorStop(0, `rgba(0,0,0,${a})`); g.addColorStop(1, 'rgba(0,0,0,0)'); lctx.fillStyle = g; lctx.fillRect(x - r, y - r, r * 2, r * 2); };
+      for (const rm of w.rooms) {
+        const cx = ((rm.x0 + rm.x1 + 1) / 2) * T - cam.x, cy = ((rm.y0 + rm.y1 + 1) / 2) * T - cam.y;
+        const rr = Math.min(rm.x1 - rm.x0, rm.y1 - rm.y0) * 15 + 30;
+        if (cx > -rr && cy > -rr && cx < VW + rr && cy < VH + rr) hole(cx, cy, rr, 0.32);
       }
-      for (const [lx, ly] of allLeds) { const g = lctx.createRadialGradient(lx, ly, 0, lx, ly, 5); g.addColorStop(0, 'rgba(0,0,0,0.9)'); g.addColorStop(1, 'rgba(0,0,0,0)'); lctx.fillStyle = g; lctx.fillRect(lx - 5, ly - 5, 10, 10); }
+      for (const [x, y, , r] of glows) hole(x, y, r, 0.85);
+      hole(p.x - cam.x, p.y - 14 - cam.y, 50, 0.55);
       ctx.drawImage(light, 0, 0);
-      for (const [lx, ly, c] of allLeds) rect(lx, ly, 1, 1, c); // LEDs stay bright on top
+      ctx.globalCompositeOperation = 'lighter';
+      for (const [x, y, c, r] of glows) { if (r < 20) continue; const g = ctx.createRadialGradient(x, y, 1, x, y, r); g.addColorStop(0, c + '40'); g.addColorStop(1, c + '00'); ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2); }
+      ctx.globalCompositeOperation = 'source-over';
+      for (const [x, y, c, r] of glows) if (r < 20) { ctx.fillStyle = c; ctx.fillRect(x, y, 2, 1); }
     }
-
   };
-  R.initMascot = function (s) { mascot.x = PAD + 4; mascot.y = WALL + (G.BUILDINGS[s.building].h - 1) * T + 6; mascot.tx = 0; mascot.ty = G.BUILDINGS[s.building].h - 1; };
+
+  function drawPlayer(s, time) {
+    const p = s.player;
+    const frame = p.moving ? 1 + (Math.floor(time * (p.running ? 12 : 8)) % 2) : 0;
+    const sp = SP.person(p.look || G.defaultLook(), p.dir, frame);
+    const x = Math.round(p.x - 13 - cam.x), y = Math.round(p.y - 34 - cam.y);
+    ctx.fillStyle = 'rgba(20,10,40,0.28)';
+    ctx.beginPath(); ctx.ellipse(p.x - cam.x, p.y - 1 - cam.y, 9, 3.5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.drawImage(sp.cv, x, y);
+    if (p.carry) {
+      const ob = p.carry.t === 'm' ? s.machines.find((m) => m.id === p.carry.id) : s.decor.find((d) => d.id === p.carry.id);
+      if (ob) {
+        const csp = p.carry.t === 'm' ? SP.machine(ob.type, G.chassisById[ob.type].color) : SP.decor(ob.kind);
+        const k = Math.min(1, 30 / csp.w, 32 / csp.h);
+        const bob = Math.floor(time * 4) % 2;
+        ctx.drawImage(csp.cv, Math.round(p.x - (csp.cv.width * k) / 2 - cam.x), Math.round(p.y - 34 - csp.cv.height * k - cam.y + bob), Math.round(csp.cv.width * k), Math.round(csp.cv.height * k));
+      }
+    }
+  }
 })(window.G);

@@ -8,11 +8,16 @@ A cute 8-bit idle game about growing a data centre from a garage Mini PC to a lu
 - **From source (any OS):** install Node.js, then `npm install` and `npm start`.
 - **Quick look in a browser:** open `index.html` directly. Saves are stored per browser.
 
-Controls: click a machine to open it, drag to move it, right-click or Esc to cancel placing.
+Controls: **WASD / arrows** walk, **Shift** runs, **E** opens a machine (or uses furniture),
+**F / Space** picks up and puts down machines and furniture. You can also click a machine to open it.
 F11 toggles fullscreen and F12 opens dev tools in the desktop app.
 
 ## How it plays
 
+- **You:** create your own character (skin, hair style and colour, clothes, glasses/headphones/bow) and walk
+  around your building. Every building is randomly generated with enterable rooms: kitchens, bedrooms and
+  garages in houses; loading bays and break rooms in warehouses; server halls, cooling plants and control
+  rooms in data centres. Furniture can be picked up and moved too.
 - **Machines:** Mini PC, Tower PC, Workstation, Server Rack, GPU Pod and Mega Rack. Each has slots for
   CPU, GPU, RAM, storage, coolers and PSUs. Parts can be swapped at any time, and CPU/GPU/RAM can be
   overclocked (OC0 to OC5) for more speed at the cost of power and heat. Too much heat throttles the
@@ -26,7 +31,8 @@ F11 toggles fullscreen and F12 opens dev tools in the desktop app.
   Higher tiers unlock as you earn and are capped by your building.
 - **Time:** 2 in-game days pass per real day, with a day/night sky, night lighting and cheaper electricity
   at night. The game catches up on time away (up to 24h, at 50% pay, improvable with upgrades).
-- **Prestige:** buy a bigger building (8 in total, Cozy Garage to Lunar Server Farm). You keep stars
+- **Prestige:** buy a bigger building (8 in total, Cozy Cottage to Lunar Hyperscale Campus), each with a
+  new random floor plan and a bigger power circuit for more machines. You keep stars
   (+10% pay each), fame, client loyalty and your parts collection.
 
 ## Code layout
@@ -35,7 +41,10 @@ F11 toggles fullscreen and F12 opens dev tools in the desktop app.
 | --- | --- |
 | `src/data.js` | All content tables and generators: industries, tasks, companies, brands, parts, chassis, buildings, upgrades |
 | `src/game.js` | Game state, simulation tick, economy, actions, save/load and offline catch-up |
-| `src/render.js` | Pixel-art renderer (all sprites drawn in code, no image files) |
+| `src/world.js` | Random floor-plan generator (rooms, doors, furniture) and tile queries |
+| `src/sprites.js` | 32px sprites for machines, furniture, characters and the cat-bot, drawn in code |
+| `src/player.js` | Walking, interacting, carrying things, and the character creator |
+| `src/render.js` | Camera, floors and walls, y-sorted sprites, day/night sky and lighting |
 | `src/ui.js` | Side panel tabs, machine inspector, toasts and dialogs |
 | `src/main.js` | Boot, main loop and mouse input |
 | `electron/main.js` | Desktop window wrapper |
