@@ -11,7 +11,7 @@
       machines: [], inventory: {}, research: {}, offers: [], queue: [], rep: {}, discovered: {},
       gameTime: 8 * 3600, lastSave: Date.now(), autoAccept: false, offerTimer: 0, unlockedFloor: 0,
       stats: { jobsDone: 0, jobsFailed: 0, playTime: 0, prestiges: 0, bestIncome: 0 },
-      seenTips: {}, layout: null, decor: [], spareUnits: [],
+      seenTips: {}, layout: null, decor: [], spareUnits: [], weatherCfg: { mode: 'off' },
       player: { x: 0, y: 0, dir: 'down', carry: null, name: '', look: G.defaultLook() },
     };
     s.building = building || 0;
@@ -49,7 +49,7 @@
     return {
       compute: 1 + lv(s, 'cable') * 0.04,
       gpu: 1 + lv(s, 'gpuopt') * 0.05,
-      cool: 1 + lv(s, 'airflow') * 0.08,
+      cool: (1 + lv(s, 'airflow') * 0.08) * (G.weather ? G.weather.coolMult() : 1),
       price: Math.pow(0.97, lv(s, 'bulk')),
       pay: (1 + lv(s, 'negotiate') * 0.05) * (1 + lv(s, 'sales') * 0.02) * (1 + s.stars * 0.1) * (1 + b * 0.25),
       power: Math.pow(0.96, lv(s, 'green')),
@@ -440,7 +440,7 @@
     const nb = G.nextBuilding(s);
     if (!nb || s.money < nb.price) return false;
     const gained = G.starsFor(s);
-    const keep = { lifetime: s.lifetime, fame: s.fame, stars: s.stars + gained, building: s.building + 1, rep: s.rep, discovered: s.discovered, stats: s.stats, gameTime: s.gameTime, seenTips: s.seenTips };
+    const keep = { lifetime: s.lifetime, fame: s.fame, stars: s.stars + gained, building: s.building + 1, rep: s.rep, discovered: s.discovered, stats: s.stats, gameTime: s.gameTime, seenTips: s.seenTips, weatherCfg: s.weatherCfg };
     const look = s.player.look, name = s.player.name;
     const fresh = G.newState(keep.building);
     Object.assign(s, fresh, keep);
@@ -480,6 +480,7 @@
         s.v = 2;
       }
       if (!s.spareUnits) s.spareUnits = [];
+      if (!s.weatherCfg) s.weatherCfg = { mode: 'off' };
       if ((saved.v || 1) < 3) {
         // racks used to be single machines; turn them into frames and move their parts into server units
         for (const m of [...s.machines]) {

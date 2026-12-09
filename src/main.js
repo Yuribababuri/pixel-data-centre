@@ -36,6 +36,9 @@
   }
   if (S.offers.length < 3) { const M0 = G.mults(S); for (let i = 0; i < 4; i++) S.offers.push(G.makeOffer(S, M0, { c: 10, g: 26, m: 36, gb: 4, tb: 0.24 })); }
 
+  G.weather.start(S);
+  document.getElementById('tWeatherBox').addEventListener('click', () => { ui.tab = 'stats'; ui.dirty = true; });
+
   // ---------------------------------------------------------------- tips
   const TIPS = [
     ['walk', () => true, '🚶 Walk with <b>WASD</b>. Stand next to your Mini PC and press <b>E</b> to open it.'],
@@ -43,6 +46,7 @@
     ['firstcash', (s) => s.stats.jobsDone >= 1, '💰 First paycheque! Save up for a <b>Tower PC</b> (🛠️ Build), it has a GPU slot.'],
     ['carry', (s) => s.player.carry, '✋ You are carrying it! Walk to a clear floor spot and press <b>F</b> or <b>Space</b> to put it down.'],
     ['gpu', (s) => s.machines.some((m) => m.type === 'tower' && !m.carried), '🎮 New machines start empty. Press <b>E</b> on it, then fit parts from the 🛒 shop.'],
+    ['weather', (s) => s.stats.jobsDone >= 3 && s.weatherCfg.mode === 'off', '🌦️ Want the real weather outside your data centre? Turn it on in <b>⚙️ Stats</b>. Cold days even help your cooling!'],
     ['intern', (s) => s.money >= 300 && !G.lv(s, 'autoaccept'), '🧑‍💼 You can afford a <b>Sales Intern</b> in 🔬 Upgrades: jobs get auto-accepted, even while you are away.'],
     ['oc', (s) => s.stats.jobsDone >= 15, "🔥 Try overclocking (OC +) in a machine's panel. More speed, but more heat and power. Watch the cooling bar!"],
     ['rooms', (s) => s.machines.length >= 4, '🏠 Room getting full? Pick up furniture with <b>F</b> and move it, or use the other rooms.'],

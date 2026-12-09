@@ -35,6 +35,10 @@ F11 toggles fullscreen and F12 opens dev tools in the desktop app.
   Higher tiers unlock as you earn and are capped by your building.
 - **Time:** 2 in-game days pass per real day, with a day/night sky, night lighting and cheaper electricity
   at night. The game catches up on time away (up to 24h, at 50% pay, improvable with upgrades).
+- **Real weather (optional):** in ⚙️ Stats, choose auto-detect (rough location from your IP via
+  get.geojs.io) or type a town. Current conditions come from Open-Meteo (free, no key) every 15 minutes:
+  rain, drizzle, snow, fog, cloud and thunderstorms show outside and in the windows. Cold days give +5–15%
+  cooling, hot days cost up to 15%. Off by default; nothing is sent anywhere while it's off.
 - **Prestige:** buy a bigger building (8 in total, Cozy Cottage to Lunar Hyperscale Campus), each with a
   new random floor plan and a bigger power circuit for more machines. You keep stars
   (+10% pay each), fame, client loyalty and your parts collection.

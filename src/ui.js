@@ -258,9 +258,25 @@
     </div>
     <div class="bar big"><i style="width:${(parts / G.parts.length) * 100}%"></i></div><div class="dim small center">Collection: ${parts + res} of ${G.TOTAL_UPGRADES.toLocaleString()} upgrades</div>
     <h3>Save</h3><p class="sub">The game saves itself every 15 seconds and when you close it. Time keeps ticking while you are away (up to 24h, at reduced pay).</p>
+    <h3>Real weather</h3>${weatherBox()}
     <h3>Character</h3><div class="row">${btn('editchar', '👤 Edit character')}</div>
     <div class="row wrap">${btn('save', 'Save now')}${btn('export', 'Export')}${btn('import', 'Import')}${btn('wipe', 'Reset game', '', 'danger')}</div>
     <h3>Time</h3><p class="sub">1 real day = 2 in-game days. Electricity is cheaper at night (20:00–06:00).</p>`;
+    return h;
+  }
+
+  function weatherBox() {
+    const cfg = S.weatherCfg, now = G.weather.now;
+    const k = G.weather.coolMult();
+    let h = `<p class="sub">Show the weather where you are outside the building. Cold days give your machines free extra cooling, hot days make it harder.</p>
+      <div class="row wrap">${btn('wxmode', 'Off', 'data-m="off"', cfg.mode === 'off' ? 'on' : 'ghost')}${btn('wxmode', '📍 Auto-detect', 'data-m="auto"', cfg.mode === 'auto' ? 'on' : 'ghost')}${btn('wxmode', '🏙️ My town', 'data-m="town"', cfg.mode === 'town' ? 'on' : 'ghost')}</div>`;
+    if (cfg.mode === 'town') h += `<div class="row"><input id="wxTown" placeholder="Town or city" value="${G.esc(cfg.town || '')}">${btn('wxset', 'Set')}</div>`;
+    if (cfg.mode === 'auto') h += `<p class="sub">Auto-detect finds your rough location from your internet connection (via get.geojs.io).</p>`;
+    if (cfg.mode !== 'off') {
+      if (now.error) h += `<div class="note small bad">Couldn't get the weather: ${G.esc(now.error)}. Will retry shortly.</div>`;
+      else if (now.updated) h += `<div class="note small">${G.weather.ICON[now.type]} <b>${G.weather.NAME[now.type]}</b>, ${Math.round(now.temp)}°C in ${G.esc(now.place)}${k !== 1 ? ` · cooling ${k > 1 ? '+' : ''}${Math.round((k - 1) * 100)}%` : ''}</div>`;
+      else h += `<div class="note small">Checking the sky…</div>`;
+    }
     return h;
   }
 
@@ -363,6 +379,8 @@
         break;
       }
       case 'paint': if (m) m.color = d.c; break;
+      case 'wxmode': S.weatherCfg.mode = d.m; if (d.m === 'auto') delete S.weatherCfg.lat; if (d.m !== 'town') G.weather.refresh(S, true); else if (S.weatherCfg.town) G.weather.refresh(S, true); break;
+      case 'wxset': { const v = ($('#wxTown') || {}).value || ''; if (v.trim()) { S.weatherCfg.town = v.trim(); G.weather.now.updated = 0; G.weather.refresh(S, true); } break; }
       case 'cluster': if (m) { m.cluster = !m.cluster; G.toast(m.cluster ? '🔗 Units linked: they now share jobs as one cluster.' : 'Units unlinked: each takes its own jobs.'); } break;
       case 'buyunit': if (m && G.buyUnit(S, m, +d.i)) G.toast('🗄️ Server unit slotted in. Open it to fit parts!'); break;
       case 'fillrack': { if (!m) break; let n = 0; m.bays.forEach((b, i) => { if (!b && G.buyUnit(S, m, i)) n++; }); G.toast(n ? `Bought ${n} server unit${n > 1 ? 's' : ''}` : 'Not enough cash or circuit space', n ? '' : 'bad'); break; }
@@ -435,7 +453,8 @@
   // ---------------------------------------------------------------- per-frame updates
   let lastPanel = 0;
   G.ui.frame = function (now, income) {
-    if (!ui.pointerDown && (ui.dirty || (now - lastPanel > 3000 && ui.tab !== 'companies'))) {
+    const typingNow = document.activeElement && document.activeElement.tagName === 'INPUT' && $('#panel').contains(document.activeElement);
+    if (!ui.pointerDown && !typingNow && (ui.dirty || (now - lastPanel > 3000 && ui.tab !== 'companies'))) {
       const scroll = $('#panel').scrollTop;
       const fn = { build: panelBuild, shop: panelShop, inv: panelInv, contracts: panelContracts, companies: panelCompanies, research: panelResearch, prestige: panelPrestige, stats: panelStats }[ui.tab];
       $('#panel').innerHTML = fn();
@@ -463,6 +482,8 @@
     $('#tClock').textContent = `${G.isNight(S) ? '🌙' : '☀️'} Day ${day} ${hh}:${mm}`;
     $('#tStars').textContent = S.stars;
     $('#tFame').textContent = G.fmt(S.fame, 0);
+    const wn = G.weather.now;
+    $('#tWeather').textContent = S.weatherCfg.mode === 'off' ? 'Off' : wn.updated && !wn.error ? `${G.weather.ICON[wn.type]} ${Math.round(wn.temp)}°C` : wn.error ? '⚠ offline' : '…';
     $('#tBuilding').textContent = G.BUILDINGS[S.building].name;
   };
 })(window.G);

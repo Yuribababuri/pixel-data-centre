@@ -139,16 +139,58 @@
     ctx.fillStyle = g; ctx.fillRect(x, y, ww, hh);
     const night = R.darkness(hour) > 0.3 || w.scene === 'moon';
     if (night) for (let k = 0; k < 4; k++) if (((time * 2 + k + wn.x) | 0) % 5) { ctx.fillStyle = '#fff9d6'; ctx.fillRect(x + ((k * 7 + wn.x * 3) % ww), y + ((k * 5 + wn.x) % 7), 1, 1); }
+    const wx = G.weather ? G.weather.now.type : 'clear';
     const sunT = (hour - 6) / 14, gx = (wn.x * T) / (w.W * T);
-    if (w.scene !== 'moon' && sunT > 0 && sunT < 1 && Math.abs(sunT - gx) < 0.1) { ctx.fillStyle = '#ffe066'; ctx.fillRect(x + ww / 2 - 3, y + 7 - Math.sin(sunT * Math.PI) * 5, 5, 5); }
+    if (wx === 'clear' && w.scene !== 'moon' && sunT > 0 && sunT < 1 && Math.abs(sunT - gx) < 0.1) { ctx.fillStyle = '#ffe066'; ctx.fillRect(x + ww / 2 - 3, y + 7 - Math.sin(sunT * Math.PI) * 5, 5, 5); }
     const sc = { suburb: '#5aa83c', city: '#4b5160', park: '#4caf50', mountain: '#5f6c8a', arctic: '#ffffff', moon: '#9a9aa8' }[w.scene];
     ctx.fillStyle = night ? SP.mix(sc, '#101030', 0.6) : sc;
     if (w.scene === 'city') { ctx.fillRect(x + 2, y + 6, 5, 7); ctx.fillRect(x + 9, y + 3, 6, 10); ctx.fillRect(x + 16, y + 8, 5, 5); if (night) { ctx.fillStyle = '#ffe066'; ctx.fillRect(x + 11, y + 6, 1, 1); ctx.fillRect(x + 4, y + 9, 1, 1); } }
     else if (w.scene === 'mountain') { for (let k = 0; k < ww; k++) { const hh2 = 3 + Math.abs(((k + wn.x * 5) % 12) - 6); ctx.fillRect(x + k, y + hh - hh2, 1, hh2); } }
     else ctx.fillRect(x, y + hh - 3, ww, 3);
     if (w.scene === 'moon') { ctx.fillStyle = '#3d8bfd'; ctx.fillRect(x + 14, y + 2, 5, 5); ctx.fillStyle = '#5bd75b'; ctx.fillRect(x + 15, y + 3, 2, 2); }
+    if (w.scene !== 'moon' && w.scene !== 'sea') windowWeather(wx, x, y, ww, hh, time, wn.x);
     ctx.fillStyle = '#fff7e6'; ctx.fillRect(x + 10, y, 2, hh);
     ctx.fillStyle = '#ffffff30'; ctx.fillRect(x + 1, y + 1, 3, hh - 2);
+  }
+  function windowWeather(wx, x, y, ww, hh, time, k) {
+    if (wx === 'clear') return;
+    ctx.save(); ctx.beginPath(); ctx.rect(x, y, ww, hh); ctx.clip();
+    if (wx !== 'fog') { ctx.fillStyle = 'rgba(120,125,150,0.45)'; ctx.fillRect(x, y, ww, hh); ctx.fillStyle = 'rgba(210,214,228,0.8)'; const cx = x + ((time * 3 + k * 9) % (ww + 16)) - 10; ctx.fillRect(cx, y + 1, 10, 3); ctx.fillRect(cx + 3, y, 5, 1); ctx.fillRect(cx - 8, y + 4, 8, 2); }
+    if (wx === 'fog') { ctx.fillStyle = 'rgba(220,224,235,0.7)'; ctx.fillRect(x, y, ww, hh); }
+    if (wx === 'rain' || wx === 'drizzle' || wx === 'storm') {
+      ctx.fillStyle = 'rgba(190,215,255,0.9)';
+      const n = wx === 'drizzle' ? 5 : 10;
+      for (let i = 0; i < n; i++) { const px = x + ((hashN(i, k, 3) * ww + time * 20) % ww), py = y + ((hashN(i, k, 4) * hh + time * (wx === 'drizzle' ? 40 : 70)) % hh); ctx.fillRect(Math.floor(px), Math.floor(py), 1, 3); }
+    }
+    if (wx === 'snow') { ctx.fillStyle = '#ffffff'; for (let i = 0; i < 8; i++) { const px = x + ((hashN(i, k, 5) * ww + Math.sin(time + i) * 2) % ww), py = y + ((hashN(i, k, 6) * hh + time * 8) % hh); ctx.fillRect(Math.floor(px), Math.floor(py), 1, 1); } }
+    if (wx === 'storm' && flashOn(time)) { ctx.fillStyle = 'rgba(255,255,255,0.8)'; ctx.fillRect(x, y, ww, hh); }
+    ctx.restore();
+  }
+  // lightning: short flashes every few seconds
+  function flashOn(time) { const t = time % 7; return (t > 3 && t < 3.08) || (t > 3.18 && t < 3.24); }
+
+  // rain / snow / fog over the ground outside the building, plus wet or snowy ground
+  function outsideWeather(w, time, VW, VH, MW, MH, after) {
+    const wx = G.weather ? G.weather.now.type : 'clear';
+    if (wx === 'clear' || w.scene === 'moon') return;
+    ctx.save();
+    ctx.beginPath(); ctx.rect(0, 0, VW, VH); ctx.rect(-cam.x + MW, -cam.y, -MW, MH); ctx.clip('evenodd');
+    if (!after) {
+      if (wx === 'snow') { ctx.fillStyle = 'rgba(245,248,255,0.75)'; ctx.fillRect(0, 0, VW, VH); }
+      else if (wx === 'rain' || wx === 'storm' || wx === 'drizzle') { ctx.fillStyle = 'rgba(20,30,60,0.25)'; ctx.fillRect(0, 0, VW, VH); for (let i = 0; i < 12; i++) { const px = hashN(i, 9, 1) * VW, py = hashN(i, 9, 2) * VH; const r = ((time * 1.5 + i * 0.37) % 1) * 6; ctx.strokeStyle = `rgba(200,220,255,${0.5 - r / 14})`; ctx.strokeRect(Math.floor(px - r), Math.floor(py - r / 2), Math.ceil(r * 2), Math.ceil(r)); } }
+      else if (wx === 'cloudy') { ctx.fillStyle = 'rgba(40,40,70,0.12)'; ctx.fillRect(0, 0, VW, VH); }
+      ctx.restore(); return;
+    }
+    const wind = Math.min(1.5, (G.weather.now.wind || 0) / 30);
+    if (wx === 'rain' || wx === 'storm' || wx === 'drizzle') {
+      ctx.fillStyle = 'rgba(200,222,255,0.9)';
+      const n = wx === 'drizzle' ? 80 : 240, sp = wx === 'drizzle' ? 160 : 320;
+      for (let i = 0; i < n; i++) { const px = ((hashN(i, 1, 1) * VW + time * sp * (0.15 + wind * 0.3)) % VW), py = ((hashN(i, 1, 2) * VH + time * sp) % VH); ctx.fillRect(Math.floor(px), Math.floor(py), 1, wx === 'drizzle' ? 3 : 6); }
+    }
+    if (wx === 'snow') { ctx.fillStyle = '#ffffff'; for (let i = 0; i < 120; i++) { const px = ((hashN(i, 2, 1) * VW + Math.sin(time * 1.3 + i) * 6 + time * 12 * wind) % VW + VW) % VW, py = ((hashN(i, 2, 2) * VH + time * (18 + (i % 5) * 4)) % VH); ctx.fillRect(Math.floor(px), Math.floor(py), i % 3 ? 1 : 2, i % 3 ? 1 : 2); } }
+    if (wx === 'fog') { ctx.fillStyle = 'rgba(225,228,240,0.55)'; ctx.fillRect(0, 0, VW, VH); }
+    if (wx === 'storm' && flashOn(time)) { ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.fillRect(0, 0, VW, VH); }
+    ctx.restore();
   }
 
   // ---------------------------------------------------------------- live overlays on sprites
@@ -271,8 +313,10 @@
     if (!w.staticCanvas) w.staticCanvas = buildStatic(w);
     const p = s.player;
     const VW = cv.width, VH = cv.height, MW = w.W * T, MH = w.H * T;
-    const tx = MW <= VW ? (MW - VW) / 2 : G.clamp(p.x - VW / 2, 0, MW - VW);
-    const ty = MH <= VH ? (MH - VH) / 2 : G.clamp(p.y - VH / 2, 0, MH - VH);
+    // the camera can drift up to 3 tiles outside the walls so you can see the yard (and the weather)
+    const YD = 3 * T;
+    const tx = MW + YD * 2 <= VW ? (MW - VW) / 2 : G.clamp(p.x - VW / 2, -YD, MW - VW + YD);
+    const ty = MH + YD * 2 <= VH ? (MH - VH) / 2 : G.clamp(p.y - VH / 2, -YD, MH - VH + YD);
     cam.x += (tx - cam.x) * Math.min(1, dt * 8); cam.y += (ty - cam.y) * Math.min(1, dt * 8);
     if (Math.abs(tx - cam.x) > 300 || Math.abs(ty - cam.y) > 300 || !R._camInit) { cam.x = tx; cam.y = ty; R._camInit = true; }
     cam.x = Math.round(cam.x); cam.y = Math.round(cam.y);
@@ -284,6 +328,7 @@
     ctx.fillStyle = gr[1];
     const ox = ((cam.x % 16) + 16) % 16, oy = ((cam.y % 16) + 16) % 16;
     for (let y = -oy; y < VH; y += 16) for (let x = -ox; x < VW; x += 16) if (hashN(Math.floor((x + cam.x) / 16), Math.floor((y + cam.y) / 16), 7) < 0.3) ctx.fillRect(x + 4, y + 6, 2, 2);
+    outsideWeather(w, time, VW, VH, MW, MH, false);
     ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(-cam.x + 6, -cam.y + 8, MW, MH);
     ctx.drawImage(w.staticCanvas, -cam.x, -cam.y);
     const hour = (s.gameTime / 3600) % 24;
@@ -335,6 +380,9 @@
     }
 
     for (let i = particles.length - 1; i >= 0; i--) { const q = particles[i]; q.y += q.vy * dt; q.life -= dt; if (q.life <= 0) particles.splice(i, 1); else { ctx.fillStyle = q.c; ctx.fillRect(Math.round(q.x - cam.x), Math.round(q.y - cam.y), 2, 2); } }
+
+    outsideWeather(w, time, VW, VH, MW, MH, true);
+    if (G.weather && G.weather.now.type === 'storm' && flashOn(time)) { ctx.fillStyle = 'rgba(255,255,255,0.08)'; ctx.fillRect(0, 0, VW, VH); }
 
     // night lighting
     const dark = w.scene === 'moon' ? Math.max(0.25, R.darkness(hour)) : R.darkness(hour);
