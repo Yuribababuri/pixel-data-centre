@@ -440,7 +440,7 @@
     const nb = G.nextBuilding(s);
     if (!nb || s.money < nb.price) return false;
     const gained = G.starsFor(s);
-    const keep = { lifetime: s.lifetime, fame: s.fame, stars: s.stars + gained, building: s.building + 1, rep: s.rep, discovered: s.discovered, stats: s.stats, gameTime: s.gameTime, seenTips: s.seenTips, weatherCfg: s.weatherCfg };
+    const keep = { lifetime: s.lifetime, fame: s.fame, stars: s.stars + gained, building: s.building + 1, rep: s.rep, discovered: s.discovered, stats: s.stats, gameTime: s.gameTime, seenTips: s.seenTips, weatherCfg: s.weatherCfg, sound: s.sound };
     const look = s.player.look, name = s.player.name;
     const fresh = G.newState(keep.building);
     Object.assign(s, fresh, keep);

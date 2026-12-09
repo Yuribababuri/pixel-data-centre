@@ -58,6 +58,8 @@
       else p.dir = dy > 0 ? 'down' : 'up';
       if (dx && dy) { dx *= 0.7071; dy *= 0.7071; }
       const sp = (p.running ? 165 : 100) * dt;
+      p.stepT = (p.stepT || 0) + dt;
+      if (p.stepT > (p.running ? 0.22 : 0.32)) { p.stepT = 0; G.audio.sfx('step', { vol: p.running ? 1.2 : 0.8 }); }
       const nx = p.x + dx * sp, ny = p.y + dy * sp;
       if (!blocked(s, w, nx, p.y)) p.x = nx;
       else if (dx) { // slide around corners
@@ -98,7 +100,8 @@
     if (p.carry) {
       const g = ui.ghost, o = carriedObj(s);
       if (!g || !o) return;
-      if (!g.ok) { G.toast("Can't put it down there. Find a clear floor spot (not in a doorway).", 'bad'); return; }
+      if (!g.ok) { G.audio.sfx('bad'); G.toast("Can't put it down there. Find a clear floor spot (not in a doorway).", 'bad'); return; }
+      G.audio.sfx('place');
       o.x = g.x; o.y = g.y; o.carried = false; p.carry = null; ui.ghost = null;
       if (o.type) { ui.selected = o.id; ui.inspDirty = true; }
       ui.dirty = true;
@@ -107,6 +110,7 @@
     const t = ui.target;
     if (!t) return;
     t.o.carried = true;
+    G.audio.sfx('pickup');
     p.carry = { t: t.t, id: t.o.id };
     if (t.t === 'm' && ui.selected === t.o.id) { ui.selected = null; ui.inspDirty = true; }
     ui.dirty = true;

@@ -125,3 +125,7 @@ textarea { height: 120px; font-size: 10px; word-break: break-all; }
 .swatch.small { width: 16px; height: 16px; border-width: 2px; }
 
 #tWeatherBox { cursor: pointer; }
+.volrow { display: flex; align-items: center; gap: 8px; margin: 4px 0; font-size: 11px; }
+.volrow span { width: 80px; color: var(--dim); }
+.volrow input { flex: 1; accent-color: var(--pink); }
+.volrow b { width: 28px; text-align: right; }

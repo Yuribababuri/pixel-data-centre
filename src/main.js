@@ -37,6 +37,7 @@
   if (S.offers.length < 3) { const M0 = G.mults(S); for (let i = 0; i < 4; i++) S.offers.push(G.makeOffer(S, M0, { c: 10, g: 26, m: 36, gb: 4, tb: 0.24 })); }
 
   G.weather.start(S);
+  G.audio.start(S);
   document.getElementById('tWeatherBox').addEventListener('click', () => { ui.tab = 'stats'; ui.dirty = true; });
 
   // ---------------------------------------------------------------- tips
@@ -72,6 +73,7 @@
   });
   cv.addEventListener('contextmenu', (e) => e.preventDefault());
   window.addEventListener('keydown', (e) => {
+    if ((e.key === 'm' || e.key === 'M') && !(document.activeElement && ['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName))) { const m = G.audio.toggleMute(); G.toast(m ? '🔇 Sound muted (M to unmute)' : '🔊 Sound on'); ui.dirty = true; }
     if (e.key === 'Escape') { ui.selected = null; ui.picker = null; ui.inspDirty = true; if (!document.getElementById('ccPreview')) document.getElementById('modal').classList.add('hidden'); }
   });
 
@@ -117,6 +119,8 @@
 
     const byId = new Map(S.machines.map((m) => [m.id, m]));
     for (const ev of G.events.splice(0)) {
+      if (ev.type === 'cash') { const nb = G.audio.near(S, (byId.get(ev.machine) && byId.get(ev.machine).rack) ? byId.get(byId.get(ev.machine).rack) : byId.get(ev.machine)); G.audio.sfx('cash', nb); }
+      if (ev.type === 'fail') G.audio.sfx('fail');
       if (ev.type === 'cash') { let m = byId.get(ev.machine); if (m && m.rack) m = byId.get(m.rack); if (m && !m.carried) G.render.spawnFloater(m, '+' + G.money(ev.amount, 0), '#7dff9b'); }
       if (ev.type === 'fail') G.toast(`⏰ Missed a deadline for ${G.esc(G.companies[ev.job.company].name)} (−loyalty)`, 'bad');
       if (['contracts', 'build', 'stats'].includes(ui.tab)) ui.dirty = true;
@@ -124,6 +128,7 @@
     }
 
     G.player.update(S, real);
+    G.audio.update(S, now / 1000, real, G._stats);
     G.render.draw(S, ui, G._stats, now / 1000);
     G.ui.frame(now, income);
     updatePrompt();

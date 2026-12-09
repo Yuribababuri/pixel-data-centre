@@ -39,6 +39,10 @@ F11 toggles fullscreen and F12 opens dev tools in the desktop app.
   get.geojs.io) or type a town. Current conditions come from Open-Meteo (free, no key) every 15 minutes:
   rain, drizzle, snow, fog, cloud and thunderstorms show outside and in the windows. Cold days give +5–15%
   cooling, hot days cost up to 15%. Off by default; nothing is sent anywhere while it's off.
+- **Sound:** every sound is synthesised live with the Web Audio API (no audio files). Rain, wind, hail,
+  thunder after each lightning flash, birds by day and crickets on warm nights all follow the real weather's
+  severity. Computers hum, spin their fans up when busy or hot, click their drives and chirp data blips,
+  louder the closer you stand and panned left/right. Separate volume sliders in ⚙️ Stats; **M** mutes.
 - **Prestige:** buy a bigger building (8 in total, Cozy Cottage to Lunar Hyperscale Campus), each with a
   new random floor plan and a bigger power circuit for more machines. You keep stars
   (+10% pay each), fame, client loyalty and your parts collection.

@@ -2,6 +2,9 @@
 const { app, BrowserWindow, Menu } = require('electron');
 const path = require('path');
 
+// let the game's sounds play straight away
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+
 function createWindow() {
   const win = new BrowserWindow({
     width: 1440,

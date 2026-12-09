@@ -173,6 +173,7 @@
   }
   // lightning: more frequent the stronger the storm
   function flashOn(time, I) { const period = 12 - 8 * (I || 0.5); const t = time % period; return (t > 2 && t < 2.08) || (t > 2.18 && t < 2.24); }
+  R.flashOn = flashOn;
 
   // yard trees and bushes around the building (they sway in the wind)
   function yardProps(w) {

@@ -20,11 +20,19 @@
     $('#panel').addEventListener('input', (e) => {
       if (e.target.id === 'coSearch') { ui.coSearch = e.target.value; ui.coPage = 0; renderCompanyList(); }
       if (e.target.id === 'coInd') { ui.coInd = +e.target.value; ui.coPage = 0; renderCompanyList(); }
+      if (e.target.classList.contains('vol')) { G.audio.cfg(S)[e.target.dataset.k] = e.target.value / 100; e.target.nextElementSibling.textContent = e.target.value; G.audio.applyVolume(); }
       if (e.target.id === 'shopBrand') { ui.shopBrand = e.target.value; ui.dirty = true; }
     });
     document.addEventListener('pointerdown', () => (ui.pointerDown = true));
     document.addEventListener('pointerup', () => setTimeout(() => (ui.pointerDown = false), 0));
   };
+  function soundBox() {
+    const c = G.audio.cfg(S);
+    const row = (k, label) => `<div class="volrow"><span>${label}</span><input type="range" class="vol" data-k="${k}" min="0" max="100" value="${Math.round(c[k] * 100)}"><b>${Math.round(c[k] * 100)}</b></div>`;
+    return `<p class="sub">All sounds are made live by the game. Press <b>M</b> any time to mute.</p>
+      ${row('master', 'Master')}${row('weather', 'Weather')}${row('machines', 'Computers')}${row('fx', 'Effects')}
+      <div class="row">${btn('mute', c.muted ? '🔇 Unmute' : '🔊 Mute', '', c.muted ? '' : 'ghost')}</div>`;
+  }
   G.ui.setState = (s) => { S = s; ui.selected = null; ui.placing = null; ui.dirty = true; ui.inspDirty = true; };
 
   // ---------------------------------------------------------------- toasts & modals
@@ -259,6 +267,7 @@
     <div class="bar big"><i style="width:${(parts / G.parts.length) * 100}%"></i></div><div class="dim small center">Collection: ${parts + res} of ${G.TOTAL_UPGRADES.toLocaleString()} upgrades</div>
     <h3>Save</h3><p class="sub">The game saves itself every 15 seconds and when you close it. Time keeps ticking while you are away (up to 24h, at reduced pay).</p>
     <h3>Real weather</h3>${weatherBox()}
+    <h3>Sound</h3>${soundBox()}
     <h3>Character</h3><div class="row">${btn('editchar', '👤 Edit character')}</div>
     <div class="row wrap">${btn('save', 'Save now')}${btn('export', 'Export')}${btn('import', 'Import')}${btn('wipe', 'Reset game', '', 'danger')}</div>
     <h3>Time</h3><p class="sub">1 real day = 2 in-game days. Electricity is cheaper at night (20:00–06:00).</p>`;
@@ -370,7 +379,11 @@
     if (!el || el.disabled) return;
     const d = el.dataset;
     const m = selMachine();
+    const money0 = S.money;
+    const sound = { fit: 'slot', fitslot: 'slot', buyfit: 'slot', insert: 'slot', buyunit: 'slot', ejectbay: 'slot', eject: 'slot', research: 'unlock', doprestige: 'unlock' }[d.act];
+    if (d.act !== 'vol') setTimeout(() => G.audio.sfx(sound && S.money <= money0 ? sound : S.money < money0 - 0.001 ? 'coin' : 'click'), 0);
     switch (d.act) {
+      case 'mute': G.audio.toggleMute(); break;
       case 'place': {
         if (S.player.carry) { G.toast("Your hands are full. Put down what you're carrying first (F).", 'bad'); break; }
         if (!G.chassisById[d.type].bays && G.machineCount(S) >= G.BUILDINGS[S.building].slots) { G.toast('The power circuit is full. Sell a machine or move to a bigger building.', 'bad'); break; }
