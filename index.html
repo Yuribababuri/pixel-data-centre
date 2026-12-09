@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pixel Data Centre</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header id="top">
+  <div class="logo">🖥️ <span>PIXEL<br>DATA CENTRE</span></div>
+  <div class="stat"><small>CASH</small><b id="tMoney">$0</b><i id="tIncome">+$0/s</i></div>
+  <div class="stat"><small>COMPUTE</small><b id="tCompute">0</b></div>
+  <div class="stat"><small>POWER</small><b id="tPower">0W</b></div>
+  <div class="stat"><small>TIME</small><b id="tClock">Day 1</b></div>
+  <div class="stat"><small>FAME</small><b id="tFame">0</b></div>
+  <div class="stat"><small>STARS</small><b>⭐ <span id="tStars">0</span></b></div>
+  <div class="stat grow right"><small>BUILDING</small><b id="tBuilding">Garage</b></div>
+</header>
+<main id="main">
+  <section id="stage">
+    <canvas id="cv"></canvas>
+  </section>
+  <section id="inspector" class="hidden"></section>
+  <aside id="side">
+    <nav id="tabs"></nav>
+    <div id="panel"></div>
+  </aside>
+</main>
+<div id="toasts"></div>
+<div id="modal" class="hidden"></div>
+<script src="src/util.js"></script>
+<script src="src/data.js"></script>
+<script src="src/game.js"></script>
+<script src="src/render.js"></script>
+<script src="src/ui.js"></script>
+<script src="src/main.js"></script>
+</body>
+</html>

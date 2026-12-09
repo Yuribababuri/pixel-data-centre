@@ -1,0 +1,407 @@
+// Game state, simulation and player actions. No DOM or canvas code lives here.
+(function (G) {
+  const SAVE_KEY = 'pixel-datacentre-save-v1';
+  G.TIME_SCALE = 2; // 2 in-game seconds per real second => 2 full in-game days per real day
+  const PAY = { c: 0.04, g: 0.018, m: 0.024 }; // $ per compute unit by job kind
+  const POWER_PRICE = 0.0015; // $ per watt per real second (daytime)
+
+  G.newState = function () {
+    const s = {
+      v: 1, money: 120, lifetime: 0, runEarned: 0, fame: 0, stars: 0, building: 0,
+      machines: [], inventory: {}, research: {}, offers: [], queue: [], rep: {}, discovered: {},
+      gameTime: 8 * 3600, lastSave: Date.now(), autoAccept: false, offerTimer: 0, unlockedFloor: 0,
+      stats: { jobsDone: 0, jobsFailed: 0, playTime: 0, prestiges: 0, bestIncome: 0 },
+      seenTips: {},
+    };
+    giveStarterKit(s);
+    return s;
+  };
+
+  function giveStarterKit(s) {
+    const m = makeMachine('mini', 2, 1);
+    const pick = (cat, brand) => G.parts.find((p) => p.cat === cat && p.brand === brand && p.tier === 0).id;
+    m.parts.cpu[0] = { pid: pick('cpu', 'Intol'), oc: 0 };
+    m.parts.ram[0] = { pid: pick('ram', 'Crucible'), oc: 0 };
+    m.parts.ssd[0] = { pid: pick('ssd', 'Crucible'), oc: 0 };
+    m.parts.cool[0] = { pid: pick('cool', 'Coolah Master'), oc: 0 };
+    m.parts.psu[0] = { pid: pick('psu', 'Thermaltaker'), oc: 0 };
+    for (const c of G.CAT_ORDER) for (const i of m.parts[c]) if (i) s.discovered[i.pid] = 1;
+    s.machines.push(m);
+  }
+
+  function makeMachine(type, x, y) {
+    const ch = G.chassisById[type];
+    const parts = {};
+    for (const c of G.CAT_ORDER) parts[c] = new Array(ch.slots[c]).fill(null);
+    return { id: G.uid(), type, x, y, parts, job: null };
+  }
+
+  // ---------------------------------------------------------------- derived values
+  const lv = (s, id) => s.research[id] || 0;
+  G.lv = lv;
+  G.mults = function (s) {
+    const b = s.building;
+    return {
+      compute: 1 + lv(s, 'cable') * 0.04,
+      gpu: 1 + lv(s, 'gpuopt') * 0.05,
+      cool: 1 + lv(s, 'airflow') * 0.08,
+      price: Math.pow(0.97, lv(s, 'bulk')),
+      pay: (1 + lv(s, 'negotiate') * 0.05) * (1 + lv(s, 'sales') * 0.02) * (1 + s.stars * 0.1) * (1 + b * 0.25),
+      power: Math.pow(0.96, lv(s, 'green')),
+      night: 0.6 * Math.pow(0.95, lv(s, 'nightshift')),
+      ocHeat: 1 - lv(s, 'ocsafety') * 0.06,
+      fame: 1 + lv(s, 'marketing') * 0.1,
+      storage: Math.pow(0.97, lv(s, 'compress')),
+      ram: 1 + lv(s, 'memtune') * 0.05,
+      deadline: 1 + lv(s, 'deadline') * 0.1,
+      sell: 0.5 + lv(s, 'refurb') * 0.03,
+      mixed: 1 + lv(s, 'scheduler') * 0.03,
+      offline: 0.5 + lv(s, 'offline') * 0.05,
+    };
+  };
+
+  G.machineStats = function (s, m, M) {
+    M = M || G.mults(s);
+    const ch = G.chassisById[m.type];
+    const st = { cpu: 0, gpu: 0, ramB: 0, gb: 0, tb: 0, power: ch.base, heat: 0, cool: 0, watts: 0, count: {} };
+    for (const c of G.CAT_ORDER) {
+      st.count[c] = 0;
+      for (const inst of m.parts[c]) {
+        if (!inst) continue;
+        const p = G.partsById[inst.pid];
+        if (!p) continue;
+        st.count[c]++;
+        const oc = inst.oc || 0;
+        const ocC = 1 + 0.15 * oc, ocP = 1 + 0.2 * oc, ocH = 1 + 0.3 * oc * M.ocHeat;
+        if (c === 'cpu') { st.cpu += p.compute * ocC; st.power += p.power * ocP; st.heat += p.heat * ocH; }
+        else if (c === 'gpu') { st.gpu += p.compute * ocC; st.power += p.power * ocP; st.heat += p.heat * ocH; }
+        else if (c === 'ram') { st.ramB += p.bonus * (1 + 0.1 * oc) * M.ram; st.gb += p.gb; st.power += p.power * ocP; st.heat += p.heat * ocH; }
+        else if (c === 'ssd') { st.tb += p.tb; st.power += p.power; st.heat += p.heat; }
+        else if (c === 'cool') { st.cool += p.cooling * M.cool; st.power += p.power; }
+        else if (c === 'psu') { st.watts += p.watts; }
+      }
+    }
+    st.status = 'ok';
+    if (!st.count.cpu) st.status = 'Needs a CPU';
+    else if (!st.count.ram) st.status = 'Needs RAM';
+    else if (!st.count.ssd) st.status = 'Needs storage';
+    else if (!st.count.psu) st.status = 'Needs a PSU';
+    else if (st.power > st.watts) st.status = 'PSU overloaded';
+    st.throttle = st.heat <= 0 ? 1 : st.cool <= 0 ? 0.2 : G.clamp(st.cool / st.heat, 0.2, 1);
+    const ok = st.status === 'ok' ? 1 : 0;
+    st.cpuRate = ok * st.cpu * (1 + st.ramB) * st.throttle * M.compute;
+    st.gpuRate = ok * st.gpu * st.throttle * M.compute * M.gpu;
+    st.mixRate = ok * (st.cpuRate + st.gpuRate) * M.mixed;
+    return st;
+  };
+  G.rateFor = (st, kind) => (kind === 'c' ? st.cpuRate : kind === 'g' ? st.gpuRate : st.gpu > 0 ? st.mixRate : 0);
+  G.qualifies = (st, job) => G.rateFor(st, job.kind) > 0 && st.gb >= job.minGb && st.tb >= job.minTb;
+
+  G.tierUnlocked = function (s, t) {
+    if (t >= G.BUILDINGS[s.building].cap) return false;
+    return t <= s.unlockedFloor || s.runEarned >= G.tierUnlockAt(t);
+  };
+  G.maxTier = function (s) { let t = 0; while (t + 1 < G.MAX_TIER && G.tierUnlocked(s, t + 1)) t++; return t; };
+  G.isNight = (s) => { const h = (s.gameTime / 3600) % 24; return h < 6 || h >= 20; };
+  G.powerPrice = (s, M) => POWER_PRICE * M.power * (G.isNight(s) ? M.night : 1) * (1 + s.building * 0.5);
+  G.partPrice = (s, p, M) => p.price * (M || G.mults(s)).price;
+  G.chassisPrice = (s, ch, M) => ch.price * (M || G.mults(s)).price;
+  G.repMult = (s, cid) => 1 + Math.min(100, s.rep[cid] || 0) * 0.005;
+
+  // ---------------------------------------------------------------- contracts
+  let eligibleCache = { fame: -1, list: [] };
+  function eligibleCompanies(s) {
+    // Recompute only when fame crosses a size threshold
+    const bucket = G.SIZES.filter((z) => s.fame >= z.fame).length;
+    if (eligibleCache.fame !== bucket) eligibleCache = { fame: bucket, list: G.companies.filter((c) => s.fame >= G.SIZES[c.size].fame) };
+    return eligibleCache.list;
+  }
+
+  function fleetBest(s, M) {
+    const best = { c: 0, g: 0, m: 0, gb: 0, tb: 0 };
+    for (const m of s.machines) {
+      const st = G.machineStats(s, m, M);
+      if (st.status !== 'ok') continue;
+      best.c = Math.max(best.c, st.cpuRate); best.g = Math.max(best.g, st.gpuRate);
+      best.m = Math.max(best.m, st.gpu > 0 ? st.mixRate : 0);
+      best.gb = Math.max(best.gb, st.gb); best.tb = Math.max(best.tb, st.tb);
+    }
+    return best;
+  }
+
+  G.makeOffer = function (s, M, best) {
+    const r = Math.random;
+    const list = eligibleCompanies(s);
+    const co = list[Math.floor(r() * list.length)];
+    const indId = co.side >= 0 && r() < 0.3 ? co.side : co.industry;
+    const ind = G.industries[indId];
+    const task = ind.tasks[Math.floor(r() * ind.tasks.length)];
+    const size = G.SIZES[co.size];
+    let ref = best[task.kind];
+    if (!ref) ref = task.kind === 'c' ? 10 : Math.max(26, best.c * 2.6); // a job you can't do yet still has a sensible size
+    const dur = (30 + r() * 150) * size.job;
+    const units = ref * dur;
+    let pay = units * PAY[task.kind] * ind.pay * size.pay * M.pay * G.repMult(s, co.id) * (0.9 + r() * 0.2);
+    let minGb = 0, minTb = 0;
+    if (task.ram) { minGb = Math.max(2, Math.round((best.gb || 4) * (0.5 + r() * 0.8))); pay *= 1.3; }
+    if (task.storage) { minTb = Math.max(0.05, Math.round((best.tb || 0.25) * (0.5 + r() * 0.8) * M.storage * 100) / 100); pay *= 1.3; }
+    return {
+      id: G.uid(), company: co.id, industry: indId, task: task.name, kind: task.kind, units, done: 0, reward: pay,
+      minGb, minTb, est: dur, deadline: (dur * 3 + 60) * M.deadline, expires: 150, state: 'offer', machine: null,
+    };
+  };
+
+  G.acceptOffer = function (s, id) {
+    const i = s.offers.findIndex((o) => o.id === id);
+    if (i < 0) return false;
+    const [o] = s.offers.splice(i, 1);
+    o.state = 'queued';
+    s.queue.push(o);
+    return true;
+  };
+  G.declineOffer = (s, id) => { s.offers = s.offers.filter((o) => o.id !== id); };
+
+  // ---------------------------------------------------------------- simulation step
+  G.events = [];
+  G.tick = function (s, dt, offline) {
+    const M = G.mults(s);
+    const stats = new Map();
+    for (const m of s.machines) stats.set(m.id, G.machineStats(s, m, M));
+    s.gameTime += dt * G.TIME_SCALE;
+    s.stats.playTime += dt;
+
+    // Offers appear faster the more machines you run
+    const n = s.machines.length;
+    const maxOffers = 5 + lv(s, 'sales') + Math.min(25, n);
+    s.offerTimer -= dt;
+    let best = null;
+    while (s.offerTimer <= 0) {
+      s.offerTimer += Math.max(0.4, 7 / (1 + n * 0.5));
+      if (s.offers.length < maxOffers) { best = best || fleetBest(s, M); s.offers.push(G.makeOffer(s, M, best)); }
+    }
+    for (const o of s.offers) o.expires -= dt;
+    s.offers = s.offers.filter((o) => o.expires > 0);
+
+    // Auto-accept: take offers some machine can do, keeping the queue just ahead of the fleet
+    if (s.autoAccept && lv(s, 'autoaccept')) {
+      const waiting = s.queue.filter((j) => j.state === 'queued').length;
+      const idle = s.machines.filter((m) => !m.job && stats.get(m.id).status === 'ok').length;
+      let room = idle + 2 - waiting;
+      for (let i = 0; i < s.offers.length && room > 0; i++) {
+        const o = s.offers[i];
+        if (s.machines.some((m) => G.qualifies(stats.get(m.id), o))) { G.acceptOffer(s, o.id); i--; room--; }
+      }
+    }
+
+    // Assign queued jobs to idle machines (fastest suitable machine first)
+    const byId = new Map(s.machines.map((m) => [m.id, m]));
+    for (const j of s.queue) {
+      if (j.state === 'running') {
+        const m = byId.get(j.machine);
+        if (!m || !G.qualifies(stats.get(m.id), j)) { if (m) m.job = null; j.state = 'queued'; j.machine = null; }
+      }
+    }
+    for (const j of s.queue) {
+      if (j.state !== 'queued') continue;
+      let bestM = null, bestR = 0;
+      for (const m of s.machines) {
+        if (m.job) continue;
+        const st = stats.get(m.id);
+        if (!G.qualifies(st, j)) continue;
+        const rt = G.rateFor(st, j.kind);
+        if (rt > bestR) { bestR = rt; bestM = m; }
+      }
+      if (bestM) { j.state = 'running'; j.machine = bestM.id; bestM.job = j.id; }
+    }
+
+    // Work, deadlines and pay
+    const payMult = offline ? M.offline : 1;
+    let earned = 0;
+    const keep = [];
+    for (const j of s.queue) {
+      j.deadline -= dt;
+      if (j.state === 'running') {
+        const m = byId.get(j.machine);
+        j.done += G.rateFor(stats.get(m.id), j.kind) * dt;
+        if (j.done >= j.units) {
+          const cash = j.reward * payMult;
+          earned += cash;
+          m.job = null;
+          s.rep[j.company] = (s.rep[j.company] || 0) + 1;
+          s.fame += (1 + G.companies[j.company].size * 0.5) * M.fame;
+          s.stats.jobsDone++;
+          if (!offline) G.events.push({ type: 'cash', machine: m.id, amount: cash });
+          continue;
+        }
+      }
+      if (j.deadline <= 0) {
+        if (j.machine) { const m = byId.get(j.machine); if (m) m.job = null; }
+        s.rep[j.company] = (s.rep[j.company] || 0) - 2;
+        s.fame = Math.max(0, s.fame - 0.5);
+        s.stats.jobsFailed++;
+        if (!offline) G.events.push({ type: 'fail', job: j });
+        continue;
+      }
+      keep.push(j);
+    }
+    s.queue = keep;
+
+    // Electricity: idle machines still sip 30% power
+    let watts = 0;
+    for (const m of s.machines) { const st = stats.get(m.id); watts += st.power * (m.job ? 1 : 0.3); }
+    const bill = watts * G.powerPrice(s, M) * dt;
+    s.money = Math.max(0, s.money + earned - bill);
+    s.lifetime += earned; s.runEarned += earned;
+    G._lastWatts = watts;
+    return { earned, bill, stats };
+  };
+
+  // ---------------------------------------------------------------- player actions
+  G.canPlace = function (s, type, x, y, ignoreId) {
+    const ch = G.chassisById[type];
+    const b = G.BUILDINGS[s.building];
+    if (x < 0 || y < 0 || x + ch.w > b.w || y + ch.h > b.h) return false;
+    for (const m of s.machines) {
+      if (m.id === ignoreId) continue;
+      const c2 = G.chassisById[m.type];
+      if (x < m.x + c2.w && x + ch.w > m.x && y < m.y + c2.h && y + ch.h > m.y) return false;
+    }
+    return true;
+  };
+  G.buyMachine = function (s, type, x, y) {
+    const ch = G.chassisById[type];
+    const price = G.chassisPrice(s, ch);
+    if (s.money < price || !G.canPlace(s, type, x, y)) return null;
+    s.money -= price;
+    const m = makeMachine(type, x, y);
+    s.machines.push(m);
+    return m;
+  };
+  G.moveMachine = function (s, m, x, y) { if (!G.canPlace(s, m.type, x, y, m.id)) return false; m.x = x; m.y = y; return true; };
+  G.sellMachine = function (s, m) {
+    for (const c of G.CAT_ORDER) m.parts[c].forEach((inst, i) => { if (inst) G.uninstall(s, m, c, i); });
+    unassign(s, m);
+    s.money += G.chassisPrice(s, G.chassisById[m.type]) * G.mults(s).sell;
+    s.machines = s.machines.filter((x) => x !== m);
+  };
+  function unassign(s, m) {
+    if (!m.job) return;
+    const j = s.queue.find((q) => q.id === m.job);
+    if (j) { j.state = 'queued'; j.machine = null; }
+    m.job = null;
+  }
+  G.buyPart = function (s, pid, qty) {
+    const p = G.partsById[pid];
+    qty = qty || 1;
+    const cost = G.partPrice(s, p) * qty;
+    if (s.money < cost || !G.tierUnlocked(s, p.tier)) return false;
+    s.money -= cost;
+    s.inventory[pid] = (s.inventory[pid] || 0) + qty;
+    const isNew = !s.discovered[pid];
+    s.discovered[pid] = 1;
+    return isNew ? 'new' : true;
+  };
+  G.sellPart = function (s, pid) {
+    if (!s.inventory[pid]) return false;
+    s.inventory[pid]--;
+    if (!s.inventory[pid]) delete s.inventory[pid];
+    s.money += G.partPrice(s, G.partsById[pid]) * G.mults(s).sell;
+    return true;
+  };
+  G.install = function (s, m, cat, slot, pid) {
+    if (!s.inventory[pid] || G.partsById[pid].cat !== cat) return false;
+    if (m.parts[cat][slot]) G.uninstall(s, m, cat, slot);
+    s.inventory[pid]--;
+    if (!s.inventory[pid]) delete s.inventory[pid];
+    m.parts[cat][slot] = { pid, oc: 0 };
+    return true;
+  };
+  G.uninstall = function (s, m, cat, slot) {
+    const inst = m.parts[cat][slot];
+    if (!inst) return;
+    s.inventory[inst.pid] = (s.inventory[inst.pid] || 0) + 1;
+    m.parts[cat][slot] = null;
+  };
+  G.setOC = function (m, cat, slot, delta) {
+    const inst = m.parts[cat][slot];
+    if (!inst || !G.CATS[cat].oc) return;
+    inst.oc = G.clamp((inst.oc || 0) + delta, 0, 5);
+  };
+  // Fill empty slots (and upgrade weaker parts) from inventory with the best parts available.
+  G.autoFill = function (s, m) {
+    const score = (p) => p.compute || p.gb * (1 + p.bonus) || p.tb || p.cooling || p.watts || 0;
+    let changed = 0;
+    for (const c of G.CAT_ORDER) {
+      for (let i = 0; i < m.parts[c].length; i++) {
+        const owned = Object.keys(s.inventory).map((id) => G.partsById[id]).filter((p) => p && p.cat === c);
+        if (!owned.length) break;
+        owned.sort((a, b) => score(b) - score(a));
+        const cur = m.parts[c][i] && G.partsById[m.parts[c][i].pid];
+        if (!cur || score(owned[0]) > score(cur)) { G.install(s, m, c, i, owned[0].id); changed++; }
+      }
+    }
+    return changed;
+  };
+  G.buyResearch = function (s, id) {
+    const r = G.researchById[id];
+    const l = lv(s, id);
+    if (l >= r.max) return false;
+    const cost = G.researchCost(r, l);
+    if (s.money < cost) return false;
+    s.money -= cost;
+    s.research[id] = l + 1;
+    if (id === 'autoaccept') s.autoAccept = true;
+    return true;
+  };
+
+  // ---------------------------------------------------------------- prestige
+  G.starsFor = (s) => Math.floor(Math.pow(s.runEarned / 1e4, 0.4));
+  G.nextBuilding = (s) => G.BUILDINGS[s.building + 1] || null;
+  G.prestige = function (s) {
+    const nb = G.nextBuilding(s);
+    if (!nb || s.money < nb.price) return false;
+    const gained = G.starsFor(s);
+    const keep = { lifetime: s.lifetime, fame: s.fame, stars: s.stars + gained, building: s.building + 1, rep: s.rep, discovered: s.discovered, stats: s.stats, gameTime: s.gameTime, seenTips: s.seenTips };
+    const fresh = G.newState();
+    Object.assign(s, fresh, keep);
+    s.stats.prestiges++;
+    s.unlockedFloor = Math.floor(G.BUILDINGS[s.building - 1].cap / 2);
+    s.money = 120 * Math.pow(10, s.building);
+    // move starter machine into the middle of the bigger room
+    s.machines[0].x = 2; s.machines[0].y = 1;
+    return gained;
+  };
+
+  // ---------------------------------------------------------------- save / load / offline
+  G.save = function (s) {
+    s.lastSave = Date.now();
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify(s)); } catch (e) { console.warn('save failed', e); }
+  };
+  G.load = function () {
+    try {
+      const raw = localStorage.getItem(SAVE_KEY);
+      if (!raw) return null;
+      const s = Object.assign(G.newState(), JSON.parse(raw));
+      // Drop anything referring to content that no longer exists
+      for (const m of s.machines) for (const c of G.CAT_ORDER) m.parts[c] = (m.parts[c] || []).map((i) => (i && G.partsById[i.pid] ? i : null));
+      for (const id of Object.keys(s.inventory)) if (!G.partsById[id]) delete s.inventory[id];
+      return s;
+    } catch (e) { console.warn('load failed', e); return null; }
+  };
+  G.wipe = () => localStorage.removeItem(SAVE_KEY);
+  G.exportSave = (s) => btoa(unescape(encodeURIComponent(JSON.stringify(s))));
+  G.importSave = function (str) {
+    const s = JSON.parse(decodeURIComponent(escape(atob(str.trim()))));
+    localStorage.setItem(SAVE_KEY, JSON.stringify(s));
+  };
+  // Catch up on time spent away (capped at 24h). Runs the normal simulation in coarse steps at reduced pay.
+  G.catchUp = function (s) {
+    const away = Math.min(24 * 3600, (Date.now() - (s.lastSave || Date.now())) / 1000);
+    if (away < 30) return null;
+    const before = s.money, jobsBefore = s.stats.jobsDone;
+    const step = away > 3600 ? 5 : 2;
+    let t = 0;
+    while (t < away) { const d = Math.min(step, away - t); G.tick(s, d, true); t += d; }
+    return { away, earned: s.money - before, jobs: s.stats.jobsDone - jobsBefore };
+  };
+})(window.G);

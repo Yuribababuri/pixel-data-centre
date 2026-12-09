@@ -1,0 +1,393 @@
+// DOM user interface: top bar, side panel tabs, machine inspector, toasts and modals.
+(function (G) {
+  const $ = (sel) => document.querySelector(sel);
+  const ui = (G.ui = {
+    tab: 'contracts', selected: null, placing: null, hoverTile: null, drag: null,
+    shopCat: 'cpu', shopBrand: '', coSearch: '', coInd: -1, coPage: 0, picker: null,
+    dirty: true, inspDirty: true, pointerDown: false,
+  });
+  const TABS = [['build', '🛠️', 'Build'], ['shop', '🛒', 'Parts'], ['inv', '📦', 'Storage'], ['contracts', '📋', 'Jobs'], ['companies', '🏢', 'Clients'], ['research', '🔬', 'Upgrades'], ['prestige', '⭐', 'Move'], ['stats', '⚙️', 'Stats']];
+  const KIND = { c: ['CPU', 'k-cpu'], g: ['GPU', 'k-gpu'], m: ['MIX', 'k-mix'] };
+  let S; // game state
+
+  G.ui.init = function (state) {
+    S = state;
+    $('#tabs').innerHTML = TABS.map(([id, ic, name]) => `<button class="tab" data-tab="${id}" title="${name}"><span class="ti">${ic}</span><span>${name}</span></button>`).join('');
+    $('#tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) { ui.tab = b.dataset.tab; ui.coPage = 0; ui.dirty = true; } });
+    $('#panel').addEventListener('click', onAction);
+    $('#inspector').addEventListener('click', onAction);
+    $('#modal').addEventListener('click', onAction);
+    $('#panel').addEventListener('input', (e) => {
+      if (e.target.id === 'coSearch') { ui.coSearch = e.target.value; ui.coPage = 0; renderCompanyList(); }
+      if (e.target.id === 'coInd') { ui.coInd = +e.target.value; ui.coPage = 0; renderCompanyList(); }
+      if (e.target.id === 'shopBrand') { ui.shopBrand = e.target.value; ui.dirty = true; }
+    });
+    document.addEventListener('pointerdown', () => (ui.pointerDown = true));
+    document.addEventListener('pointerup', () => setTimeout(() => (ui.pointerDown = false), 0));
+  };
+  G.ui.setState = (s) => { S = s; ui.selected = null; ui.placing = null; ui.dirty = true; ui.inspDirty = true; };
+
+  // ---------------------------------------------------------------- toasts & modals
+  G.toast = function (html, kind) {
+    const el = document.createElement('div');
+    el.className = 'toast ' + (kind || '');
+    el.innerHTML = html;
+    $('#toasts').appendChild(el);
+    setTimeout(() => el.classList.add('out'), 4200);
+    setTimeout(() => el.remove(), 4800);
+    while ($('#toasts').children.length > 5) $('#toasts').firstChild.remove();
+  };
+  G.modal = function (html) { $('#modal').innerHTML = `<div class="mbox">${html}</div>`; $('#modal').classList.remove('hidden'); };
+  const closeModal = () => $('#modal').classList.add('hidden');
+
+  // ---------------------------------------------------------------- formatting helpers
+  const partStat = (p) => {
+    switch (p.cat) {
+      case 'cpu': case 'gpu': return `${G.fmt(p.compute)} TF · ${G.fmt(p.power, 0)}W`;
+      case 'ram': return `${p.gb >= 1024 ? p.gb / 1024 + 'TB' : p.gb + 'GB'} · +${Math.round(p.bonus * 100)}% CPU`;
+      case 'ssd': return `${G.fmt(p.tb)} TB`;
+      case 'cool': return `${G.fmt(p.cooling, 0)} cooling`;
+      case 'psu': return `${G.fmt(p.watts, 0)} W supply`;
+    }
+  };
+  const tierBadge = (t) => `<span class="tier t${Math.min(9, Math.floor(t / 3))}">T${t + 1}</span>`;
+  const selMachine = () => S.machines.find((m) => m.id === ui.selected) || null;
+  const can = (cost) => (S.money >= cost ? '' : 'disabled');
+  const btn = (act, label, attrs, cls) => `<button class="btn ${cls || ''}" data-act="${act}" ${attrs || ''}>${label}</button>`;
+  const costBtn = (act, cost, attrs, label) => `<button class="btn buy" data-act="${act}" data-cost="${cost}" ${attrs || ''} ${can(cost)}>${label || G.money(cost)}</button>`;
+
+  // ---------------------------------------------------------------- panels
+  function panelBuild() {
+    const M = G.mults(S);
+    const mt = G.maxTier(S);
+    let h = `<h2>Build</h2><p class="sub">Buy a case, then click an empty floor tile to place it. Drag machines to move them. Click one to open it and swap parts.</p>`;
+    for (const ch of G.CHASSIS) {
+      const locked = ch.unlock > mt;
+      const price = G.chassisPrice(S, ch, M);
+      const slots = G.CAT_ORDER.filter((c) => ch.slots[c]).map((c) => `${ch.slots[c]}×${G.CATS[c].name}`).join(' ');
+      h += `<div class="card ${locked ? 'locked' : ''}"><div class="row"><span class="chip" style="background:${ch.color}"></span><b>${ch.name}</b><span class="dim">${ch.w}×${ch.h} tiles</span></div>
+        <div class="dim small">${slots}</div>
+        <div class="row end">${locked ? `<span class="dim small">🔒 Unlocks with T${ch.unlock + 1} parts</span>` : costBtn('place', price, `data-type="${ch.id}"`, 'Place · ' + G.money(price))}</div></div>`;
+    }
+    h += `<h3>Your machines (${S.machines.length})</h3>`;
+    const stats = G._stats || new Map();
+    for (const m of S.machines) {
+      const st = stats.get(m.id);
+      const ch = G.chassisById[m.type];
+      const status = !st ? '' : st.status !== 'ok' ? `<span class="bad">${st.status}</span>` : m.job ? '<span class="good">Working</span>' : '<span class="warn">Idle</span>';
+      h += `<div class="line click" data-act="select" data-id="${m.id}"><span class="chip" style="background:${ch.color}"></span>${ch.name} <span class="dim">(${m.x + 1},${m.y + 1})</span><span class="grow"></span>${status}</div>`;
+    }
+    return h;
+  }
+
+  function panelShop() {
+    const M = G.mults(S);
+    const sel = selMachine();
+    let h = `<h2>Parts shop</h2><div class="cats">${G.CAT_ORDER.map((c) => `<button class="btn small ${ui.shopCat === c ? 'on' : ''}" data-act="shopcat" data-cat="${c}">${G.CATS[c].icon} ${G.CATS[c].name}</button>`).join('')}</div>`;
+    const brands = [...new Set(G.parts.filter((p) => p.cat === ui.shopCat).map((p) => p.brand))];
+    h += `<select id="shopBrand"><option value="">All brands</option>${brands.map((b) => `<option ${ui.shopBrand === b ? 'selected' : ''}>${G.esc(b)}</option>`).join('')}</select>`;
+    const mt = G.maxTier(S);
+    const cap = G.BUILDINGS[S.building].cap;
+    const list = G.parts.filter((p) => p.cat === ui.shopCat && (!ui.shopBrand || p.brand === ui.shopBrand) && p.tier <= mt).sort((a, b) => b.tier - a.tier || b.q - a.q);
+    if (mt + 1 < G.MAX_TIER) {
+      h += mt + 1 >= cap
+        ? `<div class="note">🏠 This building only fits parts up to T${cap}. Move to a bigger building (⭐ tab) for better tech.</div>`
+        : `<div class="note">🔒 T${mt + 2} parts unlock after earning <b>${G.money(G.tierUnlockAt(mt + 1))}</b> this run (now ${G.money(S.runEarned)}).</div>`;
+    }
+    const canInstall = sel && G.chassisById[sel.type].slots[ui.shopCat] > 0;
+    if (sel) h += `<div class="note small">Selected: <b>${G.chassisById[sel.type].name}</b>${canInstall ? ' · "Buy+fit" installs straight into it' : ' · it has no ' + G.CATS[ui.shopCat].name + ' slot'}</div>`;
+    for (const p of list.slice(0, 80)) {
+      const price = G.partPrice(S, p, M);
+      const owned = S.inventory[p.id] || 0;
+      h += `<div class="part"><div class="pn">${tierBadge(p.tier)} ${G.esc(p.name)} ${S.discovered[p.id] ? '' : '<span class="new">NEW</span>'}</div>
+        <div class="row"><span class="dim small">${partStat(p)}${owned ? ` · owned ${owned}` : ''}</span><span class="grow"></span>
+        ${costBtn('buypart', price, `data-pid="${p.id}"`)}${canInstall ? costBtn('buyfit', price, `data-pid="${p.id}"`, 'Buy+fit') : ''}</div></div>`;
+    }
+    if (list.length > 80) h += `<div class="dim small">…and ${list.length - 80} older models</div>`;
+    return h;
+  }
+
+  function panelInv() {
+    const sel = selMachine();
+    const M = G.mults(S);
+    const ids = Object.keys(S.inventory);
+    let h = `<h2>Storage room</h2><p class="sub">Spare parts. Select a machine to fit them, or sell them for ${Math.round(M.sell * 100)}%.</p>`;
+    if (!ids.length) return h + `<div class="note">Empty! Buy parts in the 🛒 tab, or pull parts out of a machine.</div>`;
+    for (const c of G.CAT_ORDER) {
+      const ps = ids.map((id) => G.partsById[id]).filter((p) => p.cat === c).sort((a, b) => b.tier - a.tier);
+      if (!ps.length) continue;
+      h += `<h3>${G.CATS[c].icon} ${G.CATS[c].name}</h3>`;
+      for (const p of ps) {
+        const fit = sel && G.chassisById[sel.type].slots[c] > 0;
+        h += `<div class="part"><div class="pn">${tierBadge(p.tier)} ${G.esc(p.name)} <b>×${S.inventory[p.id]}</b></div><div class="row"><span class="dim small">${partStat(p)}</span><span class="grow"></span>
+          ${fit ? btn('fit', 'Fit', `data-pid="${p.id}"`) : ''}${btn('sellpart', 'Sell ' + G.money(G.partPrice(S, p, M) * M.sell), `data-pid="${p.id}"`, 'ghost')}</div></div>`;
+      }
+    }
+    return h;
+  }
+
+  function jobLine(j, best) {
+    const co = G.companies[j.company];
+    const ind = G.industries[j.industry];
+    const [kl, kc] = KIND[j.kind];
+    const req = [j.minGb ? `RAM ≥${G.fmt(j.minGb, 0)}GB` : '', j.minTb ? `Disk ≥${G.fmt(j.minTb)}TB` : ''].filter(Boolean).join(' · ');
+    const rate = best ? best[j.kind] : 0;
+    const est = rate > 0 ? G.dur(j.units / rate) : '—';
+    return { co, ind, kl, kc, req, est };
+  }
+
+  function panelContracts() {
+    const stats = G._stats || new Map();
+    const M = G.mults(S);
+    const best = { c: 0, g: 0, m: 0 };
+    const qual = (j) => S.machines.some((m) => { const st = stats.get(m.id); return st && G.qualifies(st, j); });
+    for (const m of S.machines) { const st = stats.get(m.id); if (!st) continue; best.c = Math.max(best.c, st.cpuRate); best.g = Math.max(best.g, st.gpuRate); best.m = Math.max(best.m, st.gpu ? st.mixRate : 0); }
+    let h = `<h2>Jobs</h2>`;
+    if (G.lv(S, 'autoaccept')) h += `<label class="toggle"><input type="checkbox" data-act="auto" ${S.autoAccept ? 'checked' : ''}> Sales intern auto-accepts jobs your machines can do</label>`;
+    else h += `<div class="note small">Tip: hire a <b>Sales Intern</b> in 🔬 Upgrades to auto-accept jobs (and keep earning while you're away).</div>`;
+    const active = S.queue;
+    h += `<h3>In progress (${active.length})</h3>`;
+    if (!active.length) h += `<div class="dim small">No jobs yet. Accept an offer below!</div>`;
+    for (const j of active) {
+      const { co, ind, kl, kc } = jobLine(j, best);
+      const pct = Math.min(100, (j.done / j.units) * 100);
+      h += `<div class="job"><div class="row"><span class="kind ${kc}">${kl}</span><b>${G.esc(j.task)}</b><span class="grow"></span><span class="good">${G.money(j.reward)}</span></div>
+        <div class="row small"><span class="dot" style="background:${ind.color}"></span>${G.esc(co.name)}<span class="grow"></span><span class="dim" data-live="dl" data-id="${j.id}">⏳ ${G.dur(j.deadline)}</span></div>
+        <div class="bar"><i data-prog="${j.id}" style="width:${pct}%"></i></div>${j.state === 'queued' ? `<div class="small ${qual(j) ? 'dim' : 'bad'}">${qual(j) ? 'Waiting for a free machine' : '⚠ No machine meets the specs'}</div>` : ''}</div>`;
+    }
+    h += `<h3>Offers (${S.offers.length})</h3>`;
+    for (const o of S.offers) {
+      const { co, ind, kl, kc, req, est } = jobLine(o, best);
+      const ok = qual(o);
+      h += `<div class="job offer ${ok ? '' : 'cant'}"><div class="row"><span class="kind ${kc}">${kl}</span><b>${G.esc(o.task)}</b><span class="grow"></span><span class="good">${G.money(o.reward)}</span></div>
+        <div class="row small"><span class="dot" style="background:${ind.color}"></span>${G.esc(co.name)} <span class="dim">· ${G.SIZES[co.size].name} · ${ind.name}</span></div>
+        <div class="row small"><span class="dim">~${est} · ${req || 'no special specs'}${ok ? '' : ' · <span class="bad">no machine qualifies</span>'}</span><span class="grow"></span>
+        ${btn('accept', 'Accept', `data-id="${o.id}"`)}${btn('decline', '✕', `data-id="${o.id}"`, 'ghost')}</div></div>`;
+    }
+    return h;
+  }
+
+  function panelCompanies() {
+    const nextSize = G.SIZES.find((z) => z.fame > S.fame);
+    let h = `<h2>Clients</h2><p class="sub">${G.companies.length.toLocaleString()} companies across ${G.industries.length} industries. Finishing jobs earns fame, which opens bigger clients. Repeat work builds a client's loyalty (+0.5% pay each, up to +50%).</p>
+      <div class="note small">Fame <b>${G.fmt(S.fame, 0)}</b>${nextSize ? ` · ${nextSize.name} clients at ${nextSize.fame}` : ' · every client size unlocked'}</div>
+      <input id="coSearch" placeholder="Search companies…" value="${G.esc(ui.coSearch)}">
+      <select id="coInd"><option value="-1">All industries</option>${G.industries.map((i) => `<option value="${i.id}" ${ui.coInd === i.id ? 'selected' : ''}>${i.name}</option>`).join('')}</select>
+      <div id="coList"></div>`;
+    return h;
+  }
+  function renderCompanyList() {
+    const el = $('#coList'); if (!el) return;
+    const q = ui.coSearch.toLowerCase();
+    const list = G.companies.filter((c) => (ui.coInd < 0 || c.industry === ui.coInd || c.side === ui.coInd) && (!q || c.name.toLowerCase().includes(q)))
+      .sort((a, b) => (S.rep[b.id] || 0) - (S.rep[a.id] || 0) || a.name.localeCompare(b.name));
+    const per = 50, pages = Math.max(1, Math.ceil(list.length / per));
+    ui.coPage = Math.min(ui.coPage, pages - 1);
+    let h = `<div class="dim small">${list.length} match</div>`;
+    for (const c of list.slice(ui.coPage * per, ui.coPage * per + per)) {
+      const ind = G.industries[c.industry];
+      const locked = S.fame < G.SIZES[c.size].fame;
+      const rep = S.rep[c.id] || 0;
+      h += `<div class="line ${locked ? 'locked' : ''}"><span class="dot" style="background:${ind.color}"></span><span><b>${G.esc(c.name)}</b><br><span class="dim small">${ind.name}${c.side >= 0 ? ' + ' + G.industries[c.side].name : ''} · ${G.SIZES[c.size].name}</span></span><span class="grow"></span>${locked ? '🔒' : `<span class="${rep < 0 ? 'bad' : 'good'} small">♥${rep}</span>`}</div>`;
+    }
+    h += `<div class="row">${btn('copage', '◀', `data-d="-1" ${ui.coPage ? '' : 'disabled'}`, 'small')}<span class="grow center small">Page ${ui.coPage + 1}/${pages}</span>${btn('copage', '▶', `data-d="1" ${ui.coPage < pages - 1 ? '' : 'disabled'}`, 'small')}</div>`;
+    el.innerHTML = h;
+  }
+
+  function panelResearch() {
+    let h = `<h2>Upgrades</h2><p class="sub">Company-wide upgrades for this building. They reset when you move, but stars do not.</p>`;
+    for (const r of G.research) {
+      const l = G.lv(S, r.id);
+      const max = l >= r.max;
+      const cost = G.researchCost(r, l);
+      h += `<div class="card"><div class="row"><b>${r.name}</b><span class="grow"></span><span class="dim small">Lv ${l}/${r.max}</span></div><div class="dim small">${r.desc}</div>
+        <div class="row end">${max ? '<span class="good small">MAXED</span>' : costBtn('research', cost, `data-id="${r.id}"`)}</div></div>`;
+    }
+    return h;
+  }
+
+  function panelPrestige() {
+    const cur = G.BUILDINGS[S.building], nb = G.nextBuilding(S);
+    const gain = G.starsFor(S);
+    let h = `<h2>Move to a bigger building</h2><p class="sub">Selling up resets cash, machines, parts and upgrades, but you keep stars (+10% pay each), fame, client loyalty and your parts collection. Each building is bigger, pays +25% more and fits better tech.</p>`;
+    h += `<div class="note">⭐ Stars: <b>${S.stars}</b> · moving now earns <b>+${gain}</b></div>`;
+    G.BUILDINGS.forEach((b, i) => {
+      const st = i < S.building ? 'done' : i === S.building ? 'here' : '';
+      h += `<div class="line ${st}"><span>${i === S.building ? '📍' : i < S.building ? '✔' : '🏢'} <b>${b.name}</b><br><span class="dim small">${b.w}×${b.h} floor · parts up to T${b.cap}${b.price ? ' · ' + G.money(b.price) : ''}</span></span></div>`;
+    });
+    if (nb) h += `<div class="row end">${costBtn('prestige', nb.price, '', `Move to ${nb.name} · ${G.money(nb.price)}`)}</div>`;
+    else h += `<div class="note good">You own the biggest building in the galaxy!</div>`;
+    return h;
+  }
+
+  function panelStats() {
+    const parts = Object.keys(S.discovered).length;
+    const res = G.research.reduce((a, r) => a + G.lv(S, r.id), 0);
+    const day = Math.floor(S.gameTime / 86400) + 1;
+    let h = `<h2>Stats</h2><div class="grid2">
+      <span>Building</span><b>${G.BUILDINGS[S.building].name}</b>
+      <span>In-game day</span><b>${day}</b>
+      <span>Played</span><b>${G.dur(S.stats.playTime)}</b>
+      <span>Earned this run</span><b>${G.money(S.runEarned)}</b>
+      <span>Earned all time</span><b>${G.money(S.lifetime)}</b>
+      <span>Jobs done</span><b>${S.stats.jobsDone.toLocaleString()}</b>
+      <span>Jobs missed</span><b>${S.stats.jobsFailed.toLocaleString()}</b>
+      <span>Parts collected</span><b>${parts}/${G.parts.length}</b>
+      <span>Upgrade levels</span><b>${res}/${G.TOTAL_RESEARCH_LEVELS}</b>
+      <span>Moves (prestige)</span><b>${S.stats.prestiges}</b>
+    </div>
+    <div class="bar big"><i style="width:${(parts / G.parts.length) * 100}%"></i></div><div class="dim small center">Collection: ${parts + res} of ${G.TOTAL_UPGRADES.toLocaleString()} upgrades</div>
+    <h3>Save</h3><p class="sub">The game saves itself every 15 seconds and when you close it. Time keeps ticking while you are away (up to 24h, at reduced pay).</p>
+    <div class="row wrap">${btn('save', 'Save now')}${btn('export', 'Export')}${btn('import', 'Import')}${btn('wipe', 'Reset game', '', 'danger')}</div>
+    <h3>Time</h3><p class="sub">1 real day = 2 in-game days. Electricity is cheaper at night (20:00–06:00).</p>`;
+    return h;
+  }
+
+  // ---------------------------------------------------------------- inspector
+  function renderInspector() {
+    const el = $('#inspector');
+    const m = selMachine();
+    const wasHidden = el.classList.contains('hidden');
+    if (!m) { el.classList.add('hidden'); if (!wasHidden) G.onResize(); return; }
+    el.classList.remove('hidden');
+    if (wasHidden) setTimeout(G.onResize, 0);
+    const ch = G.chassisById[m.type];
+    const st = G.machineStats(S, m);
+    const job = m.job && S.queue.find((j) => j.id === m.job);
+    const M = G.mults(S);
+    const statusTxt = st.status !== 'ok' ? `<span class="bad">⚠ ${st.status}</span>` : job ? `<span class="good">● Working</span>` : `<span class="warn">● Idle</span>`;
+    let h = `<div class="row"><span class="chip" style="background:${ch.color}"></span><b>${ch.name}</b><span class="grow"></span>${btn('close', '✕', '', 'ghost small')}</div>
+      <div class="small">${statusTxt}${st.throttle < 0.99 && st.status === 'ok' ? ` <span class="warn">🔥 throttled to ${Math.round(st.throttle * 100)}%</span>` : ''}</div>
+      <div class="grid2 small">
+        <span>CPU</span><b>${G.fmt(st.cpuRate)} TF/s</b>
+        <span>GPU</span><b>${G.fmt(st.gpuRate)} TF/s</b>
+        <span>RAM</span><b>${G.fmt(st.gb, 0)} GB (+${Math.round(st.ramB * 100)}%)</b>
+        <span>Disk</span><b>${G.fmt(st.tb)} TB</b>
+      </div>
+      <div class="small">⚡ Power ${G.fmt(st.power, 0)} / ${G.fmt(st.watts, 0)} W</div><div class="bar ${st.power > st.watts ? 'red' : ''}"><i style="width:${Math.min(100, (st.power / Math.max(1, st.watts)) * 100)}%"></i></div>
+      <div class="small">🌡 Heat ${G.fmt(st.heat, 0)} / cooling ${G.fmt(st.cool, 0)}</div><div class="bar ${st.heat > st.cool ? 'red' : 'cool'}"><i style="width:${Math.min(100, (st.heat / Math.max(1, st.cool)) * 100)}%"></i></div>
+      ${job ? `<div class="small">📋 ${G.esc(job.task)} · ${G.esc(G.companies[job.company].name)}</div><div class="bar"><i data-prog="${job.id}" style="width:${(job.done / job.units) * 100}%"></i></div>` : ''}
+      <div class="slots">`;
+    for (const c of G.CAT_ORDER) {
+      m.parts[c].forEach((inst, i) => {
+        const p = inst && G.partsById[inst.pid];
+        if (p) {
+          h += `<div class="slot"><span class="si">${G.CATS[c].icon}</span><span class="sn">${tierBadge(p.tier)} ${G.esc(p.name)}<br><span class="dim">${partStat(p)}</span></span>
+            ${G.CATS[c].oc ? `<span class="oc">${btn('oc', '−', `data-cat="${c}" data-i="${i}" data-d="-1"`, 'tiny')}<b class="${inst.oc ? 'warn' : ''}">OC${inst.oc || 0}</b>${btn('oc', '+', `data-cat="${c}" data-i="${i}" data-d="1"`, 'tiny')}</span>` : ''}
+            ${btn('pick', '⇄', `data-cat="${c}" data-i="${i}" title="Swap"`, 'tiny')}${btn('unfit', '⏏', `data-cat="${c}" data-i="${i}" title="Remove to storage"`, 'tiny ghost')}</div>`;
+        } else {
+          h += `<div class="slot empty" data-act="pick" data-cat="${c}" data-i="${i}"><span class="si">${G.CATS[c].icon}</span><span class="sn dim">Empty ${G.CATS[c].name} slot · click to fit</span></div>`;
+        }
+        if (ui.picker && ui.picker.cat === c && ui.picker.i === i) {
+          const opts = Object.keys(S.inventory).map((id) => G.partsById[id]).filter((p2) => p2.cat === c).sort((a, b) => b.tier - a.tier);
+          h += `<div class="picker">${opts.length ? opts.map((p2) => `<div class="line click" data-act="fitslot" data-pid="${p2.id}" data-cat="${c}" data-i="${i}">${tierBadge(p2.tier)} ${G.esc(p2.name)} ×${S.inventory[p2.id]}<span class="grow"></span><span class="dim small">${partStat(p2)}</span></div>`).join('') : `<div class="dim small">No spare ${G.CATS[c].name}s. ${btn('goshop', 'Shop', `data-cat="${c}"`, 'small')}</div>`}</div>`;
+        }
+      });
+    }
+    h += `</div><div class="row wrap">${btn('autofill', 'Auto-fit best')}${btn('sellm', 'Sell ' + G.money(G.chassisPrice(S, ch, M) * M.sell), '', 'ghost')}</div>`;
+    el.innerHTML = h;
+  }
+
+  // ---------------------------------------------------------------- actions
+  function onAction(e) {
+    const el = e.target.closest('[data-act]');
+    if (!el || el.disabled) return;
+    const d = el.dataset;
+    const m = selMachine();
+    switch (d.act) {
+      case 'place': ui.placing = d.type; ui.selected = null; G.toast('Click an empty floor tile to place it. Right-click or Esc to cancel.'); break;
+      case 'select': ui.selected = d.id; ui.picker = null; break;
+      case 'shopcat': ui.shopCat = d.cat; ui.shopBrand = ''; break;
+      case 'buypart': { const r = G.buyPart(S, d.pid); if (r === 'new') G.toast(`📦 New part collected: <b>${G.esc(G.partsById[d.pid].name)}</b>`, 'good'); break; }
+      case 'buyfit': {
+        if (!m) break;
+        const p = G.partsById[d.pid];
+        const r = G.buyPart(S, d.pid);
+        if (!r) break;
+        let slot = m.parts[p.cat].findIndex((x) => !x);
+        if (slot < 0) { // replace the weakest part in that category
+          const val = (x) => { const q = G.partsById[x.pid]; return q.compute || q.gb || q.tb || q.cooling || q.watts; };
+          slot = 0; m.parts[p.cat].forEach((x, i) => { if (val(x) < val(m.parts[p.cat][slot])) slot = i; });
+        }
+        G.install(S, m, p.cat, slot, d.pid);
+        G.toast(`Fitted ${G.esc(p.name)}`);
+        break;
+      }
+      case 'fit': {
+        if (!m) break;
+        const p = G.partsById[d.pid];
+        let slot = m.parts[p.cat].findIndex((x) => !x);
+        if (slot < 0) slot = 0;
+        G.install(S, m, p.cat, slot, d.pid);
+        break;
+      }
+      case 'sellpart': G.sellPart(S, d.pid); break;
+      case 'accept': G.acceptOffer(S, d.id); break;
+      case 'decline': G.declineOffer(S, d.id); break;
+      case 'auto': S.autoAccept = el.checked; break;
+      case 'copage': ui.coPage += +d.d; renderCompanyList(); return;
+      case 'research': if (G.buyResearch(S, d.id) && d.id === 'autoaccept') G.toast('🧑‍💼 Sales intern hired! Jobs are now auto-accepted.', 'good'); break;
+      case 'prestige':
+        G.modal(`<h2>Move to ${G.nextBuilding(S).name}?</h2><p>You'll gain <b>+${G.starsFor(S)} ⭐</b>. Cash, machines, parts and upgrades reset. Fame, loyalty, stars and your collection stay.</p><div class="row end">${btn('mclose', 'Not yet', '', 'ghost')}${btn('doprestige', 'Move!')}</div>`);
+        return;
+      case 'doprestige': {
+        const g = G.prestige(S);
+        closeModal();
+        if (g !== false) { G.render.initMascot(S); G.onResize(); G.toast(`🏢 Welcome to the ${G.BUILDINGS[S.building].name}! +${g} ⭐`, 'good'); G.save(S); }
+        break;
+      }
+      case 'mclose': closeModal(); return;
+      case 'save': G.save(S); G.toast('Saved!'); return;
+      case 'export': G.modal(`<h2>Export save</h2><p class="sub">Copy this text somewhere safe.</p><textarea readonly>${G.exportSave(S)}</textarea><div class="row end">${btn('mclose', 'Close')}</div>`); return;
+      case 'import': G.modal(`<h2>Import save</h2><textarea id="impText" placeholder="Paste save text"></textarea><div class="row end">${btn('mclose', 'Cancel', '', 'ghost')}${btn('doimport', 'Load')}</div>`); return;
+      case 'doimport': try { G.importSave($('#impText').value); location.reload(); } catch (err) { G.toast('That save text is not valid.', 'bad'); } return;
+      case 'wipe': G.modal(`<h2>Reset everything?</h2><p>This deletes your save. There is no undo.</p><div class="row end">${btn('mclose', 'Cancel', '', 'ghost')}${btn('dowipe', 'Delete save', '', 'danger')}</div>`); return;
+      case 'dowipe': G.wiping = true; G.wipe(); location.reload(); return;
+      case 'welcome': closeModal(); return;
+      // inspector
+      case 'close': ui.selected = null; ui.picker = null; break;
+      case 'oc': G.setOC(m, d.cat, +d.i, +d.d); break;
+      case 'pick': ui.picker = ui.picker && ui.picker.cat === d.cat && ui.picker.i === +d.i ? null : { cat: d.cat, i: +d.i }; break;
+      case 'fitslot': G.install(S, m, d.cat, +d.i, d.pid); ui.picker = null; break;
+      case 'unfit': G.uninstall(S, m, d.cat, +d.i); break;
+      case 'goshop': ui.tab = 'shop'; ui.shopCat = d.cat; ui.picker = null; break;
+      case 'autofill': { const n = G.autoFill(S, m); G.toast(n ? `Fitted ${n} part${n > 1 ? 's' : ''} from storage` : 'Nothing better in storage'); break; }
+      case 'sellm': G.sellMachine(S, m); ui.selected = null; G.toast('Machine sold. Its parts went to storage.'); break;
+    }
+    ui.dirty = true; ui.inspDirty = true;
+  }
+
+  // ---------------------------------------------------------------- per-frame updates
+  let lastPanel = 0;
+  G.ui.frame = function (now, income) {
+    if (!ui.pointerDown && (ui.dirty || (now - lastPanel > 3000 && ui.tab !== 'companies'))) {
+      const scroll = $('#panel').scrollTop;
+      const fn = { build: panelBuild, shop: panelShop, inv: panelInv, contracts: panelContracts, companies: panelCompanies, research: panelResearch, prestige: panelPrestige, stats: panelStats }[ui.tab];
+      $('#panel').innerHTML = fn();
+      if (ui.tab === 'companies') renderCompanyList();
+      $('#panel').scrollTop = scroll;
+      document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.dataset.tab === ui.tab));
+      ui.dirty = false; lastPanel = now; ui.inspDirty = true;
+    }
+    if (ui.inspDirty && !ui.pointerDown) { renderInspector(); ui.inspDirty = false; }
+    // live bits
+    for (const el of document.querySelectorAll('[data-cost]')) el.disabled = S.money < +el.dataset.cost;
+    const jobs = new Map(S.queue.map((j) => [j.id, j]));
+    for (const el of document.querySelectorAll('[data-prog]')) { const j = jobs.get(el.dataset.prog); if (j) el.style.width = Math.min(100, (j.done / j.units) * 100) + '%'; }
+    for (const el of document.querySelectorAll('[data-live="dl"]')) { const j = jobs.get(el.dataset.id); if (j) el.textContent = '⏳ ' + G.dur(j.deadline); }
+    // top bar
+    const h = (S.gameTime / 3600) % 24, day = Math.floor(S.gameTime / 86400) + 1;
+    const hh = String(Math.floor(h)).padStart(2, '0'), mm = String(Math.floor((h % 1) * 60)).padStart(2, '0');
+    let compute = 0;
+    if (G._stats) for (const st of G._stats.values()) compute += st.cpuRate + st.gpuRate;
+    $('#tMoney').textContent = G.money(S.money);
+    $('#tIncome').textContent = (income >= 0 ? '+' : '') + G.money(income) + '/s';
+    $('#tIncome').className = income >= 0 ? 'good' : 'bad';
+    $('#tCompute').textContent = G.fmt(compute) + ' TF/s';
+    $('#tPower').textContent = G.fmt(G._lastWatts || 0, 0) + 'W';
+    $('#tClock').textContent = `${G.isNight(S) ? '🌙' : '☀️'} Day ${day} ${hh}:${mm}`;
+    $('#tStars').textContent = S.stars;
+    $('#tFame').textContent = G.fmt(S.fame, 0);
+    $('#tBuilding').textContent = G.BUILDINGS[S.building].name;
+  };
+})(window.G);

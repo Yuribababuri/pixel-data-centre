@@ -1,0 +1,24 @@
+{
+  "name": "pixel-data-centre",
+  "productName": "Pixel Data Centre",
+  "version": "0.1.0",
+  "description": "A cute 8-bit data centre idle game",
+  "main": "electron/main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist:win": "electron-builder --win portable zip --x64",
+    "dist:mac": "electron-builder --mac",
+    "dist:linux": "electron-builder --linux AppImage"
+  },
+  "build": {
+    "appId": "com.pixeldatacentre.game",
+    "productName": "Pixel Data Centre",
+    "files": ["index.html", "css/**", "src/**", "fonts/**", "electron/**", "build/icon.png"],
+    "win": { "icon": "build/icon.png" },
+    "directories": { "output": "dist" }
+  },
+  "devDependencies": {
+    "electron": "^45.0.0",
+    "electron-builder": "^26.0.0"
+  }
+}
