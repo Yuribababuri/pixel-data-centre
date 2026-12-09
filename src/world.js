@@ -84,8 +84,8 @@
   };
 
   // ---------------------------------------------------------------- generator
-  function generate(b, seed) {
-    const B = G.BUILDINGS[b];
+  function generate(B, seed) {
+    const b = B.id;
     const th = THEMES[B.theme];
     const r = G.rng(seed);
     const W = B.w, H = B.h;
@@ -216,7 +216,7 @@
   let cache = null;
   G.world = {
     get(s) {
-      if (!cache || cache.seed !== s.layout.seed || cache.b !== s.building) { cache = generate(s.building, s.layout.seed); cache.staticCanvas = null; }
+      if (!cache || cache.seed !== s.layout.seed || cache.b !== G.bld(s).id) { cache = generate(G.bld(s), s.layout.seed); cache.staticCanvas = null; }
       return cache;
     },
     newLayout(s) {

@@ -7,15 +7,17 @@
 
   G.newState = function (building) {
     const s = {
-      v: 3, money: 120, lifetime: 0, runEarned: 0, fame: 0, stars: 0, building: 0,
+      v: 4, money: 120, lifetime: 0, runEarned: 0, fame: 0, stars: 0, building: 0,
       machines: [], inventory: {}, research: {}, offers: [], queue: [], rep: {}, discovered: {},
       gameTime: 8 * 3600, lastSave: Date.now(), autoAccept: false, offerTimer: 0, unlockedFloor: 0,
       stats: { jobsDone: 0, jobsFailed: 0, playTime: 0, prestiges: 0, bestIncome: 0 },
       seenTips: {}, layout: null, decor: [], spareUnits: [], weatherCfg: { mode: 'off' },
       player: { x: 0, y: 0, dir: 'down', carry: null, name: '', look: G.defaultLook() },
-      wardrobe: [],
+      wardrobe: [], sites: [], siteRate: 0, moveEarned: 0, bOffers: null, maxTier: 0,
     };
-    s.building = building || 0;
+    s.bdef = G.starterBuilding();
+    s.siteId = s.bdef.id;
+    s.building = 0;
     G.world.newLayout(s);
     giveStarterKit(s);
     return s;
@@ -45,6 +47,7 @@
   // ---------------------------------------------------------------- derived values
   const lv = (s, id) => s.research[id] || 0;
   G.lv = lv;
+  G.bld = (s) => s.bdef || (s.bdef = G.starterBuilding());
   G.mults = function (s) {
     const b = s.building;
     return {
@@ -52,7 +55,7 @@
       gpu: 1 + lv(s, 'gpuopt') * 0.05,
       cool: (1 + lv(s, 'airflow') * 0.08) * (G.weather ? G.weather.coolMult() : 1),
       price: Math.pow(0.97, lv(s, 'bulk')),
-      pay: (1 + lv(s, 'negotiate') * 0.05) * (1 + lv(s, 'sales') * 0.02) * (1 + s.stars * 0.1) * (1 + b * 0.25),
+      pay: (1 + lv(s, 'negotiate') * 0.05) * (1 + lv(s, 'sales') * 0.02) * (1 + s.stars * 0.1) * (1 + b * 0.25) * (G.bld(s).pay || 1),
       power: Math.pow(0.96, lv(s, 'green')),
       night: 0.6 * Math.pow(0.95, lv(s, 'nightshift')),
       ocHeat: 1 - lv(s, 'ocsafety') * 0.06,
@@ -132,7 +135,7 @@
   G.qualifies = (st, job) => G.rateFor(st, job.kind) > 0 && st.gb >= job.minGb && st.tb >= job.minTb;
 
   G.tierUnlocked = function (s, t) {
-    if (t >= G.BUILDINGS[s.building].cap) return false;
+    if (t >= G.bld(s).cap) return false;
     return t <= s.unlockedFloor || s.runEarned >= G.tierUnlockAt(t);
   };
   G.maxTier = function (s) { let t = 0; while (t + 1 < G.MAX_TIER && G.tierUnlocked(s, t + 1)) t++; return t; };
@@ -292,18 +295,23 @@
       watts += st.power * (busy ? 1 : 0.3);
     }
     const bill = watts * G.powerPrice(s, M) * dt;
-    s.money = Math.max(0, s.money + earned - bill);
-    s.lifetime += earned; s.runEarned += earned;
+    // your other buildings keep ticking over and pay a small share of what they used to make
+    const passive = G.passiveRate(s) * dt;
+    s.money = Math.max(0, s.money + earned + passive - bill);
+    s.lifetime += earned + passive; s.runEarned += earned; s.moveEarned = (s.moveEarned || 0) + earned;
+    // a slow running average of what this building makes, frozen when you leave it
+    if (dt > 0) s.siteRate += ((earned - bill) / dt - s.siteRate) * Math.min(1, dt / 300);
     G._lastWatts = watts;
-    return { earned, bill, stats, workers };
+    return { earned: earned + passive, bill, stats, workers, passive };
   };
+  G.passiveRate = (s) => (s.sites || []).reduce((a, x) => a + Math.max(0, x.rate) * x.def.passive, 0);
 
   // ---------------------------------------------------------------- player actions
   // Buying a machine puts it straight into the player's hands; they walk it to a spot and put it down.
   G.buyMachine = function (s, type) {
     const ch = G.chassisById[type];
     const price = G.chassisPrice(s, ch);
-    if (s.money < price || s.player.carry || ch.inRack || (!ch.bays && G.machineCount(s) >= G.BUILDINGS[s.building].slots)) return null;
+    if (s.money < price || s.player.carry || ch.inRack || (!ch.bays && G.machineCount(s) >= G.bld(s).slots)) return null;
     s.money -= price;
     const m = makeMachine(type, -1, -1);
     m.carried = true;
@@ -331,7 +339,7 @@
   G.buyUnit = function (s, rack, bay) {
     const ch = G.chassisById.unit;
     const price = G.chassisPrice(s, ch);
-    if (s.money < price || rack.bays[bay] || G.machineCount(s) >= G.BUILDINGS[s.building].slots) return null;
+    if (s.money < price || rack.bays[bay] || G.machineCount(s) >= G.bld(s).slots) return null;
     s.money -= price;
     const u = makeMachine('unit', -1, -1);
     u.rack = rack.id; u.bay = bay;
@@ -350,7 +358,7 @@
   };
   G.insertUnit = function (s, rack, bay, uid) {
     const i = s.spareUnits.findIndex((u) => u.id === uid);
-    if (i < 0 || rack.bays[bay] || G.machineCount(s) >= G.BUILDINGS[s.building].slots) return false;
+    if (i < 0 || rack.bays[bay] || G.machineCount(s) >= G.bld(s).slots) return false;
     const [u] = s.spareUnits.splice(i, 1);
     u.rack = rack.id; u.bay = bay; u.job = null;
     rack.bays[bay] = u.id;
@@ -429,27 +437,72 @@
     return true;
   };
 
-  // ---------------------------------------------------------------- prestige
-  // Stars scale with how far past the next building's price you earned this run (gentle, no runaway)
-  G.starsFor = (s) => {
-    const nb = G.nextBuilding(s);
-    const target = nb ? nb.price : G.BUILDINGS[s.building].price * 200;
-    return Math.floor(5 * (s.building + 1) * Math.pow(Math.max(0, s.runEarned) / target, 0.25));
+  // ---------------------------------------------------------------- prestige: buy another building
+  // You keep everything: old buildings keep running in the background and pay a small passive share
+  // (1-5%) of what they were making, forever. Most of your cash goes on running costs when you move.
+  G.RUNNING_COST = 0.9;
+  G.buildingOffers = function (s) {
+    const t = (s.maxTier || 0) + 1;
+    if (!s.bOffers || s.bOffers.tier !== t) {
+      const r = G.rng(((s.layout && s.layout.seed) || 1) ^ (t * 7919));
+      const themes = G.themesForTier(t);
+      const list = [];
+      for (let i = 0; i < 3; i++) list.push(G.genBuilding(t, r, themes[(i + Math.floor(r() * themes.length)) % themes.length]));
+      list.sort((x, y) => x.price - y.price);
+      s.bOffers = { tier: t, list };
+    }
+    return s.bOffers.list;
   };
-  G.nextBuilding = (s) => G.BUILDINGS[s.building + 1] || null;
-  G.prestige = function (s) {
-    const nb = G.nextBuilding(s);
-    if (!nb || s.money < nb.price) return false;
+  G.nextBuilding = (s) => G.buildingOffers(s)[0];
+  // Stars scale with what you earned since your last move, against the cheapest next building
+  G.starsFor = (s) => {
+    const target = G.nextBuilding(s).price;
+    return Math.floor(5 * ((s.maxTier || 0) + 1) * Math.pow(Math.max(0, s.moveEarned || 0) / target, 0.25));
+  };
+  function stash(s) {
+    for (const j of s.queue) if (j.state === 'running') { j.state = 'queued'; j.machine = null; }
+    for (const m of s.machines) m.job = null;
+    return { id: s.siteId, def: G.bld(s), layout: s.layout, machines: s.machines, decor: s.decor, spareUnits: s.spareUnits, rate: Math.max(0, s.siteRate || 0), px: s.player.x, py: s.player.y };
+  }
+  function unstash(s, site) {
+    s.siteId = site.id; s.bdef = site.def; s.building = site.def.tier;
+    s.layout = site.layout; s.machines = site.machines; s.decor = site.decor; s.spareUnits = site.spareUnits || [];
+    s.siteRate = site.rate || 0;
+    s.player.x = site.px; s.player.y = site.py; s.player.carry = null;
+  }
+  G.moveCost = function (s, def) {
+    const left = Math.max(0, s.money - def.price);
+    const running = left * G.RUNNING_COST;
+    const start = Math.max(left - running, Math.min(left, 120 * Math.pow(10, def.tier)));
+    return { running: left - start, start };
+  };
+  G.prestige = function (s, id) {
+    const def = G.buildingOffers(s).find((b) => b.id === id);
+    if (!def || s.money < def.price || s.player.carry) return false;
     const gained = G.starsFor(s);
-    const keep = { lifetime: s.lifetime, fame: s.fame, stars: s.stars + gained, building: s.building + 1, rep: s.rep, discovered: s.discovered, stats: s.stats, gameTime: s.gameTime, seenTips: s.seenTips, weatherCfg: s.weatherCfg, sound: s.sound, wardrobe: s.wardrobe };
-    const look = s.player.look, name = s.player.name;
-    const fresh = G.newState(keep.building);
-    Object.assign(s, fresh, keep);
-    s.player.look = look; s.player.name = name;
+    const cost = G.moveCost(s, def);
+    s.sites.push(stash(s));
+    s.money = cost.start;
+    s.bdef = def; s.siteId = def.id; s.building = def.tier;
+    s.machines = []; s.spareUnits = []; s.siteRate = 0;
+    G.world.newLayout(s);
+    giveStarterKit(s);
+    s.stars += gained;
+    s.moveEarned = 0;
+    s.maxTier = Math.max(s.maxTier || 0, def.tier);
+    s.unlockedFloor = Math.max(s.unlockedFloor || 0, Math.floor(def.cap / 2));
     s.stats.prestiges++;
-    s.unlockedFloor = Math.floor(G.BUILDINGS[s.building - 1].cap / 2);
-    s.money = 120 * Math.pow(10, s.building);
-    return gained;
+    s.bOffers = null;
+    return { gained, running: cost.running, start: cost.start };
+  };
+  // walk over to another building you own (the one you leave keeps paying its passive share)
+  G.travel = function (s, id) {
+    const i = s.sites.findIndex((x) => x.id === id);
+    if (i < 0 || s.player.carry) return false;
+    const target = s.sites[i];
+    s.sites[i] = stash(s);
+    unstash(s, target);
+    return true;
   };
 
   // ---------------------------------------------------------------- save / load / offline
@@ -466,6 +519,12 @@
       for (const m of s.machines) for (const c of G.CAT_ORDER) m.parts[c] = (m.parts[c] || []).map((i) => (i && G.partsById[i.pid] ? i : null));
       for (const id of Object.keys(s.inventory)) if (!G.partsById[id]) delete s.inventory[id];
       const saved = JSON.parse(raw);
+      if ((saved.v || 1) < 4) {
+        // the old fixed building ladder: turn the current building into a site you own
+        s.bdef = Object.assign(G.tierBase(saved.building || 0), { id: 'b' + (saved.building || 0), tier: saved.building || 0, passive: 0.03, pay: 1, perk: '' });
+        s.siteId = s.bdef.id; s.sites = []; s.maxTier = saved.building || 0; s.moveEarned = saved.runEarned || 0; s.siteRate = 0; s.bOffers = null;
+        s.v = 4;
+      }
       if (!saved.layout || (saved.v || 1) < 2) {
         // save from before rooms existed: build a floor plan and find homes for the machines
         const machines = saved.machines || [];
@@ -478,7 +537,7 @@
         }
         s.player.look = s.player.look || G.defaultLook();
         s.needsCreator = true;
-        s.v = 2;
+        s.v = Math.max(s.v, 2);
       }
       if (!s.spareUnits) s.spareUnits = [];
       if (!s.weatherCfg) s.weatherCfg = { mode: 'off' };
@@ -504,7 +563,7 @@
         }
         for (const j of s.queue) { j.state = 'queued'; j.machine = null; }
         for (const m of s.machines) m.job = null;
-        s.v = 3;
+        s.v = Math.max(s.v, 3);
       }
       if (s.player.carry && !(s.player.carry.t === 'm' ? s.machines : s.decor).some((o) => o.id === s.player.carry.id)) s.player.carry = null;
       return s;

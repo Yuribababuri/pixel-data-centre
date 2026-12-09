@@ -140,3 +140,4 @@ textarea { height: 120px; font-size: 10px; word-break: break-all; }
 .tryon .dim { display: block; font-size: 10px; }
 .tryon .btn { margin-top: 6px; }
 .mbox:has(.cc) { width: min(760px, 94vw); }
+.card.here { border-color: var(--mint, #5ee6c8); }

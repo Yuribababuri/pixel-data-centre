@@ -70,7 +70,7 @@
     const M = G.mults(S);
     const mt = G.maxTier(S);
     let h = `<h2>Build</h2><p class="sub">Buying a machine puts it in your hands. Walk to a clear floor spot and press <b>F</b> (or Space) to put it down. Press <b>E</b> next to a machine (or click it) to fit parts.</p>`;
-    const slots = G.BUILDINGS[S.building].slots;
+    const slots = G.bld(S).slots;
     const used = G.machineCount(S);
     h += `<div class="note small">⚡ Power circuit: <b>${used} / ${slots}</b> machines and server units in this building${used >= slots ? '. Full! Sell old machines or move to a bigger building.' : ''}</div>`;
     if (S.player.carry) h += `<div class="note small">✋ Your hands are full. Put down what you're carrying first.</div>`;
@@ -107,12 +107,12 @@
     const brands = [...new Set(G.parts.filter((p) => p.cat === ui.shopCat).map((p) => p.brand))];
     h += `<select id="shopBrand"><option value="">All brands</option>${brands.map((b) => `<option ${ui.shopBrand === b ? 'selected' : ''}>${G.esc(b)}</option>`).join('')}</select>`;
     const mt = G.maxTier(S);
-    const cap = G.BUILDINGS[S.building].cap;
+    const cap = G.bld(S).cap;
     const list = G.parts.filter((p) => p.cat === ui.shopCat && (!ui.shopBrand || p.brand === ui.shopBrand) && p.tier <= mt).sort((a, b) => b.tier - a.tier || b.q - a.q);
     if (mt + 1 < G.MAX_TIER) {
       h += mt + 1 >= cap
         ? `<div class="note">🏠 This building only fits parts up to T${cap}. Move to a bigger building (⭐ tab) for better tech.</div>`
-        : `<div class="note">🔒 T${mt + 2} parts unlock after earning <b>${G.money(G.tierUnlockAt(mt + 1))}</b> this run (now ${G.money(S.runEarned)}).</div>`;
+        : `<div class="note">🔒 T${mt + 2} parts unlock after earning <b>${G.money(G.tierUnlockAt(mt + 1))}</b> in total (now ${G.money(S.runEarned)}).</div>`;
     }
     const canInstall = sel && G.chassisById[sel.type].slots[ui.shopCat] > 0;
     if (sel) h += `<div class="note small">Selected: <b>${G.chassisById[sel.type].name}</b>${canInstall ? ' · "Buy+fit" installs straight into it' : ' · it has no ' + G.CATS[ui.shopCat].name + ' slot'}</div>`;
@@ -223,7 +223,7 @@
   }
 
   function panelResearch() {
-    let h = `<h2>Upgrades</h2><p class="sub">Company-wide upgrades for this building. They reset when you move, but stars do not.</p>`;
+    let h = `<h2>Upgrades</h2><p class="sub">Company-wide upgrades. They apply in every building you own and are kept when you move.</p>`;
     for (const r of G.research) {
       const l = G.lv(S, r.id);
       const max = l >= r.max;
@@ -234,17 +234,28 @@
     return h;
   }
 
+  const THEME_ICON = { house: '🏠', warehouse: '🏭', office: '🏢', datacentre: '🗄️' };
+  const bInfo = (b) => `${b.w}×${b.h} tiles · ${b.slots} machines · parts up to T${b.cap} · ${Math.round(b.passive * 1000) / 10}% passive${b.pay > 1 ? ` · +${Math.round((b.pay - 1) * 100)}% pay` : ''}`;
   function panelPrestige() {
-    const cur = G.BUILDINGS[S.building], nb = G.nextBuilding(S);
+    const here = G.bld(S), passive = G.passiveRate(S);
+    let h = `<h2>Your buildings</h2><p class="sub">You keep every building you buy. The ones you are not in keep running in the background and pay a passive share (1–5%) of what they were making when you left, forever. Walk between them any time.</p>`;
+    h += `<div class="note">💤 Passive income from your other buildings: <b>${G.money(passive)}/s</b></div>`;
+    const all = [{ id: S.siteId, def: here, rate: S.siteRate, here: true }, ...S.sites].sort((a, b) => a.def.tier - b.def.tier);
+    for (const x of all) {
+      const d = x.def;
+      h += `<div class="card ${x.here ? 'here' : ''}"><div class="row"><b>${x.here ? '📍' : THEME_ICON[d.theme] || '🏢'} ${G.esc(d.name)}</b><span class="grow"></span><span class="dim small">Tier ${d.tier + 1}</span></div>
+        <div class="dim small">${bInfo(d)}</div>
+        <div class="row"><span class="small">${x.here ? `Making about <b>${G.money(Math.max(0, S.siteRate))}/s</b> here now` : `Was making ${G.money(x.rate)}/s · pays you <b class="good">${G.money(x.rate * d.passive)}/s</b>`}</span><span class="grow"></span>${x.here ? '<span class="good small">You are here</span>' : btn('travel', '🚶 Go there', `data-id="${x.id}"`, 'small')}</div></div>`;
+    }
+    const offers = G.buildingOffers(S);
     const gain = G.starsFor(S);
-    let h = `<h2>Move to a bigger building</h2><p class="sub">Selling up resets cash, machines, parts and upgrades, but you keep stars (+10% pay each), fame, client loyalty and your parts collection. Each building is bigger, pays +25% more and fits better tech, and every one gets a brand new random floor plan.</p>`;
-    h += `<div class="note">⭐ Stars: <b>${S.stars}</b> · moving now earns <b>+${gain}</b></div>`;
-    G.BUILDINGS.forEach((b, i) => {
-      const st = i < S.building ? 'done' : i === S.building ? 'here' : '';
-      h += `<div class="line ${st}"><span>${i === S.building ? '📍' : i < S.building ? '✔' : '🏢'} <b>${b.name}</b><br><span class="dim small">${b.slots} machines · parts up to T${b.cap}${b.price ? ' · ' + G.money(b.price) : ''}</span></span></div>`;
-    });
-    if (nb) h += `<div class="row end">${costBtn('prestige', nb.price, '', `Move to ${nb.name} · ${G.money(nb.price)}`)}</div>`;
-    else h += `<div class="note good">You own the biggest building in the galaxy!</div>`;
+    h += `<h2>Buy a new building</h2><p class="sub">Pick one of these. When you move, the building's price is paid and <b>${Math.round(G.RUNNING_COST * 100)}% of the cash left over goes on running costs</b> for your empire. Everything else stays yours.</p>
+      <div class="note">⭐ Stars: <b>${S.stars}</b> (+10% pay each) · moving now earns <b>+${gain}</b></div>`;
+    for (const b of offers) {
+      h += `<div class="card offerb"><div class="row"><b>${THEME_ICON[b.theme]} ${G.esc(b.name)}</b><span class="grow"></span><span class="dim small">Tier ${b.tier + 1} · ${b.scene}</span></div>
+        <div class="dim small">${bInfo(b)}</div><div class="small">✨ ${b.perk}</div>
+        <div class="row end">${costBtn('prestige', b.price, `data-id="${b.id}"`, `Buy · ${G.money(b.price)}`)}</div></div>`;
+    }
     return h;
   }
 
@@ -253,10 +264,12 @@
     const res = G.research.reduce((a, r) => a + G.lv(S, r.id), 0);
     const day = Math.floor(S.gameTime / 86400) + 1;
     let h = `<h2>Stats</h2><div class="grid2">
-      <span>Building</span><b>${G.BUILDINGS[S.building].name}</b>
+      <span>Building</span><b>${G.bld(S).name}</b>
       <span>In-game day</span><b>${day}</b>
       <span>Played</span><b>${G.dur(S.stats.playTime)}</b>
-      <span>Earned this run</span><b>${G.money(S.runEarned)}</b>
+      <span>Earned since last move</span><b>${G.money(S.moveEarned || 0)}</b>
+      <span>Buildings owned</span><b>${S.sites.length + 1}</b>
+      <span>Passive income</span><b>${G.money(G.passiveRate(S))}/s</b>
       <span>Earned all time</span><b>${G.money(S.lifetime)}</b>
       <span>Jobs done</span><b>${S.stats.jobsDone.toLocaleString()}</b>
       <span>Jobs missed</span><b>${S.stats.jobsFailed.toLocaleString()}</b>
@@ -347,7 +360,7 @@
     const w = (G._workers || []).find((x) => x.id === m.id);
     const job = m.cluster && m.job && S.queue.find((j) => j.id === m.job);
     const uPrice = G.chassisPrice(S, G.chassisById.unit, M);
-    const full = G.machineCount(S) >= G.BUILDINGS[S.building].slots;
+    const full = G.machineCount(S) >= G.bld(S).slots;
     let h = `<div class="row"><span class="chip" style="background:${m.color || ch.color}"></span><b>${ch.name}</b><span class="dim small">${filled}/${m.bays.length} units</span><span class="grow"></span>${btn('close', '✕', '', 'ghost small')}</div>
       <div class="dim small">Frame colour</div>${paintRow(m)}
       <div class="card"><div class="row"><b>🔗 Cluster</b><span class="grow"></span>${btn('cluster', m.cluster ? 'Unlink units' : 'Link units', '', m.cluster ? 'on' : '')}</div>
@@ -386,7 +399,7 @@
       case 'mute': G.audio.toggleMute(); break;
       case 'place': {
         if (S.player.carry) { G.toast("Your hands are full. Put down what you're carrying first (F).", 'bad'); break; }
-        if (!G.chassisById[d.type].bays && G.machineCount(S) >= G.BUILDINGS[S.building].slots) { G.toast('The power circuit is full. Sell a machine or move to a bigger building.', 'bad'); break; }
+        if (!G.chassisById[d.type].bays && G.machineCount(S) >= G.bld(S).slots) { G.toast('The power circuit is full. Sell a machine or move to a bigger building.', 'bad'); break; }
         const nm = G.buyMachine(S, d.type);
         if (nm) G.toast(`📦 Bought a ${G.chassisById[nm.type].name}! Walk to a clear spot and press <b>F</b> to put it down.`, 'good');
         break;
@@ -433,13 +446,26 @@
       case 'auto': S.autoAccept = el.checked; break;
       case 'copage': ui.coPage += +d.d; renderCompanyList(); return;
       case 'research': if (G.buyResearch(S, d.id) && d.id === 'autoaccept') G.toast('🧑‍💼 Sales intern hired! Jobs are now auto-accepted.', 'good'); break;
-      case 'prestige':
-        G.modal(`<h2>Move to ${G.nextBuilding(S).name}?</h2><p>You'll gain <b>+${G.starsFor(S)} ⭐</b>. Cash, machines, parts and upgrades reset. Fame, loyalty, stars and your collection stay.</p><div class="row end">${btn('mclose', 'Not yet', '', 'ghost')}${btn('doprestige', 'Move!')}</div>`);
+      case 'prestige': {
+        const b = G.buildingOffers(S).find((x) => x.id === d.id);
+        if (!b) return;
+        if (S.player.carry) { G.toast("Put down what you're carrying first (F).", 'bad'); return; }
+        const c = G.moveCost(S, b);
+        G.modal(`<h2>Buy ${G.esc(b.name)}?</h2><p>${bInfo(b)}</p>
+          <div class="grid2"><span>Price</span><b>${G.money(b.price)}</b><span>Running costs (${Math.round(G.RUNNING_COST * 100)}% of what's left)</span><b class="bad">−${G.money(c.running)}</b><span>Cash you start with</span><b class="good">${G.money(c.start)}</b><span>Stars</span><b>+${G.starsFor(S)} ⭐</b></div>
+          <p class="sub">${G.esc(G.bld(S).name)} keeps running and will pay you <b>${G.money(Math.max(0, S.siteRate) * G.bld(S).passive)}/s</b> (${Math.round(G.bld(S).passive * 1000) / 10}% of the ${G.money(Math.max(0, S.siteRate))}/s it makes now). Your machines, parts, upgrades and other buildings all stay yours.</p>
+          <div class="row end">${btn('mclose', 'Not yet', '', 'ghost')}${btn('doprestige', 'Buy & move!', `data-id="${b.id}"`)}</div>`);
         return;
+      }
       case 'doprestige': {
-        const g = G.prestige(S);
+        const g = G.prestige(S, d.id);
         closeModal();
-        if (g !== false) { G.render.resetCat(); G.render._camInit = false; G.player.unstick(S); ui.selected = null; G.toast(`🏢 Welcome to your new ${G.BUILDINGS[S.building].name}! +${g} ⭐`, 'good'); G.save(S); }
+        if (g !== false) { G.render.resetCat(); G.render._camInit = false; G.player.unstick(S); ui.selected = null; G.toast(`🏢 Welcome to ${G.esc(G.bld(S).name)}! +${g.gained} ⭐ · ${G.money(g.running)} went on running costs`, 'good'); G.save(S); }
+        break;
+      }
+      case 'travel': {
+        if (G.travel(S, d.id)) { G.render.resetCat(); G.render._camInit = false; G.player.unstick(S); ui.selected = null; ui.picker = null; G.toast(`🚶 You walk over to ${G.esc(G.bld(S).name)}.`); G.save(S); }
+        else G.toast("Put down what you're carrying first (F).", 'bad');
         break;
       }
       case 'mclose': closeModal(); return;
@@ -498,6 +524,6 @@
     const wn = G.weather.now;
     $('#tWeatherBox').title = S.weatherCfg.mode === 'off' ? 'Real weather is off. Click to turn it on.' : wn.updated && !wn.error ? `${G.weather.label(wn)}, ${Math.round(wn.temp)}°C in ${wn.place}` : '';
     $('#tWeather').textContent = S.weatherCfg.mode === 'off' ? 'Off' : wn.updated && !wn.error ? `${G.weather.ICON[wn.type]} ${Math.round(wn.temp)}°C ${wn.intensity >= 0.65 && wn.type !== 'cloudy' && wn.type !== 'clear' ? '!' : ''}` : wn.error ? '⚠ offline' : '…';
-    $('#tBuilding').textContent = G.BUILDINGS[S.building].name;
+    $('#tBuilding').textContent = G.bld(S).name;
   };
 })(window.G);

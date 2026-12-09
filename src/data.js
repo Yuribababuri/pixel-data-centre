@@ -198,6 +198,39 @@
     { name: 'Arctic Data Centre', theme: 'datacentre', w: 44, h: 24, slots: 162, cap: 28, price: 5e18, scene: 'arctic' },
     { name: 'Lunar Hyperscale Campus', theme: 'datacentre', w: 50, h: 26, slots: 200, cap: 30, price: 5e21, scene: 'moon' },
   ];
+  // Prestige: each move offers a few randomly generated buildings of the next tier to choose from.
+  G.tierBase = function (t) {
+    if (t < G.BUILDINGS.length) return Object.assign({}, G.BUILDINGS[t]);
+    const top = G.BUILDINGS[G.BUILDINGS.length - 1], k = t - G.BUILDINGS.length + 1;
+    return Object.assign({}, top, { w: Math.min(64, top.w + 3 * k), h: Math.min(34, top.h + 2 * k), slots: top.slots + 24 * k, price: top.price * Math.pow(1000, k) });
+  };
+  const THEME_MOD = {
+    house: { slots: 0.8, price: 0.6, passive: 0.01, pay: 1, perk: 'Cheap and cosy, extra passive income' },
+    warehouse: { slots: 1.1, price: 1, passive: 0, pay: 1, perk: 'Roomy, more machine space', grow: 2 },
+    office: { slots: 0.95, price: 1.2, passive: 0, pay: 1.15, perk: '+15% job pay here' },
+    datacentre: { slots: 1.25, price: 1.5, passive: -0.005, pay: 1.05, perk: 'Most machine space, +1 tech tier', cap: 1 },
+  };
+  const SCENES = { house: ['suburb', 'park', 'arctic'], warehouse: ['city', 'suburb', 'mountain'], office: ['city', 'park'], datacentre: ['mountain', 'arctic', 'city'] };
+  const PLACE = { suburb: ['Maple Lane', 'Willow Close', 'Acorn Road', 'Bramble Way', 'Hazel Grove'], city: ['Dockside', 'Canal Street', 'Ironworks', 'Railway Arches', 'Old Mill Yard'], park: ['Parkside', 'Greenway', 'Meadow View', 'Lakeside'], mountain: ['Ridgeback', 'Pine Valley', 'Granite Peak', 'Eagle Pass'], arctic: ['Fjordvik', 'Polar Point', 'Snowdrift', 'Aurora Bay'], moon: ['Tranquility Base', 'Crater Rim', 'Sea of Serenity', 'Dark Side'] };
+  const NOUN = { house: [['Cottage', 'Bungalow', 'Little House'], ['Townhouse', 'Villa', 'Manor']], warehouse: [['Warehouse', 'Depot', 'Hangar', 'Mill']], office: [['Tech Office', 'Studio Loft', 'Office Tower']], datacentre: [['Data Centre', 'Server Farm', 'Compute Campus', 'Hyperscale Hall']] };
+  G.themesForTier = (t) => ['house', 'warehouse', 'office', 'datacentre'].filter((th) => ({ house: t <= 4, warehouse: t >= 1 && t <= 7, office: t >= 3, datacentre: t >= 4 })[th]);
+  G.genBuilding = function (t, r, theme) {
+    const base = G.tierBase(t), mod = THEME_MOD[theme];
+    const v = () => 0.85 + r() * 0.3;
+    const scene = t >= 7 && r() < 0.3 ? 'moon' : G.pick(r, SCENES[theme]);
+    const nouns = NOUN[theme][Math.min(NOUN[theme].length - 1, t >= 2 ? 1 : 0)];
+    const slotsV = v();
+    const passive = Math.round(G.clamp(0.01 + r() * 0.04 + mod.passive, 0.01, 0.05) * 1000) / 1000;
+    const priceV = (0.75 + r() * 0.5) * (0.85 + (slotsV - 0.85) * 1.2) * (0.9 + passive * 4);
+    const nice = (x) => { const m = Math.pow(10, Math.floor(Math.log10(x)) - 1); return Math.round(x / m) * m; };
+    return {
+      id: G.uid(), tier: t, theme, scene, name: `${G.pick(r, PLACE[scene])} ${G.pick(r, nouns)}`,
+      w: Math.max(16, Math.round(base.w * v()) + (mod.grow || 0)), h: Math.max(12, Math.round(base.h * v())),
+      slots: Math.max(12, Math.round((base.slots * mod.slots * slotsV) / 2) * 2), cap: Math.min(G.MAX_TIER, base.cap + (mod.cap || 0)),
+      price: t === 0 ? 0 : nice(base.price * mod.price * priceV), passive, pay: mod.pay, perk: mod.perk,
+    };
+  };
+  G.starterBuilding = () => Object.assign(G.tierBase(0), { id: 'home', tier: 0, passive: 0.03, pay: 1, perk: 'Where it all began' });
   // Part tiers unlock as you earn within a run (and are capped by the building).
   G.tierUnlockAt = (t) => (t === 0 ? 0 : 120 * Math.pow(3.1, t));
 

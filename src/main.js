@@ -51,7 +51,7 @@
     ['intern', (s) => s.money >= 300 && !G.lv(s, 'autoaccept'), '🧑‍💼 You can afford a <b>Sales Intern</b> in 🔬 Upgrades: jobs get auto-accepted, even while you are away.'],
     ['oc', (s) => s.stats.jobsDone >= 15, "🔥 Try overclocking (OC +) in a machine's panel. More speed, but more heat and power. Watch the cooling bar!"],
     ['rooms', (s) => s.machines.length >= 4, '🏠 Room getting full? Pick up furniture with <b>F</b> and move it, or use the other rooms.'],
-    ['move', (s) => G.nextBuilding(s) && s.money >= G.nextBuilding(s).price * 0.5, '⭐ You are halfway to affording a bigger building. Moving gives permanent stars.'],
+    ['move', (s) => G.nextBuilding(s) && s.money >= G.nextBuilding(s).price * 0.5, '⭐ You are halfway to affording a new building (⭐ Move tab). You keep everything you own, and old buildings keep paying you.'],
   ];
   function checkTips() {
     if (!document.getElementById('modal').classList.contains('hidden')) return;
