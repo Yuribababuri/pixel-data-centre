@@ -46,9 +46,11 @@ F11 toggles fullscreen and F12 opens dev tools in the desktop app.
   thunder after each lightning flash, birds by day and crickets on warm nights all follow the real weather's
   severity. Computers hum, spin their fans up when busy or hot, click their drives and chirp data blips,
   louder the closer you stand and panned left/right. Separate volume sliders in ⚙️ Stats; **M** mutes.
-- **Prestige:** buy a bigger building (8 in total, Cozy Cottage to Lunar Hyperscale Campus), each with a
-  new random floor plan and a bigger power circuit for more machines. You keep stars
-  (+10% pay each), fame, client loyalty and your parts collection.
+- **Prestige (⭐ Move tab):** choose your next building from 3 randomly generated ones (house, warehouse,
+  office or data centre, each with its own size, machine space, tech cap, scenery and perk). You keep
+  everything: machines stay in your old buildings, which keep running and pay you a passive 1–5% of what they
+  were making, forever. Parts, upgrades, clothes and stars (+10% pay each) carry over. Moving costs the
+  building's price plus 90% of your remaining cash as running costs. Walk back to any building you own.
 
 ## Code layout
 
