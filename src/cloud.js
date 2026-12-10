@@ -57,10 +57,21 @@
   };
 
   // total storage you can rent out: the SSDs in working storage units
-  C.capacity = function (s, stats) {
+  // storage units can be grouped into pools A to D; a deal kept in a pool only uses that pool's units
+  C.POOLS = 4;
+  C.capacity = function (s, stats, pool) {
     let tb = 0;
-    for (const m of s.machines) if (C.isStore(m)) { const st = stats ? stats.get(m.id) : G.machineStats(s, m); if (st && st.status === 'ok') tb += st.tb; }
+    for (const m of s.machines) if (C.isStore(m) && (pool == null || (m.pool || 0) === pool)) { const st = stats ? stats.get(m.id) : G.machineStats(s, m); if (st && st.status === 'ok') tb += st.tb; }
     return tb;
+  };
+  C.poolUsed = (s, pool) => C.ensure(s).stores.filter((x) => (x.pool || 0) === pool).reduce((a, x) => a + x.tb, 0);
+  C.setPool = function (s, u, p) { if (!u || !C.isStore(u)) return false; p = Math.max(0, Math.min(C.POOLS, p | 0)); if (p) u.pool = p; else delete u.pool; return true; };
+  C.storePool = function (s, id, p) { const x = C.ensure(s).stores.find((q) => q.id === id); if (!x) return false; p = Math.max(0, Math.min(C.POOLS, p | 0)); if (p) x.pool = p; else delete x.pool; return true; };
+  // pin a contract to one machine (or cluster lead); null lets it run on any machine that fits
+  C.pin = function (s, id, mid) {
+    const sv = C.ensure(s).services.find((q) => q.id === id); if (!sv) return false;
+    if (mid) sv.pin = mid; else delete sv.pin;
+    return true;
   };
   C.used = (s) => C.ensure(s).stores.reduce((a, x) => a + x.tb, 0);
 
@@ -198,16 +209,27 @@
   };
   C.bind = function (s, workers, wById) {
     const c = C.ensure(s);
-    for (const sv of c.services) {
+    const pinned = new Set(c.services.filter((q) => q.pin).map((q) => q.pin));
+    for (const sv of [...c.services].sort((a, b) => (b.pin ? 1 : 0) - (a.pin ? 1 : 0))) {
       if (sv.machine) {
         const w = wById.get(sv.machine);
-        if (w && w.obj.job === sv.id && C.meets(w.st, sv, C.OVERLOAD)) continue;
+        if (w && w.obj.job === sv.id && C.meets(w.st, sv, C.OVERLOAD) && (!sv.pin || sv.pin === sv.machine)) continue;
         if (w && w.obj.job === sv.id) w.obj.job = null;
         sv.machine = null;
       }
+      if (sv.pin) {
+        // pinned: only that machine. A short-term job on it goes back in the queue to make room.
+        const w = wById.get(sv.pin);
+        if (!w) { delete sv.pin; }
+        else {
+          const other = w.obj.job && c.services.some((q) => q.id === w.obj.job);
+          if (!other && C.meets(w.st, sv)) { if (w.obj.job) G.unassignJob(s, w.obj); sv.machine = w.id; w.obj.job = sv.id; }
+          continue;
+        }
+      }
       let pick = null, pr = Infinity;
       for (const w of workers) {
-        if (w.obj.job || C.isStore(w.obj) || !C.meets(w.st, sv)) continue;
+        if (w.obj.job || C.isStore(w.obj) || pinned.has(w.id) || !C.meets(w.st, sv)) continue;
         const r = G.rateFor(w.st, sv.kind);
         if (r < pr) { pr = r; pick = w; }
       }
@@ -231,11 +253,15 @@
       c.nextSvc = (c.nextSvc == null ? 20 : c.nextSvc) - dt;
       if (c.nextSvc <= 0 && c.svcOffers.length < 3) { const o = C.makeSvcOffer(s, ctx.best ? ctx.best() : { c: 10 }); if (o) c.svcOffers.push(o); c.nextSvc = 60 + Math.random() * 60; }
     }
-    // storage: filled oldest first; whatever no longer fits doesn't pay and costs loyalty
-    let room = C.capacity(s, stats);
+    // storage: deals kept in a pool fill that pool first; the rest share whatever room is left anywhere.
+    // Filled oldest first; whatever no longer fits doesn't pay and costs loyalty.
+    const room = []; for (let p = 0; p <= C.POOLS; p++) room[p] = C.capacity(s, stats, p);
+    for (const x of c.stores) x.ok = false;
+    for (const x of c.stores) if (x.pool && room[x.pool] >= x.tb - 1e-9) { room[x.pool] -= x.tb; x.ok = true; }
+    let shared = room.reduce((a, v) => a + v, 0);
+    for (const x of c.stores) if (!x.ok && !x.pool && shared >= x.tb - 1e-9) { shared -= x.tb; x.ok = true; }
     for (const x of c.stores) {
-      x.ok = room >= x.tb - 1e-9;
-      if (x.ok) { room -= x.tb; const cash = x.rate * pm * dt; earned += cash; x.earned += cash; x.good += dt; }
+      if (x.ok) { const cash = x.rate * pm * dt; earned += cash; x.earned += cash; x.good += dt; }
       else x.bad += dt;
     }
     // services: pay while running, slowed down when they ask for more bandwidth than you have

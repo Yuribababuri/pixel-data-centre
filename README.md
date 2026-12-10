@@ -32,11 +32,13 @@ F11 toggles fullscreen and F12 opens dev tools in the desktop app.
   pointer on the quarter-tile grid; left click to put down, right click or Esc to cancel.
 - **Sprint:** hold **Shift** for 1.5× speed. A stamina bar shows over your head; when it runs out you need a
   short breather before you can sprint again.
-- **Cats (🐱 Pets tab):** adopt from the shelter (new cats every in-game day) or buy from breeders of the 20 most
-  common breeds, each with its own coats. Buy kibble, wet food, fish and treats, toys (mouse, yarn, feather wand,
-  laser pointer) and cat furniture (food bowl, bed, scratching post, cat tree). Cats wander, nap in beds, eat from
-  bowls by themselves (even while you're away), climb cat trees and come to say hello. Pet, feed and play with
-  them by right clicking or pressing **E**. Each happy cat adds +2% job pay (up to +10%).
+- **Pets (🐱 Pets tab):** cats and dogs. Adopt from the shelter (new cats and dogs every in-game day) or buy
+  from breeders of the 20 most common cat breeds and the 20 most common dog breeds, each with its own coats.
+  Every pet is a girl or a boy: a happy girl and boy of the same kind can have a baby once a day, and two
+  different breeds give a crossbreed that mixes their looks (crossbreeds can have babies too). Buy food for each
+  kind (cats won't eat dog food), toys and furniture (bowls, beds, scratching posts and cat trees). Pets wander,
+  nap, eat from bowls by themselves, and dogs love to follow you around. Each happy pet adds +2% job pay (up to
+  +10%), and you can keep up to 12. There is also a secret pet behind a code, which only eats meat.
 - **Characters** are drawn in a shaded pixel-art style: slimmer heads, longer legs, light from the top left,
   hair strands and outlines in a deep shade of each colour.
 - **Updates:** on start the game checks the GitHub releases page for a newer version (Settings → Updates has
@@ -56,7 +58,8 @@ F11 toggles fullscreen and F12 opens dev tools in the desktop app.
   **GPU Units (2U)** carry 4 GPU slots and take two bays, starting on bay 1, 3, 5 or 7 (and 9 to 15 on a
   Mega Rack), so GPU and CPU units can share one rack. Put units into **clusters A to D** (up to 4 per
   rack) and each cluster works on one job together (speed, RAM and storage add up); solo units take their
-  own jobs. Pull units out to the shelf and move them between racks. Racks, units and machines can be
+  own jobs. Pull units out to the shelf and move them between racks. Name your racks (✏️ in the rack's panel)
+  to keep track of them, and group Storage Units into pools A to D. Racks, units and machines can be
   painted any colour.
 - **Cloud (☁️ tab):** **Storage Units (2U)** hold 8 SSDs and slot into racks like GPU units. Rent their space
   to companies: storage deals never expire and pay every second, until a company's loyalty drops too low
@@ -66,7 +69,7 @@ F11 toggles fullscreen and F12 opens dev tools in the desktop app.
   research Network Tuning and Peering Deals.
 - **Jobs (📋 tab):** **Short-term jobs** are one-off work with a deadline; your sales intern and manager PCs
   take these on by themselves. **Long-term contracts** (AI APIs, game servers, websites, streaming...) must be
-  picked by you. Each one takes over a machine or cluster that meets its specs and pays every second with no
+  picked by you, and you can pin one to a particular unit or cluster. Each one takes over a machine or cluster that meets its specs and pays every second with no
   end date. Their users (and pay) grow over time and peak in the evening: each running contract shows
   load bars (CPU/GPU, RAM, disk, internet) and how long until it outgrows its machine. An overloaded machine
   pays less and costs loyalty; if no machine meets its specs for 2 minutes, the contract fails. Storage customers offer

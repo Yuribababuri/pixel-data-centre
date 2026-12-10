@@ -447,6 +447,14 @@
     s.machines = s.machines.filter((x) => x !== m);
     if (s.player.carry && s.player.carry.id === m.id) s.player.carry = null;
   };
+  G.unassignJob = (s, m) => unassign(s, m);
+  // a friendly name for a machine: racks can be named by you; units go by their rack and bay or cluster
+  G.machineLabel = function (s, m, byId) {
+    if (!m) return '';
+    const ch = G.chassisById[m.type];
+    if (m.rack) { const r = G.parentOf(s, m, byId); return `${r ? G.machineLabel(s, r) : 'Rack'} · ${m.grp ? 'cluster ' + G.GROUP_NAMES[m.grp] : 'bay ' + ((m.bay || 0) + 1)}`; }
+    return m.name ? m.name : ch.name;
+  };
   function unassign(s, m) {
     if (!m.job) return;
     const j = s.queue.find((q) => q.id === m.job);
