@@ -631,6 +631,90 @@
     c.fillStyle = sh(col, -0.3); c.fillRect(X, Y + 21, 90, 3);
   }
   EXT.car = car; EXT.container = container;
+  // ------------------------------------------------------------------ the little house seen from the garden
+  // Drawn once per look (snow on or off). Returns the picture, where it goes in the world, and the lit bits.
+  EXT.cottage = function (w, snowy) {
+    const E = w.cottage, st = E.style, key = (snowy ? 's' : '') + 'c';
+    if (E.pic && E.pic.key === key) return E.pic;
+    const OV = 6, TOP = 18; // roof overhang at the sides, room above for the chimney
+    const W2 = E.w * T + OV * 2, H2 = E.h * T + TOP;
+    const cv = document.createElement('canvas'); cv.width = W2; cv.height = H2;
+    const c = cv.getContext('2d');
+    const F = (x, y, ww, hh, col) => { c.fillStyle = col; c.fillRect(Math.round(x), Math.round(y), Math.round(ww), Math.round(hh)); };
+    const r = G.rng(w.seed ^ 0x5eed), H = (x, y) => hashN(x | 0, y | 0, 17);
+    const WH = 54;                       // front wall height
+    const gy = H2;                       // ground line (bottom of the footprint)
+    const wy = gy - WH;                  // top of the wall
+    const ry0 = TOP, ry1 = wy + 6;       // roof: from the ridge down to the eaves
+    const doorX = OV + (E.door.x - E.x0) * T + 16; // centre of the door
+    const [rc, rl] = st.roof, wall = st.wall, trim = st.trim;
+    const wins = [];
+    // ---- wall
+    F(OV, wy, E.w * T, WH, sh(wall, -0.35));
+    F(OV + 1, wy, E.w * T - 2, WH - 1, wall);
+    if (st.brick) { for (let y = wy + 2; y < gy - 6; y += 5) for (let x = OV + 1 + ((y / 5) % 2 ? 0 : 5); x < OV + E.w * T - 1; x += 10) F(x, y, 9, 4, H(x, y) < 0.3 ? sh(wall, 0.08) : H(y, x) < 0.25 ? sh(wall, -0.1) : wall); for (let y = wy + 1; y < gy - 6; y += 5) F(OV + 1, y + 4, E.w * T - 2, 1, sh(wall, -0.22)); }
+    else { for (let i = 0; i < E.w * 40; i++) F(OV + 1 + r() * (E.w * T - 3), wy + 1 + r() * (WH - 8), 1, 1, r() < 0.5 ? sh(wall, -0.06) : sh(wall, 0.06)); F(OV + 1, wy, 3, WH, trim); F(OV + E.w * T - 4, wy, 3, WH, trim); }
+    F(OV, gy - 6, E.w * T, 6, '#8d887e'); F(OV, gy - 6, E.w * T, 1, '#b9b4aa'); // plinth
+    F(OV + 1, wy, E.w * T - 2, 3, 'rgba(20,10,40,0.25)'); // shade under the eaves
+    // ---- windows on the wall (with shutters and a window box)
+    const spots = [];
+    for (let x = E.x0 + 1; x <= E.x1 - 1; x++) if (Math.abs(x - E.door.x) > 1) spots.push(x);
+    const left = spots.filter((x) => x < E.door.x), right = spots.filter((x) => x > E.door.x);
+    const wallWins = [];
+    for (const side of [left, right]) { if (!side.length) continue; const ord = side[0] < E.door.x ? side.slice().reverse() : side; wallWins.push(ord[0]); if (ord.length > 3 && r() < 0.5) wallWins.push(ord[2]); }
+    const win = (cx, y, ww, hh, shutters, box) => {
+      const x = cx - ww / 2;
+      F(x - 2, y - 2, ww + 4, hh + 4, trim); F(x, y, ww, hh, '#5a7fa8'); F(x, y, ww, hh / 2, '#8fc6e8'); F(x + 1, y + 1, 3, 3, '#e6f6ff');
+      F(cx - 1, y, 2, hh, trim); F(x, y + hh / 2 - 1, ww, 2, trim);
+      if (shutters) { F(x - 7, y - 1, 5, hh + 2, st.door); F(x + ww + 2, y - 1, 5, hh + 2, st.door); for (let k = 2; k < hh; k += 3) { F(x - 7, y + k, 5, 1, sh(st.door, -0.25)); F(x + ww + 2, y + k, 5, 1, sh(st.door, -0.25)); } }
+      if (box) { F(x - 3, y + hh + 2, ww + 6, 4, '#7a4c27'); for (let k = 0; k < ww + 4; k += 3) F(x - 2 + k, y + hh - 1, 2, 3, ['#ff7b9c', '#ffd166', '#f4f4f8', '#9b7bff'][(k / 3) % 4 | 0]); F(x - 3, y + hh + 1, ww + 6, 1, '#3f9b4f'); }
+      wins.push([x, y, ww, hh]);
+    };
+    for (const tx of wallWins) win(OV + (tx - E.x0) * T + 16, wy + 14, 16, 18, true, true);
+    // ---- the front door, its canopy and a lamp
+    F(doorX - 10, gy - 38, 20, 32, trim);
+    F(doorX - 8, gy - 36, 16, 30, st.door); F(doorX - 8, gy - 36, 16, 2, sh(st.door, 0.3)); F(doorX - 6, gy - 32, 5, 10, sh(st.door, -0.18)); F(doorX + 1, gy - 32, 5, 10, sh(st.door, -0.18)); F(doorX - 6, gy - 19, 12, 8, sh(st.door, -0.18));
+    F(doorX + 4, gy - 22, 2, 2, '#ffd166'); F(doorX - 3, gy - 34, 6, 3, '#8fc6e8');
+    F(doorX - 14, gy - 44, 28, 5, sh(rc, -0.2)); F(doorX - 13, gy - 44, 26, 2, rl); F(doorX - 13, gy - 40, 2, 4, trim); F(doorX + 11, gy - 40, 2, 4, trim);
+    F(doorX + 13, gy - 34, 4, 6, '#2b2236'); F(doorX + 14, gy - 33, 2, 3, '#ffd27a');
+    // ---- the roof: rows of shingles, darker at the eaves, a ridge on top
+    F(0, ry0, W2, ry1 - ry0, sh(rc, -0.4));
+    for (let y = ry0 + 1; y < ry1 - 1; y += 4) {
+      const f = (y - ry0) / (ry1 - ry0), col = sh(rc, 0.12 - f * 0.25);
+      F(1, y, W2 - 2, 4, col);
+      for (let x = 1 + ((y >> 2) % 2) * 4; x < W2 - 1; x += 8) { F(x, y + 3, 7, 1, sh(col, -0.25)); F(x + 1, y, 1, 1, sh(col, 0.18)); }
+    }
+    F(0, ry0, W2, 4, sh(rc, -0.3)); F(2, ry0 + 1, W2 - 4, 1, rl);   // ridge
+    F(0, ry0, 3, ry1 - ry0, sh(rc, -0.45)); F(W2 - 3, ry0, 3, ry1 - ry0, sh(rc, -0.45)); // hips
+    F(0, ry1 - 3, W2, 3, sh(rc, -0.5)); F(0, ry1, W2, 2, 'rgba(20,10,40,0.35)'); // eaves and their shadow
+    // a gable over the door, with a little round window
+    let extra = 0;
+    if (st.gable) {
+      const gw = 44, gh = Math.min(34, ry1 - ry0 - 6);
+      for (let k = 0; k < gh; k++) { const hw = Math.round((gw / 2) * (k / gh)); F(doorX - hw - 2, ry1 - gh + k, hw * 2 + 4, 1, k === gh - 1 ? sh(rc, -0.5) : sh(rc, -0.35)); F(doorX - hw, ry1 - gh + k, hw * 2, 1, wall); }
+      c.fillStyle = trim; c.beginPath(); c.arc(doorX, ry1 - gh * 0.42, 6, 0, 7); c.fill(); c.fillStyle = '#8fc6e8'; c.beginPath(); c.arc(doorX, ry1 - gh * 0.42, 4, 0, 7); c.fill(); F(doorX - 4, ry1 - gh * 0.42 - 0.5, 8, 1, trim);
+      wins.push([doorX - 4, ry1 - gh * 0.42 - 4, 8, 8]); extra++;
+    }
+    // dormer windows in the roof (enough that the house has 4 to 7 windows in all)
+    const need = Math.max(st.dormers, 4 - wallWins.length - extra);
+    const dSpots = (wallWins.length ? wallWins : [E.x0 + 1, E.x1 - 1]).slice(0, Math.min(need, 3));
+    if (dSpots.length < need && wallWins.length) dSpots.push(E.door.x + (st.gable ? 3 : 0));
+    for (const tx of dSpots.slice(0, Math.min(need, 7 - wallWins.length - extra))) {
+      const cx = OV + (tx - E.x0) * T + 16, y = ry0 + Math.max(6, (ry1 - ry0) * 0.3);
+      F(cx - 11, y - 6, 22, 6, sh(rc, -0.45)); F(cx - 12, y - 7, 24, 3, rl);
+      F(cx - 9, y, 18, 18, sh(wall, -0.3)); F(cx - 8, y, 16, 17, wall);
+      win(cx, y + 3, 10, 11, false, false);
+    }
+    // chimney with a pot
+    const chx = st.chimney ? W2 - OV - 34 : OV + 20;
+    F(chx - 1, ry0 - 15, 16, 28, '#4e2a20'); F(chx, ry0 - 14, 14, 27, '#a85a3f'); for (let y = ry0 - 12; y < ry0 + 12; y += 4) F(chx, y, 14, 1, '#7a3e2c'); F(chx - 2, ry0 - 17, 18, 4, '#6e6a70'); F(chx + 3, ry0 - 21, 7, 5, '#c0583a');
+    // snow on the roof
+    if (snowy) { for (let y = ry0; y < ry1 - 3; y += 4) F(2, y, W2 - 4, 2, 'rgba(255,255,255,0.85)'); F(0, ry0 - 1, W2, 4, '#ffffff'); F(chx - 2, ry0 - 19, 18, 3, '#ffffff'); F(doorX - 14, gy - 46, 28, 2, '#ffffff'); }
+    const X0 = E.x0 * T - OV, Y0 = E.y0 * T - TOP;
+    E.pic = { key, cv, x: X0, y: Y0, wins: wins.map(([x, y, ww, hh]) => [X0 + x, Y0 + y, ww, hh]), smoke: [X0 + chx + 6, Y0 + ry0 - 22], lamp: [X0 + doorX + 15, Y0 + gy - 31], door: [X0 + doorX, Y0 + gy - 20] };
+    return E.pic;
+  };
+
   // a corner post, matching the boundary's style
   function post(c, X, Y, w) {
     const F = (a, b, ww, hh, col) => { c.fillStyle = col; c.fillRect(X + a, Y + b, ww, hh); };

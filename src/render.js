@@ -308,18 +308,44 @@
     const c = gr.cv.getContext('2d');
     const F = (x, y, ww, hh, col) => { c.fillStyle = col; c.fillRect(x, y, ww, hh); };
     const P = (tx, ty) => [(tx + gr.ox) * T, (ty + gr.oy) * T];
-    // the path from the door(s) to the gate(s)
+    // the path from the door(s) to the gate(s): each house has its own kind of path
+    const st = w.pathStyle || 'stones', has = (x, y) => w.path.has(x + ',' + y);
     for (const k of w.path) {
       const [tx, ty] = k.split(',').map(Number), [X, Y] = P(tx, ty);
-      if (w.site.garden) {
-        F(X + 2, Y, 28, 32, '#c9b48f'); for (let i = 0; i < 14; i++) F(X + 2 + Math.floor(hashN(tx, ty, i + 80) * 27), Y + Math.floor(hashN(ty, tx, i + 81) * 31), 1, 1, '#a8916b');
-        for (const [sx, sy] of [[5, 3], [16, 17]]) { F(X + sx, Y + sy + 2, 12, 9, '#6f6a7c'); F(X + sx, Y + sy, 12, 10, '#b4b0c0'); F(X + sx + 1, Y + sy, 10, 2, '#d6d3e0'); }
-      } else {
-        F(X, Y, 32, 32, '#d6d1c6'); F(X, Y, 1, 32, '#a8a398'); F(X + 31, Y, 1, 32, '#a8a398'); for (let yy = 0; yy < 32; yy += 8) F(X, Y + yy, 32, 1, '#bcb7ac');
+      if (!w.site.garden) { F(X, Y, 32, 32, '#d6d1c6'); F(X, Y, 1, 32, '#a8a398'); F(X + 31, Y, 1, 32, '#a8a398'); for (let yy = 0; yy < 32; yy += 8) F(X, Y + yy, 32, 1, '#bcb7ac'); continue; }
+      const H = (i, j) => hashN(tx * 7 + i, ty * 5 + j, 81);
+      // how far the path reaches to each edge: full width where it joins a neighbour, ragged and inset elsewhere
+      const l = has(tx - 1, ty) ? 0 : 3, r = has(tx + 1, ty) ? 32 : 29, t = has(tx, ty - 1) ? 0 : 2, b = has(tx, ty + 1) ? 32 : 30;
+      const base = { stones: '#c9b48f', gravel: '#b8ad9c', brick: '#a8553f', flags: '#9d9a92', bark: '#7a5236', cobble: '#7d7880' }[st];
+      F(X + l, Y + t, r - l, b - t, base);
+      if (st === 'stones') {
+        for (let i = 0; i < 14; i++) F(X + l + Math.floor(H(i, 0) * (r - l - 1)), Y + t + Math.floor(H(0, i) * (b - t - 1)), 1, 1, '#a8916b');
+        const n = 2 + Math.floor(H(3, 3) * 2);
+        for (let i = 0; i < n; i++) { const sw = 9 + Math.floor(H(i, 5) * 5), sh2 = 7 + Math.floor(H(5, i) * 4), sx = X + 3 + Math.floor(H(i, 6) * (26 - sw)), sy = Y + 2 + i * Math.floor(30 / n) + Math.floor(H(6, i) * 3); F(sx, sy + 2, sw, sh2, '#6f6a7c'); F(sx, sy, sw, sh2, ['#b4b0c0', '#c2bcae', '#a9b0bd'][i % 3]); F(sx + 1, sy, sw - 2, 2, '#d6d3e0'); }
+      } else if (st === 'gravel') {
+        for (let i = 0; i < 60; i++) F(X + l + Math.floor(H(i, 1) * (r - l - 2)), Y + t + Math.floor(H(1, i) * (b - t - 1)), 2, 1, ['#d8cfbf', '#9a8f7e', '#c4b9a6', '#e8e0d0'][i % 4]);
+        if (!l) {} else F(X + l - 1, Y + t, 2, b - t, '#8a8478'); if (r < 32) F(X + r - 1, Y + t, 2, b - t, '#8a8478');
+      } else if (st === 'brick') { // herringbone bricks
+        for (let yy = t; yy < b; yy += 4) for (let xx = l - 8; xx < r; xx += 8) { const o = ((yy >> 2) % 2) * 4; F(X + Math.max(l, xx + o), Y + yy, Math.min(7, r - Math.max(l, xx + o)), 3, H(xx, yy) < 0.3 ? '#bd6a4f' : H(yy, xx) < 0.2 ? '#8e4433' : '#b25f45'); }
+        F(X + l, Y + t, 1, b - t, '#6e3528'); F(X + r - 1, Y + t, 1, b - t, '#6e3528');
+      } else if (st === 'flags') { // big irregular flagstones with mossy joints
+        F(X + l, Y + t, r - l, b - t, '#5f7a4a');
+        const cut = 10 + Math.floor(H(2, 2) * 12), cutY = 12 + Math.floor(H(4, 4) * 8);
+        for (const [a0, a1, b0, b1] of [[l, cut, t, cutY], [cut, r, t, cutY - 4], [l, cut + 4, cutY, b], [cut + 4, r, cutY - 4, b]]) { if (a1 - a0 < 3 || b1 - b0 < 3) continue; F(X + a0 + 1, Y + b0 + 1, a1 - a0 - 2, b1 - b0 - 2, H(a0, b0) < 0.5 ? '#aaa69c' : '#9c988e'); F(X + a0 + 1, Y + b0 + 1, a1 - a0 - 2, 1, '#c8c4ba'); }
+      } else if (st === 'bark') { // wood chips edged with little logs
+        for (let i = 0; i < 40; i++) F(X + l + Math.floor(H(i, 2) * (r - l - 3)), Y + t + Math.floor(H(2, i) * (b - t - 2)), 3, 2, ['#9a6a44', '#5e3c26', '#b5835a', '#6e4a30'][i % 4]);
+        if (l) F(X + l - 2, Y + t, 3, b - t, '#5a3519'); if (r < 32) F(X + r - 1, Y + t, 3, b - t, '#5a3519');
+      } else { // cobbles
+        for (let j = 0; j < 4; j++) for (let i = -1; i < 4; i++) { const bx = i * 8 + (j % 2 ? 4 : 0); if (bx + 7 < l || bx > r) continue; const x0 = Math.max(l, bx), x1 = Math.min(r, bx + 7); if (j * 8 + 7 < t || j * 8 > b) continue; F(X + x0, Y + j * 8 + 1, x1 - x0, 6, H(i, j) < 0.3 ? '#8a8590' : H(j, i) < 0.6 ? '#99949f' : '#a7a2ad'); F(X + x0, Y + j * 8 + 1, x1 - x0, 1, '#b8b3be'); }
+      }
+      // grass creeping over the ragged outside edges
+      for (const [cond, ex, ey, vert] of [[!has(tx - 1, ty), l, t, 1], [!has(tx + 1, ty), r - 1, t, 1], [!has(tx, ty - 1), l, t, 0], [!has(tx, ty + 1), l, b - 1, 0]]) {
+        if (!cond) continue;
+        for (let i = 0; i < 32; i += 3) { if (H(i, ex + ey) < 0.45) continue; const gx = vert ? X + ex : X + Math.min(r - 2, l + i), gy = vert ? Y + Math.min(b - 2, t + i) : Y + ey; F(gx, gy, 2, 2, '#5f9a3e'); }
       }
     }
     // back door step, mat and boot scraper
-    if (w.backDoor) { const [X, Y] = P(w.backDoor.x, -1); F(X + 2, Y + 18, 28, 14, '#b3ab9c'); F(X + 2, Y + 18, 28, 2, '#d6cfc0'); F(X + 7, Y + 21, 18, 9, '#7a4c27'); for (let k = 0; k < 18; k += 3) F(X + 7 + k, Y + 22, 1, 7, '#5a3519'); F(X + 27, Y + 8, 3, 10, '#3d3d4a'); F(X + 1, Y + 2, 4, 14, '#7a3e3a'); }
+    if (w.backDoor) { const by0 = (w.cottage && w.cottage.back ? w.cottage.y0 : 0) - 1, [X, Y] = P(w.backDoor.x, by0); F(X + 2, Y + 18, 28, 14, '#b3ab9c'); F(X + 2, Y + 18, 28, 2, '#d6cfc0'); F(X + 7, Y + 21, 18, 9, '#7a4c27'); for (let k = 0; k < 18; k += 3) F(X + 7 + k, Y + 22, 1, 7, '#5a3519'); F(X + 27, Y + 8, 3, 10, '#3d3d4a'); }
     // flower border along the front of the house
     for (const f of w.flowers || []) {
       const [X, Y] = P(f.x, f.y);
@@ -746,16 +772,22 @@
 
   // ---------------------------------------------------------------- main draw
   let lastT = 0;
-  R.draw = function (s, ui, stats, time) {
+  R.draw = function (s, ui, stats, time) { return G.world.view(s, () => drawFrame(s, ui, stats, time)); };
+  function drawFrame(s, ui, stats, time) {
     const dt = Math.min(0.1, time - lastT || 0.016); lastT = time;
     if (R._chunk !== R.gfx().chunky) { R._chunk = R.gfx().chunky; if (G.onResize) { G.onResize(); return; } }
     const w = G.world.get(s);
-    if (!w.staticCanvas) w.staticCanvas = buildStatic(w);
+    if (!w.staticCanvas) w.staticCanvas = G.world.raw(w, () => buildStatic(w));
+    // a house is a little cottage from the garden and full size inside (see G.world.view)
+    const cot = w.cottage, OUT = !!cot && w.mode === 'out', IN = !!cot && w.mode === 'in';
+    const inFP = (o) => o.x >= 0 && o.y >= 0 && o.x < w.W && o.y < w.H;
+    const shown = (o) => !cot || (OUT ? !inFP(o) : inFP(o));
     const p = s.player;
     const VW = cv.width, VH = cv.height, MW = w.W * T, MH = w.H * T;
     // the camera can drift up to 3 tiles outside the walls so you can see the yard (and the weather)
     const S = w.site, EXc = 3 * T;
-    const cx0 = -S.l * T - EXc, cx1 = (w.W + S.r) * T + EXc - VW, cy0 = -S.t * T - EXc, cy1 = (w.H + S.b) * T + EXc - VH;
+    let cx0 = -S.l * T - EXc, cx1 = (w.W + S.r) * T + EXc - VW, cy0 = -S.t * T - EXc, cy1 = (w.H + S.b) * T + EXc - VH;
+    if (IN) { cx0 = -2 * T; cx1 = MW + 2 * T - VW; cy0 = -2 * T; cy1 = MH + 2 * T - VH; }
     const tx = cx1 <= cx0 ? (cx0 + cx1) / 2 : G.clamp(p.x - VW / 2, cx0, cx1);
     const ty = cy1 <= cy0 ? (cy0 + cy1) / 2 : G.clamp(p.y - VH / 2, cy0, cy1);
     cam.x += (tx - cam.x) * Math.min(1, dt * 8); cam.y += (ty - cam.y) * Math.min(1, dt * 8);
@@ -769,23 +801,29 @@
     ctx.fillStyle = gr[1];
     const ox = ((cam.x % 16) + 16) % 16, oy = ((cam.y % 16) + 16) % 16;
     for (let y = -oy; y < VH; y += 16) for (let x = -ox; x < VW; x += 16) if (hashN(Math.floor((x + cam.x) / 16), Math.floor((y + cam.y) / 16), 7) < 0.3) ctx.fillRect(x + 4, y + 6, 2, 2);
-    if (!w.outCanvas || w.outSeason !== G.FOL.season().key) { w.outCanvas = buildOutdoor(w); w.outSeason = G.FOL.season().key; }
-    ctx.drawImage(w.outCanvas, -w.outOff[0] * T - cam.x, -w.outOff[1] * T - cam.y);
-    drawGarden(s, w, time);
-    outsideWeather(w, time, VW, VH, MW, MH, false);
+    if (!w.outCanvas || w.outSeason !== G.FOL.season().key) { w.outCanvas = G.world.raw(w, () => buildOutdoor(w)); w.outSeason = G.FOL.season().key; }
+    if (IN) { ctx.fillStyle = '#120c1c'; ctx.fillRect(0, 0, VW, VH); } // inside: the rooms float in the dark
+    else {
+      ctx.drawImage(w.outCanvas, -w.outOff[0] * T - cam.x, -w.outOff[1] * T - cam.y);
+      drawGarden(s, w, time);
+      outsideWeather(w, time, VW, VH, OUT ? 0 : MW, OUT ? 0 : MH, false);
+    }
     // the building's shadow follows the sun (crisp when sunny, soft when it's grey)
     {
       const hr = (s.gameTime / 3600) % 24, n = WX(), d = R.darkness(hr);
       const sunF = n.type === 'clear' ? 1 : n.type === 'cloudy' ? 0.45 - 0.25 * (n.clouds || 0.5) : n.type === 'fog' ? 0.1 : 0.12;
       SUN.dx = G.clamp((hr - 12) * 4, -26, 26); SUN.dy = 8 + Math.min(14, Math.abs(hr - 12) * 1.6); SUN.a = (0.12 + 0.28 * sunF) * (1 - d * 1.2);
-      if (SUN.a > 0.02) { ctx.fillStyle = `rgba(30,16,50,${SUN.a})`; ctx.fillRect(-cam.x + SUN.dx, -cam.y + SUN.dy, MW, MH); }
+      if (SUN.a > 0.02 && !IN) { ctx.fillStyle = `rgba(30,16,50,${SUN.a})`; if (OUT) ctx.fillRect(cot.x0 * T - cam.x + SUN.dx, cot.y0 * T - cam.y + SUN.dy, cot.w * T, cot.h * T); else ctx.fillRect(-cam.x + SUN.dx, -cam.y + SUN.dy, MW, MH); }
     }
-    ctx.drawImage(w.staticCanvas, -cam.x, -cam.y);
     const hour = (s.gameTime / 3600) % 24;
-    for (const wn of w.windows) drawWindow(w, wn, hour, time);
-    sunbeams(w, hour, time);
+    if (!OUT) {
+      ctx.drawImage(w.staticCanvas, -cam.x, -cam.y);
+      for (const wn of w.windows) drawWindow(w, wn, hour, time);
+      sunbeams(w, hour, time);
+    }
     // hot rooms glow a little red (with a dithered haze), cold ones a little blue
     if (s.temps) for (const z in s.temps) {
+      if (OUT ? z[0] === 'r' : IN && z[0] !== 'r') continue;
       const T = s.temps[z]; if (T < 27 && T > 15) continue;
       let x0, y0, x1, y1;
       if (z[0] === 'r') { const rm = w.rooms[+z.slice(1)]; if (!rm) continue; x0 = rm.x0 + 1; y0 = rm.y0 + 1; x1 = rm.x1; y1 = rm.y1; }
@@ -801,13 +839,14 @@
 
     // y-sorted objects
     const items = [];
-    for (const m of s.machines) if (!m.carried && !m.rack) { const c = G.chassisById[m.type]; items.push({ by: (m.y + c.h) * T, t: 'm', o: m }); }
-    for (const d of s.decor) if (!(p.carry && p.carry.id === d.id)) { const D = G.DECOR[d.kind]; items.push({ by: (d.y + D.h) * T, t: 'd', o: d }); }
+    for (const m of s.machines) if (!m.carried && !m.rack && shown(m)) { const c = G.chassisById[m.type]; items.push({ by: (m.y + c.h) * T, t: 'm', o: m }); }
+    for (const d of s.decor) if (!(p.carry && p.carry.id === d.id) && d.x != null && shown(d)) { const D = G.DECOR[d.kind]; items.push({ by: (d.y + D.h) * T, t: 'd', o: d }); }
     items.push({ by: p.y + 1, t: 'p' });
-    items.push({ by: cat.y + 1, t: 'c' });
+    if (shown({ x: cat.x / T, y: (cat.y - 4) / T })) items.push({ by: cat.y + 1, t: 'c' });
     const snowy = (s.outdoor && s.outdoor.snow > 0.3) || w.scene === 'arctic';
-    for (const tr of w.yardTrees || []) items.push({ by: (tr.y + 1) * T - 6, t: 'tree', o: tr });
-    if (s.outdoor) for (const k in s.outdoor.plots) { const pl = s.outdoor.plots[k]; if (!pl.crop) continue; const [px2, py2] = k.split(',').map(Number); items.push({ by: (py2 + 1) * T - 4, t: 'crop', o: pl, x: px2, y: py2 }); }
+    if (OUT) items.push({ by: w.H * T, t: 'cottage' });
+    if (!IN) for (const tr of w.yardTrees || []) items.push({ by: (tr.y + 1) * T - 6, t: 'tree', o: tr });
+    if (s.outdoor && !IN) for (const k in s.outdoor.plots) { const pl = s.outdoor.plots[k]; if (!pl.crop) continue; const [px2, py2] = k.split(',').map(Number); items.push({ by: (py2 + 1) * T - 4, t: 'crop', o: pl, x: px2, y: py2 }); }
     items.sort((a, b) => a.by - b.by);
     for (const it of items) {
       if (it.t === 'm') {
@@ -826,6 +865,7 @@
         if (D.cooler) { const z = G.heat.zoneAt(s, w, d.x, d.y), Tz = G.heat.temp(s, z); if (Tz != null && Tz > 18.2) { ctx.fillStyle = 'rgba(190,230,255,0.8)'; for (let i = 0; i < 5; i++) { const ph = (time * 0.9 + i / 5) % 1; ctx.fillRect(Math.round(d.x * T + D.w * T / 2 + Math.sin(time * 3 + i) * 6 - cam.x), Math.round(d.y * T + 30 + ph * 26 - cam.y), 2, 1); } } }
         if (D.light && d.kind !== 'desk') glows.push([d.x * T + (D.w * T) / 2 - cam.x, d.y * T - 4 - cam.y, D.light, d.kind === 'lamp' ? 70 : 36]);
       } else if (it.t === 'tree') drawTree(it.o, time, snowy);
+      else if (it.t === 'cottage') { const pic = G.EXT.cottage(w, snowy); ctx.drawImage(pic.cv, Math.round(pic.x - cam.x), Math.round(pic.y - cam.y)); cottageSmoke(pic, time); }
       else if (it.t === 'crop') { const sp = SP.crop(it.o.crop, it.o.dead ? -1 : Math.min(3, Math.floor(it.o.g * 3.999)), it.o.hp < 0.6); const sway = Math.round(Math.sin(time * 2 + it.x) * ((WX().wind || 0) * 1.5)); ctx.drawImage(sp.cv, Math.round(it.x * T + (T - sp.cv.width) / 2 - cam.x + sway), Math.round((it.y + 1) * T - 4 - sp.cv.height - cam.y)); if (it.o.g >= 1 && !it.o.dead && Math.floor(time * 2) % 2) { ctx.fillStyle = '#fff3c4'; ctx.fillRect(Math.round(it.x * T + 26 - cam.x), Math.round(it.y * T + 2 - cam.y), 2, 2); } }
       else if (it.t === 'p') drawPlayer(s, time);
       else {
@@ -879,14 +919,17 @@
     // the roof: shown while you're outside, fades away as you walk in
     const ptx = Math.floor(p.x / T), pty = Math.floor((p.y - 2) / T);
     const insideB = ptx >= 0 && pty >= 0 && ptx < w.W && pty < w.H && G.world.tile(w, ptx, pty) !== G.TILES.VOID;
-    const rTarget = insideB || ui.roofOff ? 0 : 1;
-    roofA += (rTarget - roofA) * Math.min(1, dt * 5);
-    if (Math.abs(rTarget - roofA) < 0.01) roofA = rTarget;
-    if (roofA > 0.01) drawRoof(s, w, time, hour);
+    if (cot) roofA = OUT ? 1 : 0; // the cottage has its own roof, drawn with the garden
+    else {
+      const rTarget = insideB || ui.roofOff ? 0 : 1;
+      roofA += (rTarget - roofA) * Math.min(1, dt * 5);
+      if (Math.abs(rTarget - roofA) < 0.01) roofA = rTarget;
+      if (roofA > 0.01) drawRoof(s, w, time, hour);
+    }
 
     for (let i = particles.length - 1; i >= 0; i--) { const q = particles[i]; q.y += q.vy * dt; if (q.vx || q.leaf) q.x += ((q.vx || 0) + (q.leaf ? Math.sin(time * 3 + q.sway) * 14 : 0)) * dt; q.life -= dt; if (q.life <= 0) particles.splice(i, 1); else { ctx.fillStyle = q.c; ctx.fillRect(Math.round(q.x - cam.x), Math.round(q.y - cam.y), 2, 2); } }
 
-    outsideWeather(w, time, VW, VH, MW, MH, true);
+    if (!IN) outsideWeather(w, time, VW, VH, OUT ? 0 : MW, OUT ? 0 : MH, true);
     weatherGrade(w, VW, VH, hour, time);
 
     // night lighting
@@ -897,23 +940,26 @@
       lctx.fillStyle = `rgba(14,10,46,${dark})`; lctx.fillRect(0, 0, VW, VH);
       lctx.globalCompositeOperation = 'destination-out';
       const hole = (x, y, r, a) => { const g = lctx.createRadialGradient(x, y, 1, x, y, r); g.addColorStop(0, `rgba(0,0,0,${a})`); g.addColorStop(1, 'rgba(0,0,0,0)'); lctx.fillStyle = g; lctx.fillRect(x - r, y - r, r * 2, r * 2); };
-      for (const rm of w.rooms) {
+      for (const rm of OUT ? [] : w.rooms) {
         const cx = ((rm.x0 + rm.x1 + 1) / 2) * T - cam.x, cy = ((rm.y0 + rm.y1 + 1) / 2) * T - cam.y;
         const rr = Math.min(rm.x1 - rm.x0, rm.y1 - rm.y0) * 15 + 30;
         if (cx > -rr && cy > -rr && cx < VW + rr && cy < VH + rr) hole(cx, cy, rr, 0.32 * (1 - roofA * 0.8));
       }
       // lit windows on the front wall, the porch light and skylights
       const glowCols = new Set();
-      const winList = (w.facadeWins || []).concat(w.roof && roofA > 0.05 ? w.roof.wins.map(([x, y, ww, hh]) => [x - G.EXT.PAD, y - G.EXT.PAD, ww, hh]) : []);
+      const cPic = OUT ? G.EXT.cottage(w, snowy) : null;
+      if (cPic) { glows.push([cPic.lamp[0] - cam.x, cPic.lamp[1] - cam.y, '#ffd27a', 44]); for (const [x, y, ww, hh] of cPic.wins) { if (hashN(x, y, 5) > 0.8) continue; hole(x + ww / 2 - cam.x, y + hh / 2 - cam.y, Math.max(ww, hh) + 6, 0.85); } }
+      const winList = (OUT ? [] : w.facadeWins || []).concat(w.roof && roofA > 0.05 ? w.roof.wins.map(([x, y, ww, hh]) => [x - G.EXT.PAD, y - G.EXT.PAD, ww, hh]) : []);
       for (const [x, y, ww, hh] of winList) { if (hashN(x, y, 5) > 0.72) continue; const X = x - cam.x, Y = y - cam.y; if (X < -40 || Y < -40 || X > VW + 40 || Y > VH + 40) continue; hole(X + ww / 2, Y + hh / 2, Math.max(ww, hh) + 4, 0.8); const col = Math.floor(x / (T * 2)) + ',' + Math.floor(y / T); if (!glowCols.has(col)) { glowCols.add(col); glows.push([X + ww / 2, Y + hh + 6, '#ffd27a', 24]); } }
-      if (w.porch) glows.push([w.porch[0] - cam.x, w.porch[1] - cam.y, '#ffd27a', 46]);
+      if (w.porch && !cot) glows.push([w.porch[0] - cam.x, w.porch[1] - cam.y, '#ffd27a', 46]);
       if (w.roof && roofA > 0.05) for (const [x, y, r] of w.roof.lights) { hole(x - G.EXT.PAD - cam.x, y - G.EXT.PAD - cam.y, r + 6, 0.8 * roofA); }
-      for (const sh of (s.outdoor && s.outdoor.sheds) || []) hole((sh.x + sh.w / 2) * T - cam.x, (sh.y + sh.h / 2) * T - cam.y, sh.w * 14, 0.3);
+      for (const sh of (!IN && s.outdoor && s.outdoor.sheds) || []) hole((sh.x + sh.w / 2) * T - cam.x, (sh.y + sh.h / 2) * T - cam.y, sh.w * 14, 0.3);
       for (const [x, y] of w.sconces || []) { glows.push([x - cam.x, y - cam.y, '#ffd27a', 40]); }
       for (const [x, y, , r] of glows) hole(x, y, r, 0.85);
       hole(p.x - cam.x, p.y - 14 - cam.y, 50, 0.55);
       ctx.fillStyle = `rgba(255,205,120,${Math.min(0.85, dark * 1.3)})`;
-      for (const [x, y, ww, hh] of w.facadeWins || []) if (hashN(x, y, 5) <= 0.72) ctx.fillRect(x - cam.x, y - cam.y, ww, hh);
+      for (const [x, y, ww, hh] of OUT ? [] : w.facadeWins || []) if (hashN(x, y, 5) <= 0.72) ctx.fillRect(x - cam.x, y - cam.y, ww, hh);
+      if (cPic) for (const [x, y, ww, hh] of cPic.wins) if (hashN(x, y, 5) <= 0.8) ctx.fillRect(Math.round(x - cam.x), Math.round(y - cam.y), ww, hh);
       if (w.roof && roofA > 0.05) { ctx.globalAlpha = roofA; for (const [x, y, ww, hh] of w.roof.wins) if (hashN(x - G.EXT.PAD, y - G.EXT.PAD, 5) <= 0.72) ctx.fillRect(x - G.EXT.PAD - cam.x, y - G.EXT.PAD - cam.y, ww, hh); ctx.globalAlpha = 1; }
       if (w.roof && roofA > 0.05) { ctx.globalAlpha = roofA * Math.min(1, dark * 1.4); for (const [x, y, r] of w.roof.lights) { const X = x - G.EXT.PAD - cam.x, Y = y - G.EXT.PAD - cam.y, g = ctx.createRadialGradient(X, Y, 1, X, Y, r); g.addColorStop(0, 'rgba(255,214,140,0.7)'); g.addColorStop(1, 'rgba(255,214,140,0)'); ctx.fillStyle = g; ctx.fillRect(X - r, Y - r, r * 2, r * 2); } ctx.globalAlpha = 1; }
       ctx.drawImage(light, 0, 0);
@@ -941,9 +987,40 @@
     ctx.drawImage(vign, 0, 0);
     const gx = R.gfx();
     if (gx.depth && roofA > 0.02) foreground(w, VW, VH, time, hour);
+    drawTransition(VW, VH, time, dt);
     if (gx.retro) retroFilter(VW, VH);
-  };
+  }
   let vign = null;
+
+  // chimney smoke for the cottage
+  function cottageSmoke(pic, time) {
+    const n = WX(), wind = (n.wind || 0) * (n.windDir || 1), cold = n.temp != null ? G.clamp((18 - n.temp) / 18, 0.25, 1) : 0.5;
+    for (let k = 0; k < 7; k++) {
+      const ph = (time * 0.35 + k / 7) % 1, x = pic.smoke[0] + Math.sin(time * 1.3 + k) * 2 + wind * ph * 40 + ph * 6, y = pic.smoke[1] - ph * 46, r = 3 + ph * 7;
+      ctx.globalAlpha = (1 - ph) * 0.45 * cold; ctx.fillStyle = '#e9e6f0'; ctx.beginPath(); ctx.arc(Math.round(x - cam.x), Math.round(y - cam.y), r, 0, 7); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // ---------------------------------------------------------------- going in and out of the house
+  // A circle closes in on you, the view swaps between the garden and the inside, and it opens again.
+  let trans = null;
+  R.transition = function (cb) { if (trans) return; trans = { t: 0, cb, done: false }; G.audio && G.audio.sfx('click'); };
+  R.busy = () => !!trans;
+  function drawTransition(VW, VH, time, dt) {
+    if (!trans) return;
+    trans.t += dt / 0.75;
+    if (trans.t >= 0.5 && !trans.done) { trans.done = true; trans.cb(); R._camInit = false; }
+    if (trans.t >= 1) { trans = null; return; }
+    const S = G.state(), p = S.player;
+    const f = trans.t < 0.5 ? 1 - trans.t * 2 : (trans.t - 0.5) * 2; // 1 -> 0 -> 1
+    const rad = Math.max(0, Math.hypot(VW, VH) * 0.6 * f * f);
+    const cx = Math.round(p.x - cam.x), cy = Math.round(p.y - 16 - cam.y);
+    ctx.save(); ctx.fillStyle = '#0b0712'; ctx.beginPath(); ctx.rect(0, 0, VW, VH);
+    // a stepped (pixel) circle
+    const st = 4; for (let y = -rad; y < rad; y += st) { const hw = Math.sqrt(Math.max(0, rad * rad - (y + st / 2) * (y + st / 2))); const q = Math.round(hw / st) * st; if (q > 0) ctx.rect(cx + q, Math.round(cy + y), -q * 2, st); }
+    ctx.fill('evenodd'); ctx.restore();
+  }
 
   // ---------------------------------------------------------------- retro look
   // Every frame is snapped to a crisp, vibrant palette. Smooth gradients (light, shadows, haze) turn into

@@ -40,11 +40,21 @@
     const S = w.site, L = -S.l, R = w.W + S.r - 1, Tp = -S.t, B = w.H + S.b - 1; // fence lines
     const fd = w.frontDoor || { x: w.W >> 1, y: w.H - 1 };
     w.path = new Set();
-    for (let y = w.H; y < B; y++) w.path.add(key(fd.x, y));
+    // the front path wanders a little on its way from the door to the gate (never more than a tile off)
+    const pr = G.rng(w.seed ^ 0x9a7);
+    w.pathStyle = S.garden ? G.pick(pr, ['stones', 'gravel', 'brick', 'flags', 'bark', 'cobble']) : 'paving';
+    let px = fd.x;
+    for (let y = w.H; y < B; y++) {
+      w.path.add(key(px, y));
+      if (!S.garden || y < w.H + 1 || y >= B - 2) { if (px !== fd.x) { px += Math.sign(fd.x - px); w.path.add(key(px, y)); } continue; }
+      if (pr() < 0.35) { const nx = Math.max(fd.x - 1, Math.min(fd.x + 1, px + (pr() < 0.5 ? -1 : 1))); if (nx !== px && nx > L && nx < R) { px = nx; w.path.add(key(px, y)); } }
+    }
     for (let x = fd.x - 1; x <= fd.x + 1; x++) if (x > L && x < R) w.path.add(key(x, w.H)); // doorstep
     w.gate = { x: fd.x, y: B };
     w.backGate = null;
-    if (w.backDoor) { for (let y = Tp + 1; y < 0; y++) w.path.add(key(w.backDoor.x, y)); w.path.add(key(w.backDoor.x - 1, -1)); w.path.add(key(w.backDoor.x + 1, -1)); w.backGate = { x: w.backDoor.x, y: Tp }; }
+    // a cottage's back door is further forward than the big house's back wall: the path runs up to it
+    const backTo = w.cottage && w.cottage.back ? w.cottage.y0 : 0;
+    if (w.backDoor) { for (let y = Tp + 1; y < backTo; y++) w.path.add(key(w.backDoor.x, y)); w.path.add(key(w.backDoor.x - 1, backTo - 1)); w.path.add(key(w.backDoor.x + 1, backTo - 1)); w.backGate = { x: w.backDoor.x, y: Tp }; }
     w.yardSolid = new Set();
     w.yardTrees = [];
     const leafy = w.scene !== 'moon' && w.scene !== 'city' && w.scene !== 'arctic';
@@ -87,7 +97,8 @@
     }
     // flower borders along the front of a house
     w.flowers = [];
-    if (S.garden && leafy) for (let x = 0; x < w.W; x++) if (Math.abs(x - fd.x) > 1 && r() < 0.8) w.flowers.push({ x, y: w.H, c: G.pick(r, ['#ff7b9c', '#ffd166', '#9b7bff', '#f4f4f8', '#ff9f43', '#6cc3ff']) });
+    const fx0 = w.cottage ? w.cottage.x0 : 0, fx1 = w.cottage ? w.cottage.x1 + 1 : w.W;
+    if (S.garden && leafy) for (let x = fx0; x < fx1; x++) if (Math.abs(x - fd.x) > 1 && r() < 0.8) w.flowers.push({ x, y: w.H, c: G.pick(r, ['#ff7b9c', '#ffd166', '#9b7bff', '#f4f4f8', '#ff9f43', '#6cc3ff']) });
     // things that belong outside this kind of building (bins, dumpsters, chillers...)
     if (G.EXT) G.EXT.yardProps(w, (x, y, kind) => {
       if (!free(x, y)) return false;
@@ -107,6 +118,7 @@
   }
   // a fresh garden for a building (and for older saves)
   GD.ensure = function (s) {
+    if (G.world.get(s).cottage) G.world.clearDoorways(s);
     if (!s.garden) s.garden = { seeds: { radish: 6, lettuce: 3 }, basket: {}, can: CAN_MAX, tool: 'hands', seed: 'radish', compost: 0, leafBag: 0, harvested: 0 };
     if (s.outdoor) { GD.fixSite(s); return; }
     const w = G.world.get(s);
@@ -249,7 +261,7 @@
       const w = G.world.get(s);
       for (let k = 0; k < 20; k++) {
         const S = w.site, x = -S.l + 2 + Math.floor(Math.random() * (w.W + S.l + S.r - 4)), y = -S.t + 2 + Math.floor(Math.random() * (w.H + S.t + S.b - 4));
-        if (G.world.tile(w, x, y) === G.TILES.GRASS && !w.path.has(key(x, y)) && !o.plots[key(x, y)] && !G.world.objectAt(s, x, y) && !o.leaves.includes(key(x, y))) { o.leaves.push(key(x, y)); break; }
+        if (G.world.inYard(w, x, y) && G.world.tile(w, x, y) === G.TILES.GRASS && !w.path.has(key(x, y)) && !o.plots[key(x, y)] && !G.world.objectAt(s, x, y) && !o.leaves.includes(key(x, y))) { o.leaves.push(key(x, y)); break; }
       }
     }
     // crops

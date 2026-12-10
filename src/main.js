@@ -66,7 +66,7 @@
   const ui = G.ui;
   cv.addEventListener('pointerdown', (e) => {
     const p = G.render.toWorld(e.clientX, e.clientY);
-    const hit = G.world.objectAtPt(S, p.x / G.TILE, p.y / G.TILE);
+    const hit = G.world.view(S, () => G.world.objectAtPt(S, p.x / G.TILE, p.y / G.TILE));
     if (hit && hit.t === 'm') { ui.selected = hit.o.id; ui.picker = null; }
     else { ui.selected = null; ui.picker = null; }
     ui.inspDirty = true;
@@ -100,11 +100,12 @@
     else if (t && G.coolerById && G.coolerById[t.o.kind]) h = `${G.DECOR[t.o.kind].name} T${(t.o.tier || 0) + 1} · cools ${G.fmt(G.heat.coolerCap(t.o) / 1000, 1)} kW · <b>E</b> ×2 Sell · <b>F</b> Pick up`;
     else if (t) h = `${G.DECOR[t.o.kind].name} · <b>E</b> Use · <b>F</b> Pick up`;
     else if (ui.gtarget) h = ui.gtarget.act === 'look' ? G.esc(ui.gtarget.label) : `<b>E</b> ${G.esc(ui.gtarget.label)}`;
-    const st = G.player.standTile(p), rm = G.world.room(G.world.get(S), st.x, st.y);
-    const wld = G.world.get(S), sh = G.world.shedAt(wld, st.x, st.y);
-    const rn = rm ? G.ROOMS[rm.type].name : sh ? G.SHEDS.find((q) => q.id === sh.kind).name : G.world.inYard(wld, st.x, st.y) ? (wld.site.garden ? 'Garden' : 'Yard') : '';
+    const wld = G.world.get(S), outsideHouse = wld.cottage && p.where === 'out' && G.world.inFootprint(wld, Math.floor(p.x / G.TILE), Math.floor((p.y - 4) / G.TILE));
+    const st = G.player.standTile(p), rm = outsideHouse ? null : G.world.room(wld, st.x, st.y);
+    const sh = G.world.shedAt(wld, st.x, st.y);
+    const rn = rm ? G.ROOMS[rm.type].name : sh ? G.SHEDS.find((q) => q.id === sh.kind).name : G.world.inYard(wld, st.x, st.y) || outsideHouse ? (wld.site.garden ? 'Garden' : 'Yard') : '';
     updateToolbar(wld.site.garden && (rn === 'Garden' || !!sh));
-    const zone = G.heat ? G.heat.zoneAt(S, wld, st.x, st.y) : null, tz = zone ? G.heat.temp(S, zone) : null;
+    const zone = G.heat && !outsideHouse ? G.heat.zoneAt(S, wld, st.x, st.y) : null, tz = zone ? G.heat.temp(S, zone) : null;
     const rl = rn ? `${rn}${tz != null ? ` <span class="${tz > 32 ? 'bad' : tz > 27 ? 'warn' : tz < 16 ? 'cold' : 'dim'}">🌡 ${Math.round(tz)}°C</span>` : ''}` : '';
     if (rl && rl !== lastRoom) { controls.innerHTML = `📍 ${rl}<br><span>WASD walk · Shift run · E use · F carry</span>`; lastRoom = rl; }
     if (h !== lastPrompt) { prompt.innerHTML = h; prompt.classList.toggle('hidden', !h); lastPrompt = h; }

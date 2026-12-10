@@ -65,6 +65,10 @@ F11 toggles fullscreen and F12 opens dev tools in the desktop app.
   view outside and hazy scenery in the distance. Trees, pines and bushes are dithered pixel art lit from the
   top left, woods are dense with layered canopies, grass strands sway in the wind (short when mown), and
   dark ferns and tall grass frame the bottom of the view.
+- **Cottages:** from the garden a house is a small, cute cottage (pitched roof, chimney, gable window,
+  dormers, shutters and window boxes). Walk into the front (or back) door and a circle closes in and opens
+  on the full-size inside; walk out of the door to go back to the garden. Each garden has its own path:
+  stepping stones, gravel, herringbone brick, flagstones, bark chips or cobbles, winding a little to the gate.
 - **Seasons:** the garden follows today's real date (flipped for the southern hemisphere when your weather
   location is south of the equator). Spring brings blossom and fresh green, summer is lush with flowers and
   butterflies, autumn turns the trees orange, red and yellow and leaves drift down to rake, and winter has

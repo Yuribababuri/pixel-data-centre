@@ -40,17 +40,34 @@
   const size = (t, o) => (t === 'm' ? G.chassisById[o.type] : G.DECOR[o.kind]);
 
   // place a stuck player on the nearest walkable spot (new buildings, old saves)
-  P.unstick = function (s) {
+  P.unstick = (s) => G.world.view(s, () => unstick(s));
+  function unstick(s) {
     const w = G.world.get(s), p = s.player;
     if (!blocked(s, w, p.x, p.y)) return;
     for (let r = 0; r < 30; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
       const x = (Math.floor(p.x / T) + dx) * T + T / 2, y = (Math.floor(p.y / T) + dy) * T + T - 4;
       if (!blocked(s, w, x, y)) { p.x = x; p.y = y; return; }
     }
-  };
+  }
 
-  P.update = function (s, dt) {
+
+  P.update = (s, dt) => G.world.view(s, () => update(s, dt));
+  // walking through a door between the garden and the inside of a cottage
+  function doorways(s, w, p) {
+    const E = w.cottage; if (!E || !p.moving || G.render.busy()) return;
+    const st = P.standTile(p);
+    const go = (where, x, y, dir) => G.render.transition(() => { p.where = where; p.x = x; p.y = y; p.dir = dir; G.ui.dirty = true; });
+    if (w.mode === 'out') {
+      if (p.dir === 'up' && st.x === E.door.x && st.y === E.door.y) go('in', (w.frontDoor.x + 0.5) * T, (w.H - 1) * T + 18, 'up');
+      else if (E.back && p.dir === 'down' && st.x === E.back.x && st.y === E.back.y) go('in', (w.backDoor.x + 0.5) * T, T + 10, 'down');
+    } else {
+      if (p.dir === 'down' && w.frontDoor && st.x === w.frontDoor.x && st.y === w.H - 1 && p.y > (w.H - 1) * T + 22) go('out', (E.door.x + 0.5) * T, (w.H + 1) * T - 2, 'down');
+      else if (E.back && p.dir === 'up' && st.x === w.backDoor.x && st.y === 0 && p.y < 16) go('out', (E.back.x + 0.5) * T, E.y0 * T - 4, 'up');
+    }
+  }
+  function update(s, dt) {
     const p = s.player, w = G.world.get(s), ui = G.ui;
+    if (G.render.busy && G.render.busy()) { p.moving = false; return; }
     let dx = 0, dy = 0;
     if (keys.has('w') || keys.has('arrowup')) dy -= 1;
     if (keys.has('s') || keys.has('arrowdown')) dy += 1;
@@ -72,6 +89,7 @@
       else if (dy) { for (const nudge of [-6, 6]) if (!dx && !blocked(s, w, p.x + nudge * dt * 8, ny)) { p.x += nudge * dt * 8; break; } }
       p.walkD = ((p.walkD || 0) + Math.hypot(p.x - ox, p.y - oy)) % 1e6;
     }
+    doorways(s, w, p);
     // what is in front of us
     const f = frontTile(p);
     // aim at what's just in front of your feet (objects can sit on half tiles)
@@ -103,7 +121,8 @@
       const hitsMe = fx0 < x + z.w && fx1 > x && fy0 < y + z.h && fy1 > y;
       ui.ghost = { x, y, w: z.w, h: z.h, ok: !hitsMe && G.world.canPlace(s, z.w, z.h, x, y, o), fine: true };
     } else ui.ghost = null;
-  };
+  }
+
 
   P.interact = function (s) {
     const t = G.ui.target;

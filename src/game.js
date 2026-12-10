@@ -546,7 +546,7 @@
     s.outdoor = site.outdoor || null;
     s.temps = site.temps || {};
     if (G.garden) G.garden.ensure(s);
-    s.player.x = site.px; s.player.y = site.py; s.player.carry = null;
+    s.player.x = site.px; s.player.y = site.py; s.player.carry = null; s.player.where = undefined;
   }
   G.moveCost = function (s, def) {
     const left = Math.max(0, s.money - def.price);

@@ -215,6 +215,7 @@
     const blocked = new Set();
     const key = (x, y) => x + ',' + y;
     for (const d of w.doors) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) blocked.add(key(d.x + dx, d.y + dy));
+    for (const d of [w.frontDoor, w.backDoor]) if (d) for (let dy = -2; dy <= 2; dy++) for (let dx = -1; dx <= 1; dx++) blocked.add(key(d.x + dx, d.y + dy)); // a clear way in from outside
     const free = (x, y, fw, fh, rm) => {
       for (let yy = y; yy < y + fh; yy++) for (let xx = x; xx < x + fw; xx++) {
         if (xx <= rm.x0 || yy <= rm.y0 || xx >= rm.x1 || yy >= rm.y1) return false;
@@ -248,6 +249,28 @@
     return decor;
   }
 
+  // the little house seen from the garden: a few tiles wide, centred on the front door (and the back door)
+  function makeCottage(w) {
+    const r = G.rng(w.seed ^ 0xc0773), fd = w.frontDoor || { x: w.W >> 1, y: w.H - 1 };
+    const xs = [fd.x].concat(w.backDoor ? [w.backDoor.x] : []);
+    const lo = Math.min(...xs), hi = Math.max(...xs);
+    let ew = Math.max(7 + Math.floor(r() * 3) * 2, hi - lo + 5); ew = Math.min(ew, w.W);
+    const eh = Math.min(w.H - 1, 5);
+    let x0 = Math.round((lo + hi) / 2 - ew / 2);
+    x0 = Math.max(0, Math.min(w.W - ew, x0));
+    if (x0 > lo - 1) x0 = Math.max(0, lo - 1); if (x0 + ew - 1 < hi + 1) x0 = Math.min(w.W - ew, hi + 1 - ew + 1);
+    const y0 = w.H - eh;
+    const pick = (a) => a[Math.floor(r() * a.length)];
+    const style = {
+      wall: pick(['#f4e6c8', '#f7d9d6', '#d9ecf2', '#e3eed6', '#c96a4e', '#f2efe6', '#efd59a']),
+      roof: pick([['#c0583a', '#e07a52'], ['#4e5b78', '#6d7c9c'], ['#7a5a3a', '#a07a4c'], ['#3f7a5a', '#5a9c74'], ['#8a3f5a', '#b25a7a'], ['#c9a35a', '#e0bf78']]),
+      door: pick(['#e63946', '#3d6fb0', '#2a9d8f', '#ffd166', '#9b7bff', '#3d3d4a', '#ff7b9c']),
+      trim: pick(['#ffffff', '#f4efe4', '#3d3d4a']),
+      gable: r() < 0.6, brick: r() < 0.35, chimney: r() < 0.5 ? 0 : 1, dormers: 1 + Math.floor(r() * 2),
+    };
+    return { x0, y0, x1: x0 + ew - 1, y1: w.H - 1, w: ew, h: eh, door: { x: fd.x, y: w.H - 1 }, back: w.backDoor ? { x: w.backDoor.x, y: y0 } : null, style };
+  }
+
   // ---------------------------------------------------------------- public API
   let cache = null;
   G.world = {
@@ -255,20 +278,57 @@
       if (!cache || cache.seed !== s.layout.seed || cache.b !== G.bld(s).id) { cache = generate(G.bld(s), s.layout.seed); cache.staticCanvas = null; }
       cache.out = s.outdoor || null;
       if (G.EXT && !cache.winPlan) G.EXT.planWindows(cache);
+      if (cache.cottage === undefined) cache.cottage = cache.site.garden ? makeCottage(cache) : null;
       if (!cache.yardSolid && G.garden) G.garden.yard(cache);
       return cache;
     },
+    // Houses look small and cute from the garden, but inside they're full size: the outside and the inside
+    // are two views of the same tiles. view() runs fn with the rules of wherever the player is
+    // ('out': the footprint is lawn round a little cottage; 'in': only the inside can be walked).
+    view(s, fn) {
+      const w = G.world.get(s), prev = w.mode;
+      if (w.cottage) {
+        if (s.player.where !== 'in' && s.player.where !== 'out') { const x = s.player.x / T, y = (s.player.y - 4) / T; s.player.where = x >= 0 && y >= 0 && x < w.W && y < w.H ? 'in' : 'out'; }
+        w.mode = s.player.where;
+      } else w.mode = undefined;
+      try { return fn(w); } finally { w.mode = prev; }
+    },
+    // run fn with the plain rules (used while building the cached pictures)
+    // move furniture that blocks the way in from the front or back door (older saves)
+    clearDoorways(s) {
+      const w = G.world.get(s);
+      for (const dr of [w.frontDoor, w.backDoor]) {
+        if (!dr) continue;
+        const ty = dr.y === 0 ? 1 : dr.y - 1;
+        for (const d of s.decor) {
+          if (d.x == null || d.carried) continue;
+          const D = G.DECOR[d.kind];
+          if (!(d.x < dr.x + 2 && d.x + D.w > dr.x - 1 && d.y <= ty && d.y + D.h > ty)) continue;
+          const keep = [d.x, d.y]; d.x = -999;
+          const f = G.world.findFree(s, D.w, D.h);
+          if (f) { d.x = f.x; d.y = f.y; } else { d.x = keep[0]; d.y = keep[1]; }
+        }
+      }
+    },
+    raw(w, fn) { const prev = w.mode; w.mode = undefined; try { return fn(); } finally { w.mode = prev; } },
+    inFootprint: (w, x, y) => x >= 0 && y >= 0 && x < w.W && y < w.H,
+    outside: (w) => w.mode === 'out' && !!w.cottage,
     newLayout(s) {
       const seed = (Math.random() * 2 ** 31) | 0;
       s.layout = { seed };
       const w = G.world.get(s);
       s.decor = furnish(w);
       const sr = w.spawnRoom;
-      s.player = Object.assign(s.player || {}, { x: ((sr.x0 + sr.x1) / 2) * T + T / 2, y: ((sr.y0 + sr.y1) / 2) * T + T / 2, dir: 'down', carry: null });
+      s.player = Object.assign(s.player || {}, { x: ((sr.x0 + sr.x1) / 2) * T + T / 2, y: ((sr.y0 + sr.y1) / 2) * T + T / 2, dir: 'down', carry: null, where: 'in' });
       return w;
     },
     tile(w, x, y) {
       x = Math.floor(x); y = Math.floor(y);
+      if (w.mode === 'out' && w.cottage && x >= 0 && y >= 0 && x < w.W && y < w.H) {
+        const E = w.cottage;
+        if (x < E.x0 || x > E.x1 || y < E.y0) return GRASS;
+        return (x === E.door.x && y === E.door.y) || (E.back && x === E.back.x && y === E.back.y) ? DOOR : WALL;
+      }
       if (x >= 0 && y >= 0 && x < w.W && y < w.H) return w.tiles[y * w.W + x];
       const S = w.site;
       if (x <= -S.l || y <= -S.t || x >= w.W + S.r - 1 || y >= w.H + S.b - 1) return x < -S.l || y < -S.t || x > w.W + S.r - 1 || y > w.H + S.b - 1 ? VOID : WALL; // fence
@@ -290,13 +350,15 @@
     // what object (machine or furniture) overlaps the box at x,y (a tile by default). Objects can sit on
     // half tiles, so one tile can touch two of them: the first one found wins.
     objectAt(s, x, y, ignore, bw = 1, bh = 1) {
+      const wc = cache && cache.mode && cache.cottage ? cache : null; // outside: the house's contents are hidden; inside: the garden's are
+      const hid = (o) => wc && (wc.mode === 'out') === (o.x >= 0 && o.y >= 0 && o.x < wc.W && o.y < wc.H);
       for (const m of s.machines) {
-        if (m.carried || m === ignore || m.x == null) continue;
+        if (m.carried || m === ignore || m.x == null || hid(m)) continue;
         const c = G.chassisById[m.type];
         if (x < m.x + c.w && x + bw > m.x && y < m.y + c.h && y + bh > m.y) return { t: 'm', o: m };
       }
       for (const d of s.decor) {
-        if (d === ignore || d.carried || d.x == null) continue;
+        if (d === ignore || d.carried || d.x == null || hid(d)) continue;
         const D = G.DECOR[d.kind];
         if (x < d.x + D.w && x + bw > d.x && y < d.y + D.h && y + bh > d.y) return { t: 'd', o: d };
       }
@@ -311,6 +373,7 @@
       // every tile the footprint touches (positions can be on half tiles)
       for (let yy = Math.floor(y); yy < Math.ceil(y + fh - 1e-6); yy++) for (let xx = Math.floor(x); xx < Math.ceil(x + fw - 1e-6); xx++) {
         const t = G.world.tile(w, xx, yy);
+        if (w.mode && w.cottage && (w.mode === 'out') === G.world.inFootprint(w, xx, yy)) return false;
         // machines go indoors (house or shed); furniture can also go out on the lawn; garden things stay outside
         if (D && D.outdoor ? t !== GRASS : D && !D.indoor ? t !== FLOOR && t !== GRASS : t !== FLOOR) return false;
         if (t === GRASS && G.garden && G.garden.blocksPlacing(s, w, xx, yy)) return false;
@@ -341,6 +404,7 @@
     },
     solidAt(s, w, px, py) {
       const tx = Math.floor(px / T), ty = Math.floor(py / T);
+      if (w.mode === 'in' && w.cottage && !G.world.inFootprint(w, tx, ty)) return true;
       const t = G.world.tile(w, tx, ty);
       if (t === WALL || t === VOID) return true;
       return !!G.world.objectAtPt(s, px / T, py / T);
