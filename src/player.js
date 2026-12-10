@@ -61,7 +61,7 @@
       if (p.dir === 'up' && st.x === E.door.x && st.y === E.door.y) go('in', (w.frontDoor.x + 0.5) * T, (w.H - 1) * T + 18, 'up');
       else if (E.back && p.dir === 'down' && st.x === E.back.x && st.y === E.back.y) go('in', (w.backDoor.x + 0.5) * T, T + 10, 'down');
     } else {
-      if (p.dir === 'down' && w.frontDoor && st.x === w.frontDoor.x && st.y === w.H - 1 && p.y > (w.H - 1) * T + 22) go('out', (E.door.x + 0.5) * T, (w.H + 1) * T - 2, 'down');
+      if (p.dir === 'down' && w.frontDoor && st.x === w.frontDoor.x && st.y === w.H - 1 && p.y > (w.H - 1) * T + 22) go('out', (E.door.x + 0.5) * T, (E.y1 + 2) * T - 2, 'down');
       else if (E.back && p.dir === 'up' && st.x === w.backDoor.x && st.y === 0 && p.y < 16) go('out', (E.back.x + 0.5) * T, E.y0 * T - 4, 'up');
     }
   }

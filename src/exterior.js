@@ -412,7 +412,11 @@
     const S = w.site;
     const kinds = { house: ['bins', 'logs', 'bike'], warehouse: ['dumpster', 'pallets', 'pallets', 'bins', 'container', 'container'], office: ['bikerack', 'bins', 'bikerack'], datacentre: ['chiller', 'chiller', 'chiller', 'generator', 'generator', 'tank'] }[w.theme] || ['bins'];
     const spots = [];
-    if (S.kind === 'street') { for (let x = 0; x < w.W; x++) if (Math.abs(x - fd.x) > 2) spots.push([x, w.H + 1]); }
+    const E = w.cottage;
+    if (E) {
+      if (S.kind === 'street') { for (let x = E.x0; x <= E.x1; x++) if (Math.abs(x - fd.x) > 2) spots.push([x, E.y1 + 2]); }
+      else { for (let y = E.y0 + 1; y < E.y1; y++) { spots.push([E.x0 - 1, y]); spots.push([E.x1 + 1, y]); } for (let x = E.x0 + 1; x < E.x1; x++) spots.push([x, E.y0 - 1]); }
+    } else if (S.kind === 'street') { for (let x = 0; x < w.W; x++) if (Math.abs(x - fd.x) > 2) spots.push([x, w.H + 1]); }
     else {
       for (let y = 1; y < w.H - 1; y++) { spots.push([-1, y]); spots.push([w.W, y]); }
       for (let x = 1; x < w.W - 1; x++) if (Math.abs(x - fd.x) > 3) spots.push([x, -1]);
@@ -554,17 +558,18 @@
       c.restore();
     };
     const PX = (tx) => (tx + ox) * T, PY = (ty) => (ty + oy) * T;
-    const wallH = PY(w.H) - PY(0);
+    const hy0 = w.cottage ? w.cottage.y0 : 0, hy1 = w.cottage ? w.cottage.y1 + 1 : w.H; // the house's back and front rows
+    const wallH = PY(hy1) - PY(hy0);
     if (S.garden) {
       if (S.kind === 'street') {
         // terraced neighbours either side, their back gardens, and the alley behind
         for (const sideX of [[PX(L - EX), PX(L)], [PX(R + 1), PX(R + EX + 1)]]) {
           const [xa, xb] = sideX;
-          blockRoof(xa + 4, PY(0) - 6, xb - xa - 8, wallH + 4, 'tiles');
+          blockRoof(xa + 4, PY(hy0) - 6, xb - xa - 8, wallH + 4, 'tiles');
           // their front walls
-          for (let x = xa + 4; x < xb - 4; x += 32) { F(x, PY(w.H - 1) + 6, 32, 26, '#b5583f'); for (let y = 0; y < 26; y += 4) F(x, PY(w.H - 1) + 6 + y, 32, 1, '#d8b9a0'); F(x + 8, PY(w.H - 1) + 10, 16, 14, '#f4efe4'); F(x + 10, PY(w.H - 1) + 12, 12, 10, '#8fc6e8'); }
+          for (let x = xa + 4; x < xb - 4; x += 32) { F(x, PY(hy1 - 1) + 6, 32, 26, '#b5583f'); for (let y = 0; y < 26; y += 4) F(x, PY(hy1 - 1) + 6 + y, 32, 1, '#d8b9a0'); F(x + 8, PY(hy1 - 1) + 10, 16, 14, '#f4efe4'); F(x + 10, PY(hy1 - 1) + 12, 12, 10, '#8fc6e8'); }
           // their back gardens (shed, trampoline, washing line)
-          const gy0 = PY(Tp) + 4, gy1 = PY(0) - 10;
+          const gy0 = PY(Tp) + 4, gy1 = PY(hy0) - 10;
           const gx = xa + 30 + rr() * Math.max(1, xb - xa - 120);
           if (rr() < 0.6) { F(gx, gy0 + 30, 54, 40, '#7fb27a'); for (let x = gx; x < gx + 54; x += 6) F(x, gy0 + 30, 1, 40, '#5f8f5a'); F(gx - 3, gy0 + 26, 60, 6, '#6b4a35'); }
           else { c.fillStyle = '#1b1130'; c.beginPath(); c.arc(gx + 30, gy0 + 60, 24, 0, 7); c.fill(); c.fillStyle = '#3d6fb0'; c.beginPath(); c.arc(gx + 30, gy0 + 60, 22, 0, 7); c.fill(); c.fillStyle = '#2b2236'; c.beginPath(); c.arc(gx + 30, gy0 + 60, 17, 0, 7); c.fill(); }
@@ -582,8 +587,8 @@
         if (forest.has('t')) woods(0, 0, cv.width, PY(Tp) - 4);
         if (forest.has('l')) woods(0, 0, PX(L) - 4, PY(B + 1));
         if (forest.has('r')) woods(PX(R + 1) + 4, 0, cv.width, PY(B + 1));
-        if (!forest.has('l')) { for (let y = PY(Tp); y < PY(B + 1) - 20; y += 26) treeBlob(PX(L) - 14, y + 13, 13, '#2f6b4f'); blockRoof(PX(L - EX) + 10, PY(2), PX(L) - PX(L - EX) - 50, 5 * T, 'tiles'); }
-        if (!forest.has('r')) { for (let y = PY(Tp); y < PY(B + 1) - 20; y += 26) treeBlob(PX(R + 1) + 14, y + 13, 13, '#2f6b4f'); blockRoof(PX(R + 1) + 40, PY(3), PX(R + EX + 1) - PX(R + 1) - 50, 5 * T, 'tiles'); }
+        if (!forest.has('l')) { for (let y = PY(Tp); y < PY(B + 1) - 20; y += 26) treeBlob(PX(L) - 14, y + 13, 13, '#2f6b4f'); blockRoof(PX(L - EX) + 10, PY(Tp + 2), PX(L) - PX(L - EX) - 50, 5 * T, 'tiles'); }
+        if (!forest.has('r')) { for (let y = PY(Tp); y < PY(B + 1) - 20; y += 26) treeBlob(PX(R + 1) + 14, y + 13, 13, '#2f6b4f'); blockRoof(PX(R + 1) + 40, PY(Tp + 3), PX(R + EX + 1) - PX(R + 1) - 50, 5 * T, 'tiles'); }
         if (S.road) for (let x = 20; x < cv.width; x += 220) blockRoof(x, PY(roadY1 + 2) + 8, 150, 3 * T, 'tiles');
       }
     } else {

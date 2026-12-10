@@ -649,7 +649,14 @@
         try { x.slots.v1 = summary(JSON.parse(localStorage.getItem(SAVE_KEY))); x.last = x.last || 'v1'; writeIdx(x); } catch (e) {}
       }
       for (const id of Object.keys(x.slots)) if (!localStorage.getItem(slotKey(id))) { delete x.slots[id]; if (x.last === id) x.last = null; }
-      return Object.entries(x.slots).map(([id, m]) => Object.assign({ id }, m)).sort((a, b) => b.updated - a.updated);
+      // 0.3.3 could save the start menu's showcase world over a slot when an update was loaded from the menu:
+      // hide those (they were never a real game) so Continue goes to the last game you actually played
+      if (!x.demoChecked) {
+        for (const id of Object.keys(x.slots)) { const raw = G.slots.raw(id); if (raw && raw.siteId === 'demo') x.slots[id].demo = true; }
+        x.demoChecked = true; writeIdx(x);
+      }
+      if (x.slots[x.last] && x.slots[x.last].demo) x.last = null;
+      return Object.entries(x.slots).filter(([, m]) => !m.demo).map(([id, m]) => Object.assign({ id }, m)).sort((a, b) => b.updated - a.updated);
     },
     last() { const l = G.slots.list(); const x = readIdx(); return l.find((e) => e.id === x.last) || l[0] || null; },
     raw(id) { try { return JSON.parse(localStorage.getItem(slotKey(id))); } catch (e) { return null; } },
@@ -664,6 +671,7 @@
     apply(s) { const p = G.prefs.get(); if (p.sound) s.sound = Object.assign({}, s.sound, p.sound); if (p.gfx) s.gfx = Object.assign({}, s.gfx, p.gfx); },
   };
   G.save = function (s) {
+    if (!s || s.demo) return; // the start menu's showcase world is never saved over a real game
     s.lastSave = Date.now();
     try { localStorage.setItem(slotKey(G.currentSlot), JSON.stringify(s)); } catch (e) { console.warn('save failed', e); }
     const x = readIdx(); x.slots[G.currentSlot] = summary(s); x.last = G.currentSlot; writeIdx(x);

@@ -254,10 +254,18 @@
     const r = G.rng(w.seed ^ 0xc0773), fd = w.frontDoor || { x: w.W >> 1, y: w.H - 1 };
     const xs = [fd.x].concat(w.backDoor ? [w.backDoor.x] : []);
     const lo = Math.min(...xs), hi = Math.max(...xs);
-    // the house outside is as big as it is inside, so the garden is in proportion with it
-    r(); const ew = w.W, eh = w.H;
-    const x0 = 0; void lo; void hi;
-    const y0 = w.H - eh;
+    let ew = Math.max(7 + Math.floor(r() * 3) * 2, hi - lo + 5); ew = Math.min(ew, w.W);
+    const eh = Math.min(w.H - 1, 5);
+    let x0 = Math.round((lo + hi) / 2 - ew / 2);
+    x0 = Math.max(0, Math.min(w.W - ew, x0));
+    if (x0 > lo - 1) x0 = Math.max(0, lo - 1); if (x0 + ew - 1 < hi + 1) x0 = Math.min(w.W - ew, hi + 1 - ew + 1);
+    // the outside is its own little plot, laid out below the inside (the two never share tiles): a back
+    // garden, the cottage, then a front garden down to the road. The garden is sized to the cottage.
+    const S = w.site, street = S.kind === 'street';
+    const side = street ? 1 : 4, back = street ? 8 : 6, front = street ? 4 : 6;
+    const Tp = w.H + 2, y0 = Tp + 1 + back, y1 = y0 + eh - 1, B = y1 + front + 1;
+    const L = x0 - side - 1, R = x0 + ew - 1 + side + 1;
+    S.l = -L; S.r = R - w.W + 1; S.t = -Tp; S.b = B - w.H + 1;
     const pick = (a) => a[Math.floor(r() * a.length)];
     const style = {
       wall: pick(['#f4e6c8', '#f7d9d6', '#d9ecf2', '#e3eed6', '#c96a4e', '#f2efe6', '#efd59a']),
@@ -266,7 +274,7 @@
       trim: pick(['#ffffff', '#f4efe4', '#3d3d4a']),
       gable: r() < 0.6, brick: r() < 0.35, chimney: r() < 0.5 ? 0 : 1, dormers: 1 + Math.floor(r() * 2),
     };
-    return { x0, y0, x1: x0 + ew - 1, y1: w.H - 1, w: ew, h: eh, door: { x: fd.x, y: w.H - 1 }, back: w.backDoor ? { x: w.backDoor.x, y: y0 } : null, style };
+    return { x0, y0, x1: x0 + ew - 1, y1, w: ew, h: eh, door: { x: fd.x, y: y1 }, back: w.backDoor ? { x: w.backDoor.x, y: y0 } : null, style };
   }
 
   // ---------------------------------------------------------------- public API
@@ -280,9 +288,9 @@
       if (!cache.yardSolid && G.garden) G.garden.yard(cache);
       return cache;
     },
-    // Houses look small and cute from the garden, but inside they're full size: the outside and the inside
-    // are two views of the same tiles. view() runs fn with the rules of wherever the player is
-    // ('out': the footprint is lawn round a little cottage; 'in': only the inside can be walked).
+    // Houses look small and cute from the garden, but inside they're full size: the garden is a separate
+    // plot laid out below the inside, and the doors take you between them. view() runs fn with the rules of
+    // wherever the player is ('out': only the garden can be walked; 'in': only the inside).
     view(s, fn) {
       const w = G.world.get(s), prev = w.mode;
       if (w.cottage) {
@@ -322,12 +330,9 @@
     },
     tile(w, x, y) {
       x = Math.floor(x); y = Math.floor(y);
-      if (w.mode === 'out' && w.cottage && x >= 0 && y >= 0 && x < w.W && y < w.H) {
-        const E = w.cottage;
-        if (x < E.x0 || x > E.x1 || y < E.y0) return GRASS;
-        return (x === E.door.x && y === E.door.y) || (E.back && x === E.back.x && y === E.back.y) ? DOOR : WALL;
-      }
-      if (x >= 0 && y >= 0 && x < w.W && y < w.H) return w.tiles[y * w.W + x];
+      if (x >= 0 && y >= 0 && x < w.W && y < w.H) return w.mode === 'out' && w.cottage ? VOID : w.tiles[y * w.W + x];
+      const E = w.cottage;
+      if (E && x >= E.x0 && x <= E.x1 && y >= E.y0 && y <= E.y1) return (x === E.door.x && y === E.door.y) || (E.back && x === E.back.x && y === E.back.y) ? DOOR : WALL;
       const S = w.site;
       if (x <= -S.l || y <= -S.t || x >= w.W + S.r - 1 || y >= w.H + S.b - 1) return x < -S.l || y < -S.t || x > w.W + S.r - 1 || y > w.H + S.b - 1 ? VOID : WALL; // fence
       const out = w.out;
@@ -341,7 +346,7 @@
       if (w.yardSolid && w.yardSolid.has(x + ',' + y)) return WALL;
       return GRASS;
     },
-    inYard: (w, x, y) => !(x >= 0 && y >= 0 && x < w.W && y < w.H) && x > -w.site.l && y > -w.site.t && x < w.W + w.site.r - 1 && y < w.H + w.site.b - 1,
+    inYard: (w, x, y) => !(x >= 0 && y >= 0 && x < w.W && y < w.H) && !(w.cottage && x >= w.cottage.x0 && x <= w.cottage.x1 && y >= w.cottage.y0 && y <= w.cottage.y1) && x > -w.site.l && y > -w.site.t && x < w.W + w.site.r - 1 && y < w.H + w.site.b - 1,
     shedAt(w, x, y) { for (const sh of (w.out && w.out.sheds) || []) if (x >= sh.x && y >= sh.y && x < sh.x + sh.w && y < sh.y + sh.h) return sh; return null; },
     room(w, x, y) { x = Math.floor(x); y = Math.floor(y); return x < 0 || y < 0 || x >= w.W || y >= w.H ? null : w.rooms[w.roomOf[y * w.W + x]] || null; },
     // what object (machine or furniture) covers tile x,y

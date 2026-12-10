@@ -352,8 +352,8 @@
     // the path from the door(s) to the gate(s): each house has its own kind of path
     const st = w.pathStyle || 'stones', has = (x, y) => w.path.has(x + ',' + y);
     // the path runs right up to the doors and the gates (they count as path when shaping its ends)
-    const ends = new Set([w.frontDoor, w.backDoor, w.gate, w.backGate, w.cottage && w.cottage.back].filter(Boolean).map((d) => d.x + ',' + d.y));
-    if (w.frontDoor) ends.add(w.frontDoor.x + ',' + (w.H - 1));
+    const ends = new Set([w.cottage ? w.cottage.door : w.frontDoor, w.cottage ? null : w.backDoor, w.gate, w.backGate, w.cottage && w.cottage.back].filter(Boolean).map((d) => d.x + ',' + d.y));
+    if (w.frontDoor) ends.add(w.frontDoor.x + ',' + (w.cottage ? w.cottage.y1 : w.H - 1));
     for (const k of w.path) {
       const [tx, ty] = k.split(',').map(Number), [X, Y] = P(tx, ty);
       if (!w.site.garden) { F(X, Y, 32, 32, '#d6d1c6'); F(X, Y, 1, 32, '#a8a398'); F(X + 31, Y, 1, 32, '#a8a398'); for (let yy = 0; yy < 32; yy += 8) F(X, Y + yy, 32, 1, '#bcb7ac'); continue; }
@@ -546,6 +546,7 @@
       for (let i = 0; i < nB; i++) {
         const S2 = w.site, ax = (-S2.l + 2 + hashN(i, 1, 61) * (w.W + S2.l + S2.r - 4)) * T, ay = (-S2.t + 2 + hashN(i, 2, 61) * (w.H + S2.t + S2.b - 4)) * T;
         if (!(ay < 0 || ay > w.H * T || ax < 0 || ax > w.W * T)) continue; // only over the garden, not the roof
+        if (w.cottage && ax >= w.cottage.x0 * T && ax <= (w.cottage.x1 + 1) * T && ay >= w.cottage.y0 * T && ay <= (w.cottage.y1 + 1) * T) continue;
         const bx2 = ax + Math.sin(time * 0.6 + i * 2) * 50 + Math.sin(time * 1.7 + i) * 12 - cam.x, by2 = ay + Math.cos(time * 0.5 + i * 3) * 30 + Math.sin(time * 9 + i) * 3 - cam.y;
         if (bx2 < -10 || by2 < -10 || bx2 > cv.width + 10 || by2 > cv.height + 10) continue;
         const col = ['#ffd166', '#ffffff', '#ff9ec7', '#8fd3ff'][i % 4], flap = Math.sin(time * 18 + i) > 0;
@@ -896,7 +897,7 @@
     for (const pet of s.pets || []) if (pet.site === s.siteId && shown({ x: pet.x / T, y: (pet.y - 4) / T })) items.push({ by: pet.y + (pet.on ? 4 : 0), t: 'pet', o: pet });
     if (shown({ x: cat.x / T, y: (cat.y - 4) / T })) items.push({ by: cat.y + 1, t: 'c' });
     const snowy = (s.outdoor && s.outdoor.snow > 0.3) || w.scene === 'arctic';
-    if (OUT) items.push({ by: w.H * T, t: 'cottage' });
+    if (OUT) items.push({ by: (cot.y1 + 1) * T, t: 'cottage' });
     if (!IN) for (const tr of w.yardTrees || []) items.push({ by: (tr.y + 1) * T - 6, t: 'tree', o: tr });
     if (s.outdoor && !IN) for (const k in s.outdoor.plots) { const pl = s.outdoor.plots[k]; if (!pl.crop) continue; const [px2, py2] = k.split(',').map(Number); items.push({ by: (py2 + 1) * T - 4, t: 'crop', o: pl, x: px2, y: py2 }); }
     items.sort((a, b) => a.by - b.by);

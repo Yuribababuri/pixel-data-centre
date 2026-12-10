@@ -73,7 +73,8 @@ F11 toggles fullscreen and F12 opens dev tools in the desktop app.
   SSDs have read speeds. More cores and higher clocks mean more compute, more VRAM speeds up GPU jobs, and fast
   disks speed up jobs that need storage.
 - **Outside:** walking out of a building leaves the indoor lights and the hum behind. Only the windows glow,
-  and machine sounds are muffled. The house garden matches the size of the house.
+  and machine sounds are muffled. A house's garden is its own space: a little cottage with a garden sized to
+  match, and the doors take you between it and the full-size inside.
 - **Machines:** Mini PC, Tower PC, Workstation and GPU Pod. Each has slots for
   CPU, GPU, RAM, storage, coolers and PSUs. Parts can be swapped at any time, and CPU/GPU/RAM can be
   overclocked (OC0 to OC5) for more speed at the cost of power and heat. Too much heat throttles the

@@ -183,7 +183,7 @@
     G.prefs.apply(s);
     s.money = 1e30; s.runEarned = 1e30; s.unlockedFloor = 99; s.research.autoaccept = 1; s.autoAccept = true;
     s.bdef = Object.assign(G.genBuilding(6, G.rng(4242), 'datacentre'), { id: 'demo', scene: 'mountain' });
-    s.siteId = 'demo'; s.building = 6; s.machines = []; s.decor = []; s.outdoor = null; s.garden = null;
+    s.demo = true; s.siteId = 'demo'; s.building = 6; s.machines = []; s.decor = []; s.outdoor = null; s.garden = null;
     G.world.newLayout(s);
     if (G.garden) G.garden.ensure(s);
     for (const c of G.CAT_ORDER) {
