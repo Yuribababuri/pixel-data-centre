@@ -351,26 +351,27 @@
     if (tr.prop) return drawProp(tr, bx, by, time, snowy);
     if (tr.kind === 'rock') { E(bx, by - 6, 12 * s, 9 * s, '#2b2236'); E(bx, by - 7, 11 * s, 8 * s, '#9a9aa8'); E(bx - 3, by - 10, 5 * s, 3 * s, '#c8c8d0'); return; }
     if (tr.kind === 'planter') { ctx.fillStyle = '#2b2236'; ctx.fillRect(bx - 12, by - 14, 24, 16); ctx.fillStyle = '#a5adb8'; ctx.fillRect(bx - 11, by - 13, 22, 14); ctx.fillStyle = '#c8d0db'; ctx.fillRect(bx - 11, by - 13, 22, 3); E(bx, by - 18, 10, 7, '#3f9b4f'); E(bx - 3, by - 21, 5, 3, '#58c063'); return; }
+    const vr = ((tr.x * 7 + tr.y * 13) % 6 + 6) % 6, sc = Math.max(7, Math.min(16, Math.round(s * 10)));
+    const FO = G.FOL;
     if (tr.kind === 'bush') {
-      const cx = bx + sway / 2;
-      E(cx, by - 9 * s, 13 * s, 10 * s, '#1b1130'); E(cx, by - 9 * s, 12 * s, 9 * s, '#3f9b4f'); E(cx - 4 * s, by - 12 * s, 6 * s, 4 * s, '#58c063'); E(cx + 5 * s, by - 7 * s, 4 * s, 3 * s, '#4caf50');
-      if ((tr.x * 7 + tr.y) % 3 === 0) for (let k = 0; k < 4; k++) { ctx.fillStyle = '#ff7b9c'; ctx.fillRect(Math.round(cx - 8 + k * 5), Math.round(by - 12 + (k % 2) * 5), 2, 2); }
-      if (snowy) E(cx, by - 16 * s, 10 * s, 3 * s, '#ffffff');
+      const b = FO.bush(vr, sc, snowy, (tr.x * 7 + tr.y) % 3 === 0 ? '#ff7b9c' : null);
+      ctx.drawImage(b.cv, Math.round(bx - b.w / 2 + sway / 3), by - b.h + 2);
       return;
     }
     if (tr.kind === 'pittree') { ctx.fillStyle = '#5b6372'; ctx.fillRect(bx - 11, by - 7, 22, 10); ctx.fillStyle = '#3d4555'; for (let k = -9; k < 10; k += 3) ctx.fillRect(bx + k, by - 6, 1, 8); }
-    // trunk with a bit of bark
-    ctx.fillStyle = '#1b1130'; ctx.fillRect(bx - 4, by - 22 * s, 8, 22 * s + 1);
-    ctx.fillStyle = '#7a4c27'; ctx.fillRect(bx - 3, by - 22 * s, 6, 22 * s); ctx.fillStyle = '#5a3519'; ctx.fillRect(bx + 1, by - 20 * s, 1, 16 * s); ctx.fillStyle = '#9a6a3c'; ctx.fillRect(bx - 2, by - 18 * s, 1, 10 * s);
-    const cx = bx + sway, cy = by - 34 * s;
     if (tr.kind === 'pine') {
-      for (let i = 0; i < 4; i++) { const yy = cy - 14 * s + i * 8 * s, ww = (7 + i * 4) * s; ctx.fillStyle = '#1b1130'; ctx.beginPath(); ctx.moveTo(cx + sway * (0.3 - i * 0.1), yy - 9 * s - 1); ctx.lineTo(cx - ww - 1, yy + 6 * s + 1); ctx.lineTo(cx + ww + 1, yy + 6 * s + 1); ctx.fill(); ctx.fillStyle = i % 2 ? '#2f6b4f' : '#3f8563'; ctx.beginPath(); ctx.moveTo(cx + sway * (0.3 - i * 0.1), yy - 9 * s); ctx.lineTo(cx - ww, yy + 6 * s); ctx.lineTo(cx + ww, yy + 6 * s); ctx.fill(); if (snowy) { ctx.fillStyle = '#ffffff'; ctx.fillRect(Math.round(cx - ww * 0.6), Math.round(yy - 2 * s), Math.round(ww * 1.2), 2); } }
+      const pn = FO.pine(vr, sc, snowy);
+      // draw in horizontal slices so the top sways more than the base
+      for (let y = 0; y < pn.h; y += 4) { const f = 1 - y / pn.h, off = Math.round(sway * f * 0.8); ctx.drawImage(pn.cv, 0, y, pn.w, Math.min(4, pn.h - y), Math.round(bx - pn.w / 2) + off, by - pn.base + y, pn.w, Math.min(4, pn.h - y)); }
       return;
     }
-    E(cx, cy, 17 * s, 15 * s, '#1b1130');
-    E(cx, cy, 16 * s, 14 * s, '#3f8f48'); E(cx - 6 * s, cy + 3 * s, 9 * s, 8 * s, '#3a8443'); E(cx + 6 * s, cy - 2 * s, 10 * s, 9 * s, '#4caf50'); E(cx - 4 * s, cy - 6 * s, 9 * s, 7 * s, '#58c063'); E(cx - 6 * s, cy - 8 * s, 4 * s, 3 * s, '#7dd87d');
-    if ((tr.x + tr.y) % 2 === 0 && !snowy) for (let k = 0; k < 5; k++) { ctx.fillStyle = '#ff6b6b'; ctx.fillRect(Math.round(cx - 10 * s + hashN(tr.x, k, 3) * 20 * s), Math.round(cy - 6 * s + hashN(tr.y, k, 4) * 14 * s), 2, 2); }
-    if (snowy) { E(cx, cy - 9 * s, 13 * s, 5 * s, '#ffffff'); E(cx + 5 * s, cy - 11 * s, 6 * s, 2 * s, '#f4f8ff'); }
+    const t = FO.tree(vr, sc, snowy);
+    ctx.drawImage(t.trunk, Math.round(bx - t.tw / 2), by - t.th + 1);
+    const cx = Math.round(bx - t.cw / 2 + sway), cy = by - t.th - t.ch + Math.round(t.th * 0.55);
+    ctx.drawImage(t.canopy, cx, cy);
+    if ((tr.x + tr.y) % 2 === 0 && !snowy && tr.kind === 'tree') for (let k = 0; k < 5; k++) { ctx.fillStyle = '#ff6b6b'; ctx.fillRect(Math.round(cx + t.cw * 0.25 + hashN(tr.x, k, 3) * t.cw * 0.5), Math.round(cy + t.ch * 0.3 + hashN(tr.y, k, 4) * t.ch * 0.45), 2, 2); }
+    // grass growing up round the base
+    if (!snowy && tr.kind === 'tree') { const tones = FO.bladeTones(G.EXT.LAWN[G.world.get(G.state()).scene] || G.EXT.LAWN.suburb); for (let i = -2; i <= 2; i++) FO.tuft(ctx, bx + i * 4 + (i > 0 ? 3 : -3), by + 1, 4 + ((i + 5) % 3), sway * 0.4, tones, tr.x * 5 + i + 7); }
   }
   // things that stand outside each kind of building
   function spin(cx, cy, r, a, col) {
@@ -433,6 +434,7 @@
     const x0 = Math.max(-S.l, Math.floor(cam.x / T) - 1), y0 = Math.max(-S.t, Math.floor(cam.y / T) - 1);
     const x1 = Math.min(w.W + S.r, Math.ceil((cam.x + cv.width) / T) + 1), y1 = Math.min(w.H + S.b, Math.ceil((cam.y + cv.height) / T) + 1);
     const lawn = G.EXT.LAWN[w.scene] || G.EXT.LAWN.suburb, grassy = S.garden && w.scene !== 'moon' && w.scene !== 'arctic';
+    const bladeT = G.FOL.bladeTones(lawn), wn = WX(), windNow = (wn.wind || 0) * (wn.windDir || 1);
     const F = (x, y, ww, hh, col) => { ctx.fillStyle = col; ctx.fillRect(x, y, ww, hh); };
     for (let ty = y0; ty < y1; ty++) for (let tx = x0; tx < x1; tx++) {
       if (!G.world.inYard(w, tx, ty) || G.world.tile(w, tx, ty) !== G.TILES.GRASS) continue;
@@ -447,9 +449,17 @@
         continue;
       }
       if (grassy && !(w.path && w.path.has(k))) {
+        // grass strands: short and neat when mown, long swaying tufts when it's grown
         const L = G.garden.lawnLen(s, tx, ty);
-        if (L < 0.35) { if ((tx & 1) === 0) F(X, Y, 32, 32, 'rgba(255,255,255,0.06)'); }
-        else { const n = 3 + Math.floor(L * 4), hgt = 1 + Math.round(L * 4); for (let i = 0; i < n; i++) { const gx = X + Math.floor(hashN(tx, ty, i + 30) * 29), gy = Y + 4 + Math.floor(hashN(ty, tx, i + 31) * 26); F(gx, gy - hgt, 1, hgt, lawn[1]); F(gx + 1, gy - hgt + 1, 1, hgt - 1, lawn[2]); } }
+        if (L < 0.35 && (tx & 1) === 0) F(X, Y, 32, 32, 'rgba(255,255,255,0.05)');
+        const n = 5 + Math.floor(L * 7), base = 2 + Math.round(L * 5);
+        for (let i = 0; i < n; i++) {
+          const gx = Math.round(X + 1 + hashN(tx, ty, i + 30) * 29), gy = Math.round(Y + 4 + hashN(ty, tx, i + 31) * 27);
+          const hgt = base + Math.floor(hashN(tx + i, ty, 33) * 3);
+          const bend = windNow * 2.2 + Math.sin(time * (1.8 + windNow * 4) + gx * 0.21 + gy * 0.13) * (0.5 + windNow * 1.6);
+          if (i % 3 === 0) G.FOL.tuft(ctx, gx, gy, hgt, bend, bladeT, tx * 31 + ty * 17 + i);
+          else G.FOL.blade(ctx, gx, gy, hgt, bend, bladeT);
+        }
       }
       if (o.leaves.includes(k)) { for (let i = 0; i < 9; i++) F(X + 6 + Math.floor(hashN(tx, i, 7) * 18), Y + 12 + Math.floor(hashN(ty, i, 8) * 12), 3, 2, ['#e07a3f', '#f2c230', '#c0582f', '#a0522d'][i % 4]); F(X + 8, Y + 22, 16, 2, '#00000022'); }
     }
@@ -950,18 +960,41 @@
     const px = -cam.x * 0.25, py = -cam.y * 0.25; // moves a bit faster than the world: it's closer to you
     const blob = (x, y, r, col) => { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(Math.round(x), Math.round(y), r, 0, 7); ctx.fill(); };
     if (leafy) {
+      // dark ferns and tall grass at the bottom, drooping leafy boughs at the top
       const night = R.darkness(hour) > 0.3;
-      const c0 = night ? '#060a10' : '#0d1f17', c1 = night ? '#0c1620' : '#163a26', c2 = night ? '#1a2a33' : '#2a6a3a';
-      for (const [ax, ay, sx, sy] of [[0, VH, 1, -1], [VW, VH, -1, -1], [0, 0, 1, 1], [VW, 0, -1, 1]]) {
-        const big = ay === VH ? 1 : 0.7;
-        for (let i = 0; i < 9; i++) {
-          const h1 = hashN(i, ax, 31), h2 = hashN(i, ay, 32);
-          const sway = Math.sin(time * 1.5 + i) * (1 + Math.abs(wind) * 4) + wind * 3;
-          const x = ax + sx * (h1 * 90 * big) + ((px % 40) * 0.2) + sway, y = ay + sy * (h2 * 60 * big) + (py % 30) * 0.2;
-          const r = (14 + hashN(i, 3, 33) * 18) * big;
-          blob(x, y, r + 2, c0); blob(x - sx * 2, y - sy * 2, r - 1, c1);
-          for (let k = 0; k < 4; k++) { ctx.fillStyle = c2; ctx.fillRect(Math.round(x - sx * (4 + k * 3)), Math.round(y - sy * (r * 0.6 - k * 2)), 3, 2); }
-          if (!night && hashN(i, ax + ay, 34) < 0.35) { ctx.fillStyle = ['#ff7b9c', '#ffd166', '#c9b8ff'][i % 3]; ctx.fillRect(Math.round(x + sx * 4), Math.round(y - sy * 4), 2, 2); }
+      const c0 = night ? '#05090e' : '#0a1a17', c1 = night ? '#0b151c' : '#123128', c2 = night ? '#16242c' : '#1f4a35';
+      const P = (x, y, col, w2 = 2, h2 = 2) => { ctx.fillStyle = col; ctx.fillRect(Math.round(x), Math.round(y), w2, h2); };
+      const frond = (x, y, ang, len, curl, sway, seed) => {
+        let a = ang, X = x, Y = y;
+        for (let t = 0; t < len; t += 2) {
+          a += curl + sway * 0.004; X += Math.cos(a) * 2; Y += Math.sin(a) * 2;
+          P(X, Y, c0, 3, 3);
+          const leaf = Math.max(1, (1 - t / len) * len * 0.28);
+          if ((t >> 1) % 2 === 0) for (const side of [-1, 1]) {
+            const la = a + side * 1.2 + 0.35; // leaflets angle forward a little
+            for (let k = 1; k < leaf; k += 1.5) P(X + Math.cos(la) * k, Y + Math.sin(la) * k, k > leaf - 2 ? c2 : c1, 2, 2);
+          }
+        }
+      };
+      for (const [ax, sx] of [[0, 1], [VW, -1]]) {
+        const sw = Math.sin(time * 1.3 + ax) * (1 + Math.abs(wind) * 4) + wind * 3;
+        // bottom: ferns fanning up and inwards
+        for (let i = 0; i < 6; i++) {
+          const h = hashN(i, ax, 41), len = 50 + h * 50;
+          const ang = -Math.PI / 2 + sx * (0.25 + i * 0.22) - (sx < 0 ? 0 : 0);
+          frond(ax + sx * (h * 40 - 10) + (px % 40) * 0.2, VH + 6 + (py % 30) * 0.15, ang, len, sx * 0.025, sw * sx, i);
+        }
+        // tall grass blades among them
+        for (let i = 0; i < 16; i++) {
+          const h = hashN(i, ax, 42), bx = ax + sx * (10 + h * 130), hh = 18 + hashN(i, 7, ax) * 34, bend = sw * 1.6 + sx * 6 * hashN(i, 9, 43);
+          for (let k = 0; k < hh; k += 2) { const f = k / hh; P(bx + bend * f * f, VH - k, f > 0.8 ? c2 : c0, 2, 2); }
+        }
+        // a mushroom or two
+        if (!night && hashN(ax, 1, 44) < 0.7) { const mx = ax + sx * 70, my = VH - 10; P(mx - 1, my - 6, '#d9cbb0', 3, 7); P(mx - 6, my - 10, '#5a2c2a', 13, 4); P(mx - 4, my - 12, '#7a3a34', 9, 2); P(mx - 3, my - 9, '#e9dcc4', 2, 1); P(mx + 2, my - 10, '#e9dcc4', 2, 1); }
+        // top: boughs hanging in from the corner
+        for (let i = 0; i < 4; i++) {
+          const h = hashN(i, ax, 45);
+          frond(ax - sx * 6, -6 + i * 14 + (py % 30) * 0.15, sx > 0 ? 0.35 + i * 0.25 : Math.PI - 0.35 - i * 0.25, 60 + h * 50, sx * 0.02, sw * sx, i + 9);
         }
       }
     } else {

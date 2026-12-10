@@ -441,8 +441,11 @@
     const lawnTile = (tx, ty, a, b2, cc, dark) => {
       const [X, Y] = P(tx, ty);
       F(X, Y, 32, 32, dark ? sh(a, -0.08) : a);
-      for (let k = 0; k < 4; k++) { const v = H(tx, ty, k + 50); if (v < 0.5) F(X + (k % 2) * 16, Y + (k >> 1) * 16, 16, 16, v < 0.25 ? b2 : dark ? sh(a, -0.08) : a); }
-      for (let k = 0; k < 6; k++) { const hx = Math.floor(H(tx, ty, k + 60) * 30), hy = Math.floor(H(ty, tx, k + 61) * 30); F(X + hx, Y + hy, 1, 2, k % 2 ? cc : b2); F(X + hx + 1, Y + hy + 1, 1, 1, b2); }
+      for (let k = 0; k < 16; k++) { const v = H(tx * 4 + (k & 3), ty * 4 + (k >> 2), 50); if (v < 0.35) F(X + (k & 3) * 8, Y + (k >> 2) * 8, 8, 8, v < 0.17 ? b2 : sh(a, dark ? -0.04 : 0.04)); }
+      if (leafy) { // grass strands baked into the ground: dark roots, light tips
+        const tones = [sh(b2, -0.3), sh(b2, -0.12), cc, sh(cc, 0.3)];
+        for (let k = 0; k < 10; k++) { const hx = Math.floor(H(tx, ty, k + 60) * 30), hy = 3 + Math.floor(H(ty, tx, k + 61) * 28), hh = 2 + Math.floor(H(tx, k, 62) * 4); if (k % 4 === 0) G.FOL.tuft(c, X + hx, Y + hy, hh + 1, (H(k, ty, 63) - 0.4) * 2, tones, tx * 7 + ty + k); else G.FOL.blade(c, X + hx, Y + hy, hh, (H(k, tx, 64) - 0.4) * 2, tones); }
+      } else for (let k = 0; k < 6; k++) { const hx = Math.floor(H(tx, ty, k + 60) * 30), hy = Math.floor(H(ty, tx, k + 61) * 30); F(X + hx, Y + hy, 1, 2, k % 2 ? cc : b2); F(X + hx + 1, Y + hy + 1, 1, 1, b2); }
       const fl = H(tx, ty, 70);
       if (leafy && fl < 0.06) { const col = ['#ffffff', '#ffd166', '#ff9ec7', '#c9b8ff'][Math.floor(H(tx, ty, 71) * 4)]; const fx = X + 6 + Math.floor(H(tx, ty, 72) * 18), fy = Y + 6 + Math.floor(H(tx, ty, 73) * 18); for (const [dx, dy] of [[0, 0], [3, 1], [1, 3]]) { F(fx + dx, fy + dy, 2, 2, col); F(fx + dx, fy + dy + 2, 1, 1, '#4f9a3a'); } }
       else if (fl < 0.08) { F(X + 10, Y + 14, 5, 3, '#9a9aa8'); F(X + 10, Y + 14, 5, 1, '#c8c8d0'); }
@@ -522,10 +525,27 @@
       else if (kind === 'glass') { F(X, Y, ww, hh, '#7d8fa6'); for (let x = X + 6; x < X + ww - 6; x += 20) for (let y = Y + 6; y < Y + hh - 6; y += 20) { F(x, y, 18, 18, '#9fb8d0'); F(x, y, 18, 4, '#c4e4f5'); } F(X, Y, ww, 4, '#c5ccdb'); F(X, Y + hh - 4, ww, 4, '#4a546c'); }
       else if (kind === 'white') { F(X, Y, ww, hh, '#d6dbe2'); F(X, Y, ww, 4, '#8a93a6'); F(X, Y + hh - 4, ww, 4, '#8a93a6'); for (let x = X + 10; x < X + ww - 40; x += 44) { F(x, Y + 14, 36, 24, '#eef1f5'); c.fillStyle = '#2e3340'; c.beginPath(); c.arc(x + 10, Y + 26, 8, 0, 7); c.arc(x + 27, Y + 26, 8, 0, 7); c.fill(); } }
     };
-    const treeBlob = (X, Y, rad, col) => { c.fillStyle = '#1b1130'; c.beginPath(); c.arc(X, Y, rad + 1, 0, 7); c.fill(); c.fillStyle = col; c.beginPath(); c.arc(X, Y, rad, 0, 7); c.fill(); c.fillStyle = sh(col, 0.15); c.beginPath(); c.arc(X - rad * 0.3, Y - rad * 0.3, rad * 0.5, 0, 7); c.fill(); };
-    const woods = (x0, y0, x1, y1) => { // dense canopy
-      for (let i = 0; i < ((x1 - x0) * (y1 - y0)) / 380; i++) { const X = x0 + rr() * (x1 - x0), Y = y0 + rr() * (y1 - y0); c.fillStyle = 'rgba(20,10,40,0.25)'; c.beginPath(); c.ellipse(X + 4, Y + 10, 16, 8, 0, 0, 7); c.fill(); }
-      for (let i = 0; i < ((x1 - x0) * (y1 - y0)) / 380; i++) { const X = x0 + rr() * (x1 - x0), Y = y0 + rr() * (y1 - y0); const pine = w.scene === 'mountain' || rr() < 0.3; if (pine) { c.fillStyle = '#1b1130'; c.beginPath(); c.moveTo(X, Y - 26); c.lineTo(X - 15, Y + 8); c.lineTo(X + 15, Y + 8); c.fill(); c.fillStyle = rr() < 0.5 ? '#2f6b4f' : '#3f8563'; c.beginPath(); c.moveTo(X, Y - 25); c.lineTo(X - 14, Y + 7); c.lineTo(X + 14, Y + 7); c.fill(); } else treeBlob(X, Y, 12 + rr() * 8, G.pick(rr, ['#3f8f48', '#3a8443', '#4caf50', '#357a3d'])); }
+    const snowy0 = w.scene === 'arctic';
+    // a round leafy shape of about this radius (hedges, shrubs, street trees seen from above)
+    const treeBlob = (X, Y, rad) => {
+      const sc = Math.max(6, Math.min(16, Math.round(((rad * 2 - 4) / 30) * 10 * 1.15)));
+      const b = G.FOL.bush(Math.floor(rr() * 6), sc, snowy0);
+      c.drawImage(b.cv, Math.round(X - b.w / 2), Math.round(Y - b.h * 0.6));
+    };
+    const woods = (x0, y0, x1, y1) => { // dense forest: a dark understory, then trunks and canopies back to front
+      if (x1 - x0 < 8 || y1 - y0 < 8) return;
+      c.fillStyle = snowy0 ? '#c9d6ea' : '#123433'; c.fillRect(x0, y0, x1 - x0, y1 - y0);
+      for (let i = 0; i < ((x1 - x0) * (y1 - y0)) / 90; i++) { c.fillStyle = snowy0 ? '#e8f0fb' : ['#173f3b', '#1b4a43', '#0f2c2d'][i % 3]; c.fillRect(Math.floor(x0 + rr() * (x1 - x0)), Math.floor(y0 + rr() * (y1 - y0)), 3, 2); }
+      const list = [];
+      for (let i = 0; i < ((x1 - x0) * (y1 - y0)) / 520; i++) list.push({ X: x0 + rr() * (x1 - x0), Y: y0 + 20 + rr() * (y1 - y0), pine: snowy0 || w.scene === 'mountain' || rr() < 0.35, v: Math.floor(rr() * 6), sc: 9 + Math.floor(rr() * 5) });
+      list.sort((a, b2) => a.Y - b2.Y);
+      c.save(); c.beginPath(); c.rect(x0 - 24, y0 - 60, x1 - x0 + 48, y1 - y0 + 60); c.clip();
+      for (const t of list) {
+        c.fillStyle = 'rgba(8,20,24,0.35)'; c.beginPath(); c.ellipse(Math.round(t.X + 4), Math.round(t.Y), 14, 5, 0, 0, 7); c.fill();
+        if (t.pine) { const pn = G.FOL.pine(t.v, t.sc, snowy0); c.drawImage(pn.cv, Math.round(t.X - pn.w / 2), Math.round(t.Y - pn.base)); }
+        else { const tr = G.FOL.tree(t.v, t.sc, snowy0); c.drawImage(tr.trunk, Math.round(t.X - tr.tw / 2), Math.round(t.Y - tr.th + 1)); c.drawImage(tr.canopy, Math.round(t.X - tr.cw / 2), Math.round(t.Y - tr.th - tr.ch + tr.th * 0.55)); }
+      }
+      c.restore();
     };
     const PX = (tx) => (tx + ox) * T, PY = (ty) => (ty + oy) * T;
     const wallH = PY(w.H) - PY(0);

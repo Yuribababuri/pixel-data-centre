@@ -62,7 +62,9 @@ F11 toggles fullscreen and F12 opens dev tools in the desktop app.
   when cloudy, darker in the rain, dark with lightning flashes in a storm, and shadows follow the sun.
 - **Retro pixel style (⚙️ Stats → Graphics):** every frame is snapped to a crisp, vibrant palette with
   ordered dithering instead of smooth gradients, with dark leaves (or posts and wires in town) framing the
-  view outside and hazy scenery in the distance. Toggle it, the depth layers and "Big pixels" in Stats.
+  view outside and hazy scenery in the distance. Trees, pines and bushes are dithered pixel art lit from the
+  top left, woods are dense with layered canopies, grass strands sway in the wind (short when mown), and
+  dark ferns and tall grass frame the bottom of the view. Toggle it, the depth layers and "Big pixels" in Stats.
 - **Garden (🌱 tab):** walk out of the front (or back) door into a fenced garden with trees, flower beds, a path,
   bench, lamppost, bird bath and more. Keys **1–4** pick a tool (hands, hoe, watering can, mower) and **Q**
   picks a seed; press **E** to till, plant, water, weed, harvest, rake leaves or add compost. 8 crops
@@ -104,6 +106,7 @@ F11 toggles fullscreen and F12 opens dev tools in the desktop app.
 | `src/game.js` | Game state, simulation tick, economy, actions, save/load and offline catch-up |
 | `src/world.js` | Random floor-plan generator (rooms, doors, furniture, garden yard) and tile queries |
 | `src/exterior.js` | Building fronts, roofs and yard props for each building type |
+| `src/foliage.js` | Pixel-art trees, pines, bushes and grass strands (shaded with dithering, cached) |
 | `src/heat.js` | Room temperatures, coolers and how heat slows machines |
 | `src/garden.js` | Crops, plots, tools, sheds and how the weather affects the garden |
 | `src/people.js` | Character options, clothes catalogue and the character sprite |
