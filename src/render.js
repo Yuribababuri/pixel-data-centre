@@ -475,8 +475,28 @@
       const X = tx * T - cam.x, Y = ty * T - cam.y, k = tx + ',' + ty, p = o.plots[k];
       if (p) {
         const wetC = SP.mix('#8a5a3c', '#4e2f1f', p.water);
-        F(X + 1, Y + 1, 30, 30, '#3a2418'); F(X + 2, Y + 2, 28, 28, wetC);
-        for (let r = 0; r < 4; r++) { F(X + 3, Y + 5 + r * 7, 26, 2, SP.shade(wetC, -0.25)); F(X + 3, Y + 4 + r * 7, 26, 1, SP.shade(wetC, 0.15)); }
+        // neighbouring plots join into one bed; the outside corners are rounded off
+        const pl = (dx, dy) => !!o.plots[(tx + dx) + ',' + (ty + dy)];
+        const nN = pl(0, -1), nS = pl(0, 1), nW = pl(-1, 0), nE = pl(1, 0);
+        const bed = (inset, rad, col) => {
+          for (let y = 0; y < 32; y++) {
+            if ((!nN && y < inset) || (!nS && y >= 32 - inset)) continue;
+            let l = nW ? 0 : inset, r = nE ? 32 : 32 - inset;
+            const dyTop = !nN ? inset + rad - y : -1, dyBot = !nS ? y - (31 - inset - rad) : -1;
+            const cut = (d) => (d > 0 ? rad - Math.round(Math.sqrt(Math.max(0, rad * rad - d * d))) : 0);
+            if (!nW) l += Math.max(!nN ? cut(dyTop) : 0, !nS ? cut(dyBot) : 0);
+            if (!nE) r -= Math.max(!nN ? cut(dyTop) : 0, !nS ? cut(dyBot) : 0);
+            if (r > l) F(X + l, Y + y, r - l, 1, typeof col === 'function' ? col(y) : col);
+          }
+        };
+        bed(1, 8, '#3a2418');
+        bed(2, 7, (y) => ((y + ty * 32) % 7 === 0 ? SP.shade(wetC, -0.25) : (y + ty * 32) % 7 === 6 ? SP.shade(wetC, 0.15) : wetC));
+        // little soil fillets where beds meet at an inside corner, so there are no sharp notches
+        for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+          if (!pl(dx, 0) || !pl(0, dy) || pl(dx, dy)) continue;
+          const cx = dx < 0 ? X : X + 31, cy = dy < 0 ? Y : Y + 31;
+          for (let k = 1; k <= 3; k++) for (let j = 1; j <= 4 - k; j++) F(cx + dx * k, cy + dy * j, 1, 1, wetC);
+        }
         if (p.compost) for (let i = 0; i < 6; i++) F(X + 4 + hashN(tx, i, 1) * 24, Y + 4 + hashN(ty, i, 2) * 24, 2, 1, '#2b1a10');
         if (p.weeds) for (let i = 0; i < 3; i++) { const wx2 = X + 4 + Math.floor(hashN(tx, ty, i + 9) * 22), wy = Y + 6 + Math.floor(hashN(ty, tx, i + 9) * 18); F(wx2, wy, 1, 5, '#6aa832'); F(wx2 - 2, wy + 1, 2, 1, '#6aa832'); F(wx2 + 1, wy + 2, 2, 1, '#8bc34a'); }
         if (p.water > 0.6) F(X + 6, Y + 26, 6, 1, '#9fc4ff88');
