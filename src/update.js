@@ -1,7 +1,7 @@
 // Update check: asks GitHub for the newest release and compares its version with this one.
 // It only tells you; the download button opens the release page in your browser.
 (function (G) {
-  G.VERSION = '0.2.0'; // keep in step with package.json
+  G.VERSION = '0.3.0'; // keep in step with package.json
   const REPO = 'Yuribababuri/pixel-data-centre';
   const KEY = 'pixel-datacentre-update';
   const U = (G.update = { status: 'idle', latest: null, url: 'https://github.com/' + REPO + '/releases/latest', error: '' });

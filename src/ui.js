@@ -6,7 +6,7 @@
     shopCat: 'cpu', shopBrand: '', coSearch: '', coInd: -1, coPage: 0, picker: null,
     dirty: true, inspDirty: true, pointerDown: false,
   });
-  const TABS = [['build', '🛠️', 'Build'], ['shop', '🛒', 'Parts'], ['inv', '📦', 'Storage'], ['contracts', '📋', 'Jobs'], ['companies', '🏢', 'Clients'], ['research', '🔬', 'Upgrades'], ['garden', '🌱', 'Garden'], ['prestige', '⭐', 'Move'], ['stats', '⚙️', 'Stats']];
+  const TABS = [['build', '🛠️', 'Build'], ['shop', '🛒', 'Parts'], ['inv', '📦', 'Storage'], ['contracts', '📋', 'Jobs'], ['companies', '🏢', 'Clients'], ['research', '🔬', 'Upgrades'], ['garden', '🌱', 'Garden'], ['pets', '🐱', 'Pets'], ['prestige', '⭐', 'Move'], ['stats', '⚙️', 'Stats']];
   const KIND = { c: ['CPU', 'k-cpu'], g: ['GPU', 'k-gpu'], m: ['MIX', 'k-mix'] };
   let S; // game state
 
@@ -640,6 +640,8 @@
       case 'unfit': G.uninstall(S, m, d.cat, +d.i); break;
       case 'goshop': ui.tab = 'shop'; ui.shopCat = d.cat; ui.picker = null; break;
       case 'autofill': { const n = G.autoFill(S, m); G.toast(n ? `Fitted ${n} part${n > 1 ? 's' : ''} from storage` : 'Nothing better in storage'); break; }
+      default: if (G.pets.onAct(S, ui, d)) break;
+        break;
       case 'sellm': { const back = m.rack; G.sellMachine(S, m); ui.selected = back || null; G.toast(m.bays ? 'Rack sold. Its units went to the shelf.' : 'Sold. Its parts went to storage.'); break; }
     }
     ui.dirty = true; ui.inspDirty = true;
@@ -651,7 +653,7 @@
     const typingNow = document.activeElement && document.activeElement.tagName === 'INPUT' && $('#panel').contains(document.activeElement);
     if (!ui.pointerDown && !typingNow && (ui.dirty || (now - lastPanel > 3000 && ui.tab !== 'companies'))) {
       const scroll = $('#panel').scrollTop;
-      const fn = { build: panelBuild, shop: panelShop, inv: panelInv, contracts: panelContracts, companies: panelCompanies, research: panelResearch, garden: panelGarden, prestige: panelPrestige, stats: panelStats }[ui.tab];
+      const fn = { build: panelBuild, shop: panelShop, inv: panelInv, contracts: panelContracts, companies: panelCompanies, research: panelResearch, garden: panelGarden, pets: () => G.pets.panel(S, ui), prestige: panelPrestige, stats: panelStats }[ui.tab];
       $('#panel').innerHTML = fn();
       if (ui.tab === 'companies') renderCompanyList();
       $('#panel').scrollTop = scroll;

@@ -11,6 +11,7 @@
   const fresh = !S;
   if (!S) S = G.newState();
   G.prefs.apply(S);
+  G.pets.ensure(S);
   G.state = () => S;
   document.body.classList.add('playing');
 
@@ -26,7 +27,7 @@
   G.onResize();
 
   // ---------------------------------------------------------------- welcome / character creator
-  const howTo = `<p>🚶 <b>WASD / arrows</b> to walk, <b>Shift</b> to run.<br>✋ <b>F / Space</b> picks up and puts down machines and furniture.<br>🔍 <b>E</b> opens a machine (or pokes at furniture).</p>
+  const howTo = `<p>🚶 <b>WASD / arrows</b> to walk, <b>Shift</b> to sprint.<br>✋ <b>F / Space</b> picks up and puts down machines and furniture, or drag them with the mouse.<br>🔍 <b>E</b> or left click opens a machine. <b>Right click</b> anything for options.</p>
     <p>📋 Take jobs from companies, 🛒 buy parts, 🛠️ build more machines, ⭐ move to bigger buildings.</p>`;
   G.onCreatorDone = () => G.modal(`<h2>Welcome, ${G.esc(S.player.name || 'boss')}!</h2><p>Your data centre starts in a cosy little house with one Mini PC.</p>${howTo}<div class="row end"><button class="btn" data-act="welcome">Start!</button></div>`);
   if (fresh) G.player.openCreator(S, true);
@@ -72,14 +73,7 @@
 
   // ---------------------------------------------------------------- mouse: click a machine to open it
   const ui = G.ui;
-  cv.addEventListener('pointerdown', (e) => {
-    const p = G.render.toWorld(e.clientX, e.clientY);
-    const hit = G.world.view(S, () => G.world.objectAtPt(S, p.x / G.TILE, p.y / G.TILE));
-    if (hit && hit.t === 'm') { ui.selected = hit.o.id; ui.picker = null; }
-    else { ui.selected = null; ui.picker = null; }
-    ui.inspDirty = true;
-  });
-  cv.addEventListener('contextmenu', (e) => e.preventDefault());
+  G.mouse.bind(S, cv);
   window.addEventListener('keydown', (e) => {
     if ((e.key === 'm' || e.key === 'M') && !(document.activeElement && ['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName))) { const m = G.audio.toggleMute(); G.toast(m ? '🔇 Sound muted (M to unmute)' : '🔊 Sound on'); ui.dirty = true; }
     if (e.key === 'Escape' && document.getElementById('modal').classList.contains('hidden') && !ui.selected && !ui.picker && !S.player.carry) { document.getElementById('menuBtn').click(); return; }
@@ -108,6 +102,7 @@
     else if (t && t.t === 'm') h = `${G.chassisById[t.o.type].name} · <b>E</b> Open · <b>F</b> Pick up`;
     else if (t && G.coolerById && G.coolerById[t.o.kind]) h = `${G.DECOR[t.o.kind].name} T${(t.o.tier || 0) + 1} · cools ${G.fmt(G.heat.coolerCap(t.o) / 1000, 1)} kW · <b>E</b> ×2 Sell · <b>F</b> Pick up`;
     else if (t) h = `${G.DECOR[t.o.kind].name} · <b>E</b> Use · <b>F</b> Pick up`;
+    else if (ui.pettarget) h = `${G.esc(ui.pettarget.name)} · <b>E</b> Pet · <b>Right click</b> feed or play`;
     else if (ui.gtarget) h = ui.gtarget.act === 'look' ? G.esc(ui.gtarget.label) : `<b>E</b> ${G.esc(ui.gtarget.label)}`;
     const wld = G.world.get(S), outsideHouse = wld.cottage && p.where === 'out' && G.world.inFootprint(wld, Math.floor(p.x / G.TILE), Math.floor((p.y - 4) / G.TILE));
     const st = G.player.standTile(p), rm = outsideHouse ? null : G.world.room(wld, st.x, st.y);
@@ -116,7 +111,7 @@
     updateToolbar(wld.site.garden && (rn === 'Garden' || !!sh));
     const zone = G.heat && !outsideHouse ? G.heat.zoneAt(S, wld, st.x, st.y) : null, tz = zone ? G.heat.temp(S, zone) : null;
     const rl = rn ? `${rn}${tz != null ? ` <span class="${tz > 32 ? 'bad' : tz > 27 ? 'warn' : tz < 16 ? 'cold' : 'dim'}">🌡 ${Math.round(tz)}°C</span>` : ''}` : '';
-    if (rl && rl !== lastRoom) { controls.innerHTML = `📍 ${rl}<br><span>WASD walk · Shift run · E use · F carry</span>`; lastRoom = rl; }
+    if (rl && rl !== lastRoom) { controls.innerHTML = `📍 ${rl}<br><span>WASD walk · Shift sprint · E use · F carry · Right click options</span>`; lastRoom = rl; }
     if (h !== lastPrompt) { prompt.innerHTML = h; prompt.classList.toggle('hidden', !h); lastPrompt = h; }
   }
 
@@ -156,6 +151,8 @@
     }
 
     G.player.update(S, real);
+    G.mouse.frame();
+    G.pets.update(S, real);
     if (G.garden) { for (const msg of G.garden.events.splice(0)) G.toast(msg); if (G.garden.ripeNow) { G.garden.ripeNow = false; } }
     G.audio.update(S, now / 1000, real, G._stats);
     G.render.draw(S, ui, G._stats, now / 1000);

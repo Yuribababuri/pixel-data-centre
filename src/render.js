@@ -33,6 +33,7 @@
     setTimeout(() => el.remove(), ms);
   }
   R.spawnFloater = (m, text, color) => { const c = G.chassisById[m.type]; domText((m.x + c.w / 2) * T, m.y * T - 30, text, 'floater', color, 1600); };
+  R.sayAt = (x, y, text) => domText(x, y, text, 'bubble', null, 2200);
   R.say = (s, text) => domText(s.player.x, s.player.y - 50, text, 'bubble', null, 2600);
 
   // ---------------------------------------------------------------- static layer (floors, walls)
@@ -882,8 +883,9 @@
     // y-sorted objects
     const items = [];
     for (const m of s.machines) if (!m.carried && !m.rack && shown(m)) { const c = G.chassisById[m.type]; items.push({ by: (m.y + c.h) * T, t: 'm', o: m }); }
-    for (const d of s.decor) if (!(p.carry && p.carry.id === d.id) && d.x != null && shown(d)) { const D = G.DECOR[d.kind]; items.push({ by: (d.y + D.h) * T, t: 'd', o: d }); }
+    for (const d of s.decor) if (!d.carried && !(p.carry && p.carry.id === d.id) && d.x != null && shown(d)) { const D = G.DECOR[d.kind]; items.push({ by: (d.y + D.h) * T, t: 'd', o: d }); }
     items.push({ by: p.y + 1, t: 'p' });
+    for (const pet of s.pets || []) if (pet.site === s.siteId && shown({ x: pet.x / T, y: (pet.y - 4) / T })) items.push({ by: pet.y + (pet.on ? 4 : 0), t: 'pet', o: pet });
     if (shown({ x: cat.x / T, y: (cat.y - 4) / T })) items.push({ by: cat.y + 1, t: 'c' });
     const snowy = (s.outdoor && s.outdoor.snow > 0.3) || w.scene === 'arctic';
     if (OUT) items.push({ by: w.H * T, t: 'cottage' });
@@ -910,6 +912,7 @@
       else if (it.t === 'cottage') { const pic = G.EXT.cottage(w, snowy); ctx.drawImage(pic.cv, Math.round(pic.x - cam.x), Math.round(pic.y - cam.y)); cottageSmoke(pic, time); }
       else if (it.t === 'crop') { const sp = SP.crop(it.o.crop, it.o.dead ? -1 : Math.min(3, Math.floor(it.o.g * 3.999)), it.o.hp < 0.6); const sway = Math.round(Math.sin(time * 2 + it.x) * ((WX().wind || 0) * 1.5)); ctx.drawImage(sp.cv, Math.round(it.x * T + (T - sp.cv.width) / 2 - cam.x + sway), Math.round((it.y + 1) * T - 4 - sp.cv.height - cam.y)); if (it.o.g >= 1 && !it.o.dead && Math.floor(time * 2) % 2) { ctx.fillStyle = '#fff3c4'; ctx.fillRect(Math.round(it.x * T + 26 - cam.x), Math.round(it.y * T + 2 - cam.y), 2, 2); } }
       else if (it.t === 'p') drawPlayer(s, time);
+      else if (it.t === 'pet') G.pets.draw(ctx, cam, it.o, time);
       else {
         const sp = SP.cat(cat.dir, cat.wait > 0 ? 0 : Math.floor(time * 8) % 2);
         ctx.fillStyle = 'rgba(20,10,40,0.22)'; ctx.fillRect(Math.round(cat.x - 7 - cam.x), Math.round(cat.y - 2 - cam.y), 14, 3);
@@ -940,8 +943,13 @@
       bracket(tgt.o.x * T, tgt.o.y * T, fw * T, fh * T, '#ffe066', time);
     }
     if (ui.gtarget && !p.carry) bracket(ui.gtarget.x * T + 2, ui.gtarget.y * T + 2, T - 4, T - 4, ui.gtarget.act === 'look' ? '#ffffff88' : '#7dff9b', time);
-    if (p.carry && ui.ghost) {
+    if ((p.carry || (ui.ghost && ui.ghost.mouse)) && ui.ghost) {
       const g = ui.ghost;
+      // dragging with the mouse: show the thing itself, see-through, where it will land
+      if (g.mouse && g.o) {
+        if (g.t === 'm') drawSprite(SP.machine(g.o.type, g.o.color || G.chassisById[g.o.type].color), g.x * T, g.y * T, g.w * T, g.h * T, 'idle', time, 0.7);
+        else drawSprite(SP.decor(g.o.kind), g.x * T, g.y * T, g.w * T, g.h * T, 'run', time, 0.7);
+      }
       if (g.fine) { // faint snap grid around the spot, so you can see where it will land
         const N = G.SNAP, H2 = T / N, cx = Math.round(g.x * N), cy = Math.round(g.y * N), R = N + 2;
         for (let j = -R; j <= g.h * N + R; j++) for (let i = -R; i <= g.w * N + R; i++) {
@@ -1220,6 +1228,13 @@
     ctx.fillStyle = 'rgba(20,10,40,0.28)';
     ctx.beginPath(); ctx.ellipse(p.x - cam.x, p.y - 1 - cam.y, 9, 3.5, 0, 0, Math.PI * 2); ctx.fill();
     ctx.drawImage(sp.cv, x, y);
+    // stamina bar while sprinting or getting your breath back
+    if (p.stamina != null && p.stamina < 0.999) {
+      const bx = Math.round(p.x - 12 - cam.x), by = Math.round(p.y - 50 - cam.y);
+      ctx.fillStyle = '#1b1130'; ctx.fillRect(bx - 1, by - 1, 26, 5);
+      ctx.fillStyle = p.tired ? '#ff7b7b' : p.stamina < 0.3 ? '#ffb84d' : '#7dff9b';
+      ctx.fillRect(bx, by, Math.round(24 * p.stamina), 3);
+    }
     if (p.carry) {
       const ob = p.carry.t === 'm' ? s.machines.find((m) => m.id === p.carry.id) : s.decor.find((d) => d.id === p.carry.id);
       if (ob) {

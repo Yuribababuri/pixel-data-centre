@@ -58,7 +58,7 @@
       gpu: 1 + lv(s, 'gpuopt') * 0.05,
       cool: (1 + lv(s, 'airflow') * 0.08) * (G.weather ? G.weather.coolMult() : 1),
       price: Math.pow(0.97, lv(s, 'bulk')),
-      pay: (1 + lv(s, 'negotiate') * 0.05) * (1 + lv(s, 'sales') * 0.02) * (1 + s.stars * 0.1) * (1 + b * 0.25) * (G.bld(s).pay || 1) * (1 + 0.03 * (G.garden ? G.garden.tidy : 0)),
+      pay: (1 + lv(s, 'negotiate') * 0.05) * (1 + lv(s, 'sales') * 0.02) * (1 + s.stars * 0.1) * (1 + b * 0.25) * (G.bld(s).pay || 1) * (1 + 0.03 * (G.garden ? G.garden.tidy : 0)) * (1 + (G.pets ? G.pets.payBonus(s) : 0)),
       power: Math.pow(0.96, lv(s, 'green')),
       night: 0.6 * Math.pow(0.95, lv(s, 'nightshift')),
       ocHeat: 1 - lv(s, 'ocsafety') * 0.06,
@@ -656,6 +656,7 @@
         s.v = Math.max(s.v, 2);
       }
       if (!s.spareUnits) s.spareUnits = [];
+      if (G.pets) G.pets.ensure(s);
       if (!saved.outdoor) s.outdoor = null;
       if (!saved.garden) s.garden = null;
       if (G.garden) G.garden.ensure(s);
@@ -705,6 +706,7 @@
     if (away < 30) return null;
     const before = s.money, jobsBefore = s.stats.jobsDone;
     const step = away > 3600 ? 5 : 2;
+    if (G.pets) G.pets.catchUp(s, away);
     let t = 0;
     while (t < away) { const d = Math.min(step, away - t); G.tick(s, d, true); t += d; }
     return { away, earned: s.money - before, jobs: s.stats.jobsDone - jobsBefore };

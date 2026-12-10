@@ -115,6 +115,9 @@
       case 'bad': tone('square', 180, 180, 0.12, 0.05); tone('square', 140, 140, 0.15, 0.05, null, 0.12); break;
       case 'step': burst(0.05, 0.05 * v, 'lowpass', 380, 1); break;
       case 'slot': burst(0.05, 0.25, 'bandpass', 2200, 3); tone('square', 700, 700, 0.04, 0.05, null, 0.05); break;
+      case 'meow': tone('triangle', 620, 980, 0.14, 0.07 * v); tone('triangle', 980, 520, 0.28, 0.07 * v, null, 0.13); break;
+      case 'purr': for (let i = 0; i < 6; i++) burst(0.12, 0.09 * v, 'lowpass', 140, 1, null, i * 0.16); break;
+      case 'squeak': tone('square', 1800, 2400, 0.05, 0.04 * v); tone('square', 2200, 1700, 0.06, 0.04 * v, null, 0.09); break;
       case 'unlock': [523, 659, 784, 1047].forEach((f, i) => tone('square', f, f, 0.12, 0.06, null, i * 0.08)); break;
     }
   };

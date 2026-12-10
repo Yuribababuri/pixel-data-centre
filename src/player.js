@@ -15,7 +15,7 @@
     const k = e.key.toLowerCase();
     if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
     if (!e.repeat && (k === 'e' || k === 'enter')) P.interact(S);
-    if (!e.repeat && (k === 'f' || k === ' ')) P.carryToggle(S);
+    if (!e.repeat && (k === 'f' || k === ' ') && !G.mouse.move) P.carryToggle(S);
     if (!e.repeat && S.garden) {
       const tool = G.TOOLS.find((t) => t.key === k);
       if (tool) { S.garden.tool = tool.id; G.ui.dirty = true; G.audio && G.audio.sfx('click'); }
@@ -73,13 +73,19 @@
     if (keys.has('s') || keys.has('arrowdown')) dy += 1;
     if (keys.has('a') || keys.has('arrowleft')) dx -= 1;
     if (keys.has('d') || keys.has('arrowright')) dx += 1;
-    p.running = keys.has('shift');
     p.moving = !!(dx || dy);
+    // sprint: 1.5x speed for a few seconds, then you need a breather (the bar above your head)
+    if (p.stamina == null) p.stamina = 1;
+    if (p.stamina <= 0) p.tired = true;
+    if (p.tired && p.stamina >= 0.35) p.tired = false;
+    p.running = keys.has('shift') && p.moving && !p.tired;
+    if (p.running) { p.stamina = Math.max(0, p.stamina - dt / 4); p.restT = 0; }
+    else { p.restT = (p.restT || 0) + dt; if (p.restT > 0.6) p.stamina = Math.min(1, p.stamina + dt / (p.moving ? 6 : 3.5)); }
     if (p.moving) {
       if (Math.abs(dx) > Math.abs(dy) || (dx && dy && (p.dir === 'left' || p.dir === 'right'))) p.dir = dx > 0 ? 'right' : 'left';
       else p.dir = dy > 0 ? 'down' : 'up';
       if (dx && dy) { dx *= 0.7071; dy *= 0.7071; }
-      const sp = (p.running ? 165 : 100) * dt;
+      const sp = (p.running ? 150 : 100) * dt;
       const ox = p.x, oy = p.y, nx = p.x + dx * sp, ny = p.y + dy * sp;
       if (!blocked(s, w, nx, p.y)) p.x = nx;
       else if (dx) { // slide around corners
@@ -95,7 +101,8 @@
     // aim at what's just in front of your feet (objects can sit on half tiles)
     const dd = DIRS[p.dir], ax = p.x / T + dd[0] * 0.6, ay = (p.y - 4) / T + dd[1] * 0.6;
     ui.target = p.carry ? null : G.world.objectAt(s, ax - 0.25, ay - 0.25, null, 0.5, 0.5) || G.world.objectAt(s, f.x, f.y);
-    ui.gtarget = !p.carry && !ui.target && G.garden ? G.garden.targetAt(s, f.x, f.y) : null;
+    ui.pettarget = !p.carry && !ui.target ? G.pets.at(s, p.x + dd[0] * 20, p.y - 6 + dd[1] * 16) : null;
+    ui.gtarget = !p.carry && !ui.target && !ui.pettarget && G.garden ? G.garden.targetAt(s, f.x, f.y) : null;
     if (G.garden) G.garden.mowUnder(s);
     if (p.carry && p.carry.t === 'shed') {
       // placing a new shed: the door ends up facing you
@@ -120,19 +127,21 @@
       const fx0 = (p.x - HW) / T, fx1 = (p.x + HW) / T, fy0 = (p.y - 6) / T, fy1 = (p.y - 1) / T;
       const hitsMe = fx0 < x + z.w && fx1 > x && fy0 < y + z.h && fy1 > y;
       ui.ghost = { x, y, w: z.w, h: z.h, ok: !hitsMe && G.world.canPlace(s, z.w, z.h, x, y, o), fine: true };
-    } else ui.ghost = null;
+    } else if (!G.mouse.move) ui.ghost = null;
   }
 
 
   P.interact = function (s) {
     const t = G.ui.target;
     if (s.player.carry) { P.carryToggle(s); return; }
+    if (!t && G.ui.pettarget) { G.pets.pet(s, G.ui.pettarget); G.ui.dirty = true; return; }
     if (!t) { if (G.ui.gtarget && G.ui.gtarget.act !== 'look') { G.garden.act(s, G.ui.gtarget); G.ui.dirty = true; } return; }
     if (t.t === 'd' && G.coolerById && G.coolerById[t.o.kind]) {
       const now = performance.now();
       if (t.o._arm && now - t.o._arm < 2500) { const v = G.heat.sellCooler(s, t.o); G.audio.sfx('cash'); G.toast(`Sold the ${G.DECOR[t.o.kind].name} for ${G.money(v)}.`); G.ui.dirty = true; return; }
       t.o._arm = now; G.render.say(s, 'Press E again to sell it.'); return;
     }
+    if (t.t === 'd' && G.pets.useDecor(s, t.o)) { G.ui.dirty = true; return; }
     if (t.t === 'd' && G.garden && G.garden.useDecor(s, t.o)) { G.ui.dirty = true; return; }
     if (t.t === 'm') { G.ui.selected = t.o.id; G.ui.picker = null; G.ui.inspDirty = true; return; }
     const D = G.DECOR[t.o.kind];

@@ -27,6 +27,18 @@ F11 toggles fullscreen and F12 opens dev tools in the desktop app.
   every save (play, delete, or import save text as a new slot), **Settings** has sound, graphics, full
   screen and interface colours (shared by all saves), and **Exit Game** closes the app. In game, press
   **Esc** or the ☰ button for Resume, Save now, Main menu and Exit game. Arrow keys and Enter work in the menus.
+- **Mouse:** left click a machine to see its parts, right click anything for a menu (see parts, use, move, sell,
+  or pet/feed/play with a cat). Drag machines and furniture with the mouse, or pick **Move**: they follow the
+  pointer on the quarter-tile grid; left click to put down, right click or Esc to cancel.
+- **Sprint:** hold **Shift** for 1.5× speed. A stamina bar shows over your head; when it runs out you need a
+  short breather before you can sprint again.
+- **Cats (🐱 Pets tab):** adopt from the shelter (new cats every in-game day) or buy from breeders of the 20 most
+  common breeds, each with its own coats. Buy kibble, wet food, fish and treats, toys (mouse, yarn, feather wand,
+  laser pointer) and cat furniture (food bowl, bed, scratching post, cat tree). Cats wander, nap in beds, eat from
+  bowls by themselves (even while you're away), climb cat trees and come to say hello. Pet, feed and play with
+  them by right clicking or pressing **E**. Each happy cat adds +2% job pay (up to +10%).
+- **Characters** are drawn in a shaded pixel-art style: slimmer heads, longer legs, light from the top left,
+  hair strands and outlines in a deep shade of each colour.
 - **Updates:** on start the game checks the GitHub releases page for a newer version (Settings → Updates has
   Check now and an on/off switch). If one is out, the menu shows a banner and Download opens the release page in
   your browser. Saves are kept by Windows per app, so a new exe picks them straight up.
@@ -136,6 +148,8 @@ F11 toggles fullscreen and F12 opens dev tools in the desktop app.
 | `src/player.js` | Walking, interacting, carrying things, and the character creator |
 | `src/render.js` | Camera, floors and walls, y-sorted sprites, day/night sky and lighting |
 | `src/ui.js` | Side panel tabs, machine inspector, toasts and dialogs |
+| `src/mouse.js` | Mouse controls: click, right-click menu and dragging things |
+| `src/pets.js` | Cats: breeds, shop, behaviour, sprites and the Pets tab |
 | `src/update.js` | Version number and the GitHub release check |
 | `src/menu.js` | Start menu, save slots list, settings and the live data-centre scene behind it |
 | `src/main.js` | Boot, main loop and mouse input |

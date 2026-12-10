@@ -121,15 +121,94 @@
     { s: 7, w: 5, h: 5 }, // athletic
   ];
   SP.personLayout = function (look) {
-    const legLen = [4, 6, 8][look.height ?? 1];
+    const legLen = [6, 8, 10][look.height ?? 1];
     const hipY = 40 - legLen, tTop = hipY - 9, hTop = tTop - 15;
     return { legLen, hipY, tTop, hTop };
   };
   const INK = '#2b1e2e';
 
+  // ---------------------------------------------------------------- shaded pixel-art finish
+  // The body is drawn in flat colours, then this pass gives it the look of hand-shaded pixel art:
+  // light from the top left, darker right and lower edges, a dark line where two big areas meet
+  // (hair over forehead, shirt over trousers), strands in the hair and coloured outlines that are a
+  // deep shade of whatever they wrap, instead of one flat ink colour.
+  const rgb = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+  function stylize(cv, look) {
+    const ctx = cv.getContext('2d'), W = cv.width, H = cv.height;
+    const img = ctx.getImageData(0, 0, W, H), d = img.data, src = new Uint8ClampedArray(d);
+    const OUTC = rgb('#1b1130'), INKC = rgb(INK);
+    const isOut = (i) => src[i + 3] >= 228 && src[i + 3] <= 242; // make() draws outlines at alpha 235
+    const out = new Uint8Array(W * H), op = new Uint8Array(W * H), K = new Int32Array(W * H);
+    for (let p = 0; p < W * H; p++) { const i = p * 4; if (isOut(i)) out[p] = 1; else if (src[i + 3] > 120) { op[p] = 1; K[p] = (src[i] << 16) | (src[i + 1] << 8) | src[i + 2]; } }
+    const solid = (x, y) => x >= 0 && y >= 0 && x < W && y < H && op[y * W + x];
+    const count = new Map();
+    for (let p = 0; p < W * H; p++) if (op[p]) count.set(K[p], (count.get(K[p]) || 0) + 1);
+    const hairBase = G.LOOK.hair[look.hair], skinBase = G.LOOK.skin[look.skin];
+    const keyOf = (h) => { const c = rgb(h); return (c[0] << 16) | (c[1] << 8) | c[2]; };
+    const hairSet = new Set([hairBase, L(hairBase, -0.25), L(hairBase, 0.28)].map(keyOf));
+    const skinKey = keyOf(skinBase);
+    const inkKey = (INKC[0] << 16) | (INKC[1] << 8) | INKC[2];
+    const dist = (a, b) => Math.abs((a >> 16) - (b >> 16)) + Math.abs(((a >> 8) & 255) - ((b >> 8) & 255)) + Math.abs((a & 255) - (b & 255));
+    const similar = (a, b) => a === b || dist(a, b) < 40;
+    // horizontal and vertical runs of similar colour, so each area gets lit on its top-left and shaded bottom-right
+    const runX = new Int16Array(W * H), lenX = new Int16Array(W * H), runY = new Int16Array(W * H), lenY = new Int16Array(W * H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W;) {
+      const p = y * W + x; if (!op[p]) { x++; continue; }
+      let e = x; while (e + 1 < W && op[p + e + 1 - x] && similar(K[p + e + 1 - x], K[p])) e++;
+      for (let k = x; k <= e; k++) { runX[y * W + k] = k - x; lenX[y * W + k] = e - x + 1; }
+      x = e + 1;
+    }
+    for (let x = 0; x < W; x++) for (let y = 0; y < H;) {
+      const p = y * W + x; if (!op[p]) { y++; continue; }
+      let e = y; while (e + 1 < H && op[(e + 1) * W + x] && similar(K[(e + 1) * W + x], K[p])) e++;
+      for (let k = y; k <= e; k++) { runY[k * W + x] = k - y; lenY[k * W + x] = e - y + 1; }
+      y = e + 1;
+    }
+    const tone = (i, amt) => {
+      if (amt > 0) { d[i] += (255 - d[i]) * amt; d[i + 1] += (250 - d[i + 1]) * amt; d[i + 2] += (225 - d[i + 2]) * amt; } // warm light
+      else { const k = -amt; d[i] += (40 - d[i]) * k; d[i + 1] += (18 - d[i + 1]) * k; d[i + 2] += (60 - d[i + 2]) * k; } // cool purple shade
+    };
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const p = y * W + x, i = p * 4;
+      if (!op[p]) continue;
+      const k = K[p];
+      if (k === inkKey || (count.get(k) || 0) < 4) continue; // eyes, mouths and tiny details stay crisp
+      const hairPx = hairSet.has(k), skinPx = k === skinKey;
+      let amt = 0;
+      const lx = lenX[p], rx = runX[p], ly = lenY[p], ry = runY[p];
+      if (lx >= 4) { if (rx === 0) amt += 0.12; else if (rx === lx - 1) amt -= 0.26; else if (rx === lx - 2 && lx >= 7) amt -= 0.12; }
+      if (ly >= 4) { if (ry === 0) amt += 0.1; else if (ry === ly - 1) amt -= 0.16; }
+      // a dark seam under a different large area (hair over the forehead, a top over trousers)
+      const up = solid(x, y - 1) ? K[p - W] : -1;
+      if (up >= 0 && !similar(up, k) && dist(up, k) > 70 && (count.get(up) || 0) > 10 && (count.get(k) || 0) > 10 && up !== inkKey) amt -= skinPx ? 0.22 : 0.3;
+      if (hairPx) {
+        if (ry > 0 && (x + (y >> 2)) % 3 === 0) amt -= 0.2; // strands
+        else if (ry > 0 && (x + (y >> 2)) % 3 === 1 && ry < 5) amt += 0.08;
+        if (ry <= 1 && (x % 5 === 1 || x % 5 === 2)) amt += 0.2; // shine along the top
+      }
+      if (amt) tone(i, Math.max(-0.5, Math.min(0.32, amt)));
+    }
+    // coloured outline: a deep shade of whatever it wraps
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const p = y * W + x, i = p * 4;
+      if (!out[p]) continue;
+      let best = -1, bn = 0;
+      for (const [dx, dy] of [[0, -1], [-1, 0], [1, 0], [0, 1]]) if (solid(x + dx, y + dy)) { const q = (y + dy) * W + x + dx; const n = count.get(K[q]) || 0; if (n > bn) { bn = n; best = q * 4; } }
+      if (best < 0) continue;
+      const f = 0.72;
+      d[i] = src[best] * (1 - f) + 34 * f; d[i + 1] = src[best + 1] * (1 - f) + 16 * f; d[i + 2] = src[best + 2] * (1 - f) + 30 * f; d[i + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+  }
+  SP.person = function (lookIn, dir, frame) {
+    const sp = personRaw(lookIn, dir, frame);
+    if (!sp._styled) { sp._styled = true; try { stylize(sp.cv, lookIn.lv === 2 ? lookIn : G.fixLook(lookIn)); } catch (e) { console.warn(e); } }
+    return sp;
+  };
+
   // 26x44 soft chibi. dir: down/up/left/right, frame: 0 idle, 1-4 a walk cycle
   // (1 and 3: feet planted wide apart, 2 and 4: passing, body up a pixel and the swinging foot lifted)
-  SP.person = function (lookIn, dir, frame) {
+  const personRaw = function (lookIn, dir, frame) {
     const look = lookIn.lv === 2 ? lookIn : G.fixLook(lookIn);
     const key = `p2-${JSON.stringify(look)}-${dir}-${frame}`;
     return make(key, 26, 44, (c) => {
@@ -152,8 +231,16 @@
       const tc = T.cut, bc = B.cut, scut = S.cut, hat = HT.cut, acc = AC.cut;
       const hs = LK.hairStyle[look.hairStyle], es = LK.eyeStyle[look.eyeStyle], fc = LK.face[look.face], fh = LK.facial[look.facial];
 
-      const px = (x, y, col) => { if (!col) return; c.fillStyle = col; c.fillRect(x, y, 1, 1); };
-      const R = (x, y, w, h, col) => { if (!col || w <= 0 || h <= 0) return; c.fillStyle = col; c.fillRect(x, y, w, h); };
+      // SQ: the head, hair and hats are drawn one pixel narrower on each side, so heads sit in proportion
+      // with the body (the old chibi heads were much wider than the shoulders)
+      let SQ = false;
+      const sq = (x) => (x <= 12 ? x + 1 : x - 1);
+      const px = (x, y, col) => { if (!col) return; if (SQ) x = sq(x); c.fillStyle = col; c.fillRect(x, y, 1, 1); };
+      const R = (x, y, w, h, col) => {
+        if (!col || w <= 0 || h <= 0) return;
+        if (SQ) { const a = sq(x), b = sq(x + w - 1); x = Math.min(a, b); w = Math.abs(b - a) + 1; }
+        c.fillStyle = col; c.fillRect(x, y, w, h);
+      };
       const span = (y, x0, x1, col) => { for (let x = x0; x <= x1; x++) px(x, y, typeof col === 'function' ? col(x, y) : col); };
       // rounded blob (superellipse); n < 2 is pointy, 2 is an ellipse, higher is squarer
       const blob = (cx, cy, rx, ry, col, n, y0, y1) => {
@@ -207,10 +294,13 @@
       // ---------------- things behind the body
       if (acc === 'cape' && !back) { R(13 - sh.s - 1, tTop + 1, sh.s * 2 + 2, hipY - tTop + 4, L(ac, -0.25)); }
       if (acc === 'backpack' && !back) { if (side) R(4, tTop + 1, 4, 7, ac); else { R(13 - sh.s - 1, tTop + 1, 1, 6, L(ac, -0.3)); R(12 + sh.s + 1, tTop + 1, 1, 6, L(ac, -0.3)); } }
+      SQ = true;
       if (!back && (hs === 'long' || hs === 'curly')) blob(CX + (side ? -2 : 0), hTop + 12, side ? 7 : 9, 9, hairD, 2.2, hTop + 8, tTop + 6);
       if (hs === 'afro' && !back) blob(CX + (side ? -1 : 0), hTop + 7, 11, 8.5, hair, 2.1);
       if (hs === 'pigtails' && !back) { const pg = (x) => { blob(x, hTop + 11, 2.5, 4.5, hair, 2); px(Math.round(x) - 1, hTop + 8, hairL); }; if (side) pg(5); else { pg(3.5); pg(21.5); } R(side ? 4 : 2, hTop + 6, side ? 3 : 3, 1, top2); if (!side) R(21, hTop + 6, 3, 1, top2); }
       if (hs === 'ponytail' && side) { blob(4.5, hTop + 9, 2.5, 6, hair, 2); px(4, hTop + 4, '#ff7b9c'); px(5, hTop + 4, '#ff7b9c'); }
+
+      SQ = false;
 
       // ---------------- legs & shoes
       const lift = (k) => (front || back ? Math.max(0, k * swing) : 0);
@@ -366,6 +456,7 @@
       if (!side) { const a = front || back ? Math.sign(swing) : 0; arm(Math.round(CX - hwAt(2)) - 3, tTop + 1 - a); arm(Math.round(CX + hwAt(2)), tTop + 1 + a); }
 
       // ---------------- head
+      SQ = true;
       const jawN = gender === 1 ? 3.2 : gender === 0 ? 2.2 : 2.6;
       blob(CX, hTop + 8, 8, 8, skin, 2.9, hTop, hTop + 7);
       blob(CX, hTop + 7.5, 8, 8, skin, jawN, hTop + 8, hTop + 15);
@@ -482,6 +573,7 @@
         if (acc === 'face mask') { if (side) blob(17, ey + 5, 3.5, 2.5, ac, 2.6); else { blob(CX, ey + 5, 5.5, 2.5, ac, 2.6); span(ey + 3, 4, 7, L(ac, -0.2)); span(ey + 3, 18, 21, L(ac, -0.2)); } }
       }
       if (acc === 'earrings' && !back) { const g = AC.pat === 'two-tone' ? ac : '#ffd166'; if (side) { px(9, hTop + 11, g); px(9, hTop + 12, g); } else { px(4, hTop + 11, g); px(4, hTop + 12, g); px(21, hTop + 11, g); px(21, hTop + 12, g); } }
+      SQ = false;
       if (acc === 'scarf' || acc === 'bandana') {
         const sc = (x, y) => (AC.pat === 'striped' && x % 3 === 0 ? L(ac, 0.4) : AC.pat === 'two-tone' && y > tTop ? L(ac, -0.25) : AC.pat === 'sparkly' && (x + y) % 4 === 0 ? '#fff3c4' : ac);
         const hw = hwAt(0) + 1;
@@ -491,6 +583,7 @@
       }
 
       // ---------------- hats
+      SQ = true;
       const hD = L(hc, -0.25), hL = L(hc, 0.3);
       const hpat = (x, y) => (HT.pat === 'striped' && (y & 1) ? hL : HT.pat === 'two-tone' && y >= hTop + 1 ? hD : hc);
       const badge = (x, y) => { if (HT.pat === 'badge' && !back) { px(x, y, '#ffd166'); px(x + 1, y, '#ffd166'); px(x, y + 1, '#ffd166'); px(x + 1, y + 1, '#f4f4f8'); } };
