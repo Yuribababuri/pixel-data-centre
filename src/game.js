@@ -97,7 +97,9 @@
       }
     }
     const parent = G.parentOf(s, m, byId);
-    if (G.garden) st.cool *= G.garden.shedCool(s, parent || m);
+    // the room's temperature: hot rooms make every cooler less effective
+    st.roomT = G.heat ? G.heat.machineTemp(s, m, byId) : 21;
+    st.cool *= G.heat ? G.heat.factor(st.roomT) : 1;
     st.status = 'ok';
     if (m.carried || (parent && parent.carried)) st.status = 'Being carried';
     else if (!st.count.cpu) st.status = 'Needs a CPU';
@@ -130,6 +132,7 @@
       }
       const parent = m.rack ? byId.get(m.rack) : null;
       if (parent && parent.cluster) continue;
+      if (m.role === 'manager') continue; // managers run a team instead of taking jobs
       out.push({ id: m.id, obj: m, st: stats.get(m.id) });
     }
     return out;
@@ -147,6 +150,37 @@
   G.partPrice = (s, p, M) => p.price * (M || G.mults(s)).price;
   G.chassisPrice = (s, ch, M) => ch.price * (M || G.mults(s)).price;
   G.repMult = (s, cid) => 1 + Math.min(100, s.rep[cid] || 0) * 0.005;
+
+  // ---------------------------------------------------------------- manager PCs
+  // A manager PC doesn't crunch jobs itself. It runs a team of PCs (or linked racks): it picks up jobs
+  // for them automatically (best paying first) and makes them a bit faster. More CPU and RAM let it manage
+  // a bigger team and think faster; levels add team size, speed and pickier job choice.
+  G.MGR_MAX = 10;
+  G.managers = (s) => s.machines.filter((m) => m.role === 'manager' && !G.isFrame(m));
+  G.mgrCap = (s, m, st) => { st = st || G.machineStats(s, m); return st.status !== 'ok' ? 0 : 2 + (m.mlv || 1) * 2 + Math.floor(st.gb / 16) + Math.floor(Math.log2(1 + st.cpu / 10)); };
+  G.mgrBonus = (m) => 0.03 * (m.mlv || 1);
+  G.mgrUpPrice = (s, m) => 400 * Math.pow(2.6, m.mlv || 1) * G.mults(s).price;
+  G.team = (s, m) => s.machines.filter((x) => x.mgr === m.id);
+  G.setRole = function (s, m, role) {
+    if (G.isFrame(m) || (m.rack && G.parentOf(s, m) && G.parentOf(s, m).cluster)) return false;
+    if (role === 'manager') { m.role = 'manager'; m.mlv = m.mlv || 1; if (m.auto == null) m.auto = true; m.job = null; delete m.mgr; for (const x of s.machines) if (x.mgr === m.id && x === m) delete x.mgr; }
+    else { delete m.role; for (const x of s.machines) if (x.mgr === m.id) delete x.mgr; }
+    return true;
+  };
+  G.assignTo = function (s, worker, mgr) {
+    if (!mgr) { delete worker.mgr; return true; }
+    if (worker === mgr || worker.role === 'manager' || mgr.role !== 'manager') return false;
+    if (G.team(s, mgr).length >= G.mgrCap(s, mgr)) return false;
+    worker.mgr = mgr.id;
+    return true;
+  };
+  G.upgradeManager = function (s, m) {
+    if ((m.mlv || 1) >= G.MGR_MAX) return false;
+    const price = G.mgrUpPrice(s, m);
+    if (s.money < price) return false;
+    s.money -= price; m.mlv = (m.mlv || 1) + 1;
+    return true;
+  };
 
   // ---------------------------------------------------------------- contracts
   let eligibleCache = { fame: -1, list: [] };
@@ -210,6 +244,20 @@
     const mById = new Map(s.machines.map((m) => [m.id, m]));
     for (const m of s.machines) stats.set(m.id, G.machineStats(s, m, M, mById));
     const workers = G.workers(s, stats);
+    // teams: workers under a working manager (up to its capacity) get its speed bonus
+    const mgrs = G.managers(s), mgrById = new Map(), teamOf = new Map();
+    for (const m of mgrs) {
+      const st = stats.get(m.id), cap = G.mgrCap(s, m, st);
+      mgrById.set(m.id, { m, st, cap, team: [] });
+    }
+    for (const w of workers) {
+      const mg = w.obj.mgr && mgrById.get(w.obj.mgr);
+      if (!mg || mg.team.length >= mg.cap) continue;
+      mg.team.push(w); teamOf.set(w.id, mg);
+      const b = 1 + G.mgrBonus(mg.m);
+      w.st = Object.assign({}, w.st, { cpuRate: w.st.cpuRate * b, gpuRate: w.st.gpuRate * b, mixRate: w.st.mixRate * b });
+    }
+    G._teams = mgrById;
     const wById = new Map(workers.map((w) => [w.id, w]));
     s.gameTime += dt * G.TIME_SCALE;
     s.stats.playTime += dt;
@@ -237,6 +285,24 @@
       }
     }
 
+    // Managers pick up jobs for their own team: best pay per second first, as fast as their CPU allows
+    for (const mg of mgrById.values()) {
+      const m = mg.m;
+      if (!m.auto || !mg.team.length || !mg.st || mg.st.status !== 'ok') continue;
+      m._cd = (m._cd || 0) - dt;
+      if (m._cd > 0) continue;
+      const waiting = s.queue.filter((j) => j.mgr === m.id && j.state === 'queued').length;
+      const idle = mg.team.filter((w) => !w.obj.job && w.st.status === 'ok').length;
+      if (idle + 1 - waiting <= 0) continue;
+      const picky = (m.mlv || 1) >= 3;
+      const cands = s.offers.filter((o) => mg.team.some((w) => G.qualifies(w.st, o)));
+      if (!cands.length) continue;
+      if (picky) cands.sort((a, b) => b.reward / b.est - a.reward / a.est);
+      const o = cands[0];
+      G.acceptOffer(s, o.id);
+      o.mgr = m.id;
+      m._cd = Math.max(0.3, 6 / (1 + mg.st.cpu / 20 + (m.mlv || 1) * 0.4));
+    }
     // Clear jobs from things that are no longer workers (e.g. a unit that just joined a cluster)
     for (const m of s.machines) if (m.job && !wById.has(m.id)) m.job = null;
     for (const j of s.queue) {
@@ -245,12 +311,15 @@
         if (!w || !G.qualifies(w.st, j) || w.obj.job !== j.id) { if (w && w.obj.job === j.id) w.obj.job = null; j.state = 'queued'; j.machine = null; }
       }
     }
+    for (const j of s.queue) if (j.mgr && !mgrById.has(j.mgr)) delete j.mgr;
     // Assign queued jobs to idle workers (fastest suitable first)
     for (const j of s.queue) {
       if (j.state !== 'queued') continue;
       let bestW = null, bestR = 0;
+      const jm = j.mgr && mgrById.get(j.mgr);
       for (const w of workers) {
         if (w.obj.job || !G.qualifies(w.st, j)) continue;
+        if (jm && teamOf.get(w.id) !== jm) continue; // a manager's jobs go to its own team
         const rt = G.rateFor(w.st, j.kind);
         if (rt > bestR) { bestR = rt; bestW = w; }
       }
@@ -291,12 +360,13 @@
 
     // Electricity: idle machines still sip 30% power
     let watts = 0;
+    const busyOf = (m) => { const parent = m.rack ? mById.get(m.rack) : null; if (m.role === 'manager') { const mg = mgrById.get(m.id); return !!(mg && mg.team.some((w) => w.obj.job)); } return !!(m.job || (parent && parent.cluster && parent.job)); };
     for (const m of s.machines) {
       const st = stats.get(m.id);
-      const parent = m.rack ? mById.get(m.rack) : null;
-      const busy = m.job || (parent && parent.cluster && parent.job);
-      watts += st.power * (busy ? 1 : 0.3);
+      watts += st.power * (busyOf(m) ? 1 : 0.3);
     }
+    // room heat, and the electricity the coolers use
+    if (G.heat) watts += G.heat.tick(s, dt, stats, mById, busyOf);
     const bill = watts * G.powerPrice(s, M) * dt;
     // your other buildings keep ticking over and pay a small share of what they used to make
     const passive = G.passiveRate(s) * dt;
@@ -325,6 +395,7 @@
     return m;
   };
   G.sellMachine = function (s, m) {
+    for (const x of s.machines) if (x.mgr === m.id) delete x.mgr;
     if (m.bays) for (let i = 0; i < m.bays.length; i++) if (m.bays[i]) { const u = s.machines.find((x) => x.id === m.bays[i]); if (u) G.ejectUnit(s, u); }
     if (m.rack) { const r = G.parentOf(s, m); if (r) r.bays[m.bay] = null; }
     for (const c of G.CAT_ORDER) m.parts[c].forEach((inst, i) => { if (inst) G.uninstall(s, m, c, i); });
@@ -466,13 +537,14 @@
   function stash(s) {
     for (const j of s.queue) if (j.state === 'running') { j.state = 'queued'; j.machine = null; }
     for (const m of s.machines) m.job = null;
-    return { id: s.siteId, def: G.bld(s), layout: s.layout, machines: s.machines, decor: s.decor, spareUnits: s.spareUnits, rate: Math.max(0, s.siteRate || 0), px: s.player.x, py: s.player.y, outdoor: s.outdoor };
+    return { id: s.siteId, def: G.bld(s), layout: s.layout, machines: s.machines, decor: s.decor, spareUnits: s.spareUnits, rate: Math.max(0, s.siteRate || 0), px: s.player.x, py: s.player.y, outdoor: s.outdoor, temps: s.temps };
   }
   function unstash(s, site) {
     s.siteId = site.id; s.bdef = site.def; s.building = site.def.tier;
     s.layout = site.layout; s.machines = site.machines; s.decor = site.decor; s.spareUnits = site.spareUnits || [];
     s.siteRate = site.rate || 0;
     s.outdoor = site.outdoor || null;
+    s.temps = site.temps || {};
     if (G.garden) G.garden.ensure(s);
     s.player.x = site.px; s.player.y = site.py; s.player.carry = null;
   }

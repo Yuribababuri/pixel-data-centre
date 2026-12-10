@@ -127,6 +127,12 @@
   SP.decor = function (kind) {
     const key = 'd-' + kind;
     switch (kind) {
+      // ---- coolers
+      case 'fan': return make(key, 24, 40, (c, R) => { R(10, 22, 4, 14, '#9aa0aa'); R(5, 35, 14, 4, '#5b6372'); R(2, 2, 20, 20, '#d9dde3'); R(4, 4, 16, 16, '#6cc3ff'); for (let i = 4; i < 20; i += 3) R(4, i, 16, 1, '#c8d0db'); R(11, 11, 3, 3, '#3d4555'); R(6, 6, 4, 4, '#b8e2ff'); });
+      case 'windowac': return make(key, 30, 34, (c, R) => { box(R, 0, 4, 30, 28, 6, '#e9ecf1'); R(3, 8, 24, 10, '#c5ccdb'); for (let y = 9; y < 18; y += 2) R(4, y, 22, 1, '#8a93a6'); R(3, 21, 10, 4, '#3d4555'); R(4, 22, 3, 2, '#3cff8a'); R(18, 21, 9, 3, '#9fd3f0'); R(2, 30, 26, 2, '#9aa0aa'); });
+      case 'splitac': return make(key, 32, 40, (c, R) => { box(R, 0, 6, 32, 32, 6, '#f4f6f9'); R(3, 10, 26, 6, '#dfe3ea'); R(3, 26, 26, 4, '#5b6372'); for (let x = 4; x < 28; x += 3) R(x, 27, 2, 2, '#9aa0aa'); R(24, 12, 3, 2, '#3cff8a'); R(3, 18, 26, 6, '#e9ecf1'); R(14, 0, 4, 7, '#9aa0aa'); });
+      case 'crac': return make(key, 30, 56, (c, R) => { box(R, 0, 2, 30, 52, 6, '#d6dbe2'); R(3, 6, 24, 16, '#5b6372'); for (let y = 7; y < 22; y += 2) R(4, y, 22, 1, '#8a93a6'); R(3, 26, 24, 10, '#2e3340'); R(5, 28, 8, 3, '#5ee6c8'); R(15, 28, 10, 2, '#3cff8a'); R(5, 32, 18, 1, '#5b6680'); R(3, 40, 24, 12, '#c5ccdb'); for (let x = 5; x < 26; x += 4) R(x, 42, 2, 8, '#8a93a6'); });
+      case 'crah': return make(key, 62, 56, (c, R) => { box(R, 0, 2, 62, 52, 6, '#cfd6df'); for (const x0 of [3, 33]) { R(x0, 6, 26, 18, '#3d4555'); c.fillStyle = '#5b6372'; c.beginPath(); c.arc(x0 + 13, 15, 8, 0, 7); c.fill(); R(x0 + 12, 14, 3, 3, '#d9dde3'); } R(3, 28, 56, 8, '#2e3340'); R(6, 30, 12, 3, '#6cc3ff'); R(22, 30, 8, 2, '#3cff8a'); R(3, 40, 56, 12, '#b4bcc8'); for (let x = 5; x < 58; x += 4) R(x, 42, 2, 8, '#8a93a6'); R(0, 50, 62, 4, '#2a7ab0'); });
       // ---- garden things
       case 'waterbutt': return make(key, 24, 34, (c, R) => { R(2, 4, 20, 28, '#3f7d4f'); R(2, 4, 20, 3, '#5aa06a'); R(0, 2, 24, 4, '#2f5f3c'); R(4, 6, 16, 2, '#9fc4ff'); for (let y = 10; y < 30; y += 6) R(2, y, 20, 1, '#2f5f3c'); R(18, 22, 5, 3, '#c8c8d0'); R(21, 24, 2, 3, '#9aa0aa'); R(4, 8, 2, 20, '#6fb47f'); });
       case 'tap': return make(key, 18, 30, (c, R) => { R(6, 2, 6, 26, '#b4b0c0'); R(6, 2, 6, 2, '#d6d3e0'); R(4, 8, 12, 4, '#9aa0aa'); R(13, 10, 3, 6, '#9aa0aa'); R(2, 6, 6, 3, '#e63946'); R(4, 26, 10, 3, '#6f6a7c'); });

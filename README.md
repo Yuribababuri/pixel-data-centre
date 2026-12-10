@@ -77,6 +77,18 @@ F11 toggles fullscreen and F12 opens dev tools in the desktop app.
   racks, chillers, a generator and a tank.
 - **Sheds:** buy a garden shed or workshop shed and place it on the lawn with **F**. Machines and racks can
   go inside; they add to your building's slots, and outside air cools them on cold days (worse when hot).
+- **Room heat and cooling (🛠️ Build → Cooling):** working machines heat the room they're in (idle ones a
+  little). Above about 27°C machines cool themselves less well and slow down, and the room turns red with
+  heat shimmer. Buy a desk fan, window air con, split air con, CRAC unit or chilled-water CRAH (unlocked by
+  your best part tier) and place it with **F**; it pulls heat out towards 18°C and uses electricity. Sheds
+  follow the outdoor temperature. The room HUD and inspector show each room's temperature.
+- **Worker and manager PCs:** in a machine's inspector, switch it to **Manager**. A manager doesn't take
+  jobs itself: it auto-accepts the best offers for its team and makes them faster. Assign workers (or whole
+  rack clusters) to it from either side. Its team size grows with its level (upgradable up to 10) and with
+  its CPU and RAM; more CPU also makes it decide faster, and from level 3 it's pickier about jobs. Managers
+  wear a crown, and selecting one shows lines to its team.
+- **Interface colours (⚙️ Stats → Interface colours):** pick a preset (Grape, Midnight, Forest, Sunset,
+  Ocean, Mono, Candy, Paper) or set your own background, panel, text and accent colours. Saved between runs.
 - **Prestige (⭐ Move tab):** choose your next building from 3 randomly generated ones (house, warehouse,
   office or data centre, each with its own size, machine space, tech cap, scenery and perk). You keep
   everything: machines stay in your old buildings, which keep running and pay you a passive 1–5% of what they
@@ -91,6 +103,7 @@ F11 toggles fullscreen and F12 opens dev tools in the desktop app.
 | `src/game.js` | Game state, simulation tick, economy, actions, save/load and offline catch-up |
 | `src/world.js` | Random floor-plan generator (rooms, doors, furniture, garden yard) and tile queries |
 | `src/exterior.js` | Building fronts, roofs and yard props for each building type |
+| `src/heat.js` | Room temperatures, coolers and how heat slows machines |
 | `src/garden.js` | Crops, plots, tools, sheds and how the weather affects the garden |
 | `src/people.js` | Character options, clothes catalogue and the character sprite |
 | `src/audio.js` | Synthesised weather, machine and UI sounds |

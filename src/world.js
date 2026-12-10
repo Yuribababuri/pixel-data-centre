@@ -304,7 +304,7 @@
       for (let yy = y; yy < y + fh; yy++) for (let xx = x; xx < x + fw; xx++) {
         const t = G.world.tile(w, xx, yy);
         // machines go indoors (house or shed); furniture can also go out on the lawn; garden things stay outside
-        if (D && D.outdoor ? t !== GRASS : D ? t !== FLOOR && t !== GRASS : t !== FLOOR) return false;
+        if (D && D.outdoor ? t !== GRASS : D && !D.indoor ? t !== FLOOR && t !== GRASS : t !== FLOOR) return false;
         if (t === GRASS && G.garden && G.garden.blocksPlacing(s, w, xx, yy)) return false;
         if (G.world.objectAt(s, xx, yy, ignore)) return false;
         // keep doorways clear

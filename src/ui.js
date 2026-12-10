@@ -22,10 +22,43 @@
       if (e.target.id === 'coInd') { ui.coInd = +e.target.value; ui.coPage = 0; renderCompanyList(); }
       if (e.target.classList.contains('vol')) { G.audio.cfg(S)[e.target.dataset.k] = e.target.value / 100; e.target.nextElementSibling.textContent = e.target.value; G.audio.applyVolume(); }
       if (e.target.id === 'shopBrand') { ui.shopBrand = e.target.value; ui.dirty = true; }
+      if (e.target.classList.contains('uicol')) { const t = uiTheme(); t.preset = 'custom'; t.c[e.target.dataset.k] = e.target.value; saveTheme(t); applyTheme(t); }
     });
+    applyTheme(uiTheme());
     document.addEventListener('pointerdown', () => (ui.pointerDown = true));
     document.addEventListener('pointerup', () => setTimeout(() => (ui.pointerDown = false), 0));
   };
+  // ---------------------------------------------------------------- interface colours
+  // a few base colours; the rest (bars, shadows, borders) are mixed from them
+  const THEMES = {
+    grape: { name: 'Grape', bg: '#1b1530', panel: '#2b2240', line: '#4d3e6e', text: '#fff5e6', accent: '#ff7b9c', head: '#ffd166', button: '#5ee6c8' },
+    midnight: { name: 'Midnight', bg: '#0f1424', panel: '#1a2238', line: '#33415f', text: '#e8eefc', accent: '#6cc3ff', head: '#9fd3ff', button: '#7dd8a8' },
+    forest: { name: 'Forest', bg: '#14201a', panel: '#1f3027', line: '#3a5a44', text: '#f0f5e6', accent: '#e9c46a', head: '#b5e48c', button: '#8bd17c' },
+    sunset: { name: 'Sunset', bg: '#2a1420', panel: '#3c1f2c', line: '#6b3646', text: '#fff0e0', accent: '#ff9f43', head: '#ffd166', button: '#ff7b9c' },
+    ocean: { name: 'Ocean', bg: '#0c1e24', panel: '#123039', line: '#24556a', text: '#e6fbff', accent: '#5ee6c8', head: '#8fe3ff', button: '#ffd166' },
+    mono: { name: 'Mono', bg: '#141414', panel: '#222222', line: '#444444', text: '#f2f2f2', accent: '#e0e0e0', head: '#ffffff', button: '#bdbdbd' },
+    candy: { name: 'Candy', bg: '#2b1838', panel: '#41245a', line: '#7a4ca0', text: '#fff0fb', accent: '#ff8ad8', head: '#9effe6', button: '#ffd6f2' },
+    paper: { name: 'Paper', bg: '#3d342c', panel: '#efe4cf', line: '#bba584', text: '#2e2620', accent: '#c4573c', head: '#7a4a1c', button: '#5d9c6a' },
+  };
+  const THEME_KEY = 'pixel-datacentre-ui-theme';
+  function uiTheme() { let t = null; try { t = JSON.parse(localStorage.getItem(THEME_KEY)); } catch (e) {} if (!t || !t.c) t = { preset: 'grape', c: Object.assign({}, THEMES.grape) }; return t; }
+  function saveTheme(t) { try { localStorage.setItem(THEME_KEY, JSON.stringify(t)); } catch (e) {} }
+  function applyTheme(t) {
+    const c = t.c, mix = G.sprites.mix, sh = G.sprites.shade, r = document.documentElement.style;
+    const set = (k, v) => r.setProperty('--' + k, v);
+    set('bg', c.bg); set('panel', c.panel); set('line', c.line); set('text', c.text);
+    set('panel2', mix(c.panel, c.line, 0.3)); set('top', mix(c.panel, c.line, 0.45)); set('deep', sh(c.bg, -0.45)); set('deep2', mix(c.bg, c.panel, 0.4));
+    set('well', mix(c.bg, c.panel, 0.25)); set('ghost', mix(c.panel, c.line, 0.65)); set('dim', mix(c.text, c.line, 0.42));
+    set('pink', c.accent); set('yellow', c.head); set('mint', c.button);
+  }
+  G.ui.applyTheme = () => applyTheme(uiTheme());
+  function themeBox() {
+    const t = uiTheme();
+    let h = `<div class="row wrap">${Object.entries(THEMES).map(([id, th]) => `<button class="btn small ${t.preset === id ? 'on' : 'ghost'}" data-act="uitheme" data-id="${id}" title="${th.name}"><span class="chip" style="background:${th.bg};border:2px solid ${th.accent}"></span> ${th.name}</button>`).join('')}</div>`;
+    const names = { bg: 'Background', panel: 'Panels', line: 'Borders', text: 'Text', accent: 'Accent', head: 'Headings', button: 'Buttons' };
+    h += `<div class="grid2 small">${Object.entries(names).map(([k, n]) => `<span>${n}</span><input type="color" class="uicol" data-k="${k}" value="${t.c[k]}">`).join('')}</div>`;
+    return h + `<div class="dim small">${t.preset === 'custom' ? 'Your own colours.' : 'Pick a preset, or change any colour to make your own.'} Saved on this computer.</div>`;
+  }
   function gfxBox() {
     const g = G.render.gfx();
     const tg = (k, label, desc) => `<div class="row"><span class="grow">${label}<br><span class="dim small">${desc}</span></span>${btn('gfx', g[k] ? 'On' : 'Off', `data-id="${k}"`, g[k] ? 'small' : 'small ghost')}</div>`;
@@ -94,15 +127,29 @@
         <div class="dim small">${ch.bays ? `Empty frame with ${ch.bays} bays for Server Units. Paint it, fill it, and link the units into a cluster.` : slots}</div>
         <div class="row end">${locked ? `<span class="dim small">🔒 Unlocks with T${ch.unlock + 1} parts</span>` : costBtn('place', price, `data-type="${ch.id}"`, 'Buy · ' + G.money(price))}</div></div>`;
     }
+    // cooling
+    {
+      const w = G.world.get(S), zones = G.heat.zones || {};
+      h += `<h3>Cooling</h3><p class="sub">Working machines heat up the room they're in. Above about 27°C their own coolers work less well and they slow down. Coolers pull the heat out (they use electricity). Bought coolers match your best tier (T${mt + 1}).</p>`;
+      const rows = Object.keys(S.temps || {}).map((z) => ({ z, T: S.temps[z], info: G.heat.zoneInfo(S, w, z), zz: zones[z] || {} })).filter((r) => r.info && (r.zz.q > 1 || r.zz.cap)).sort((a, b) => b.T - a.T);
+      if (rows.length) h += `<div class="grid2 small">${rows.map((r) => `<span>${G.esc(r.info.name)}</span><b class="${r.T > 32 ? 'bad' : r.T > 27 ? 'warn' : 'good'}">🌡 ${Math.round(r.T)}°C · ${G.fmt((r.zz.q || 0) / 1000, 1)} kW heat${r.zz.cap ? ` · ❄ ${G.fmt(r.zz.cap / 1000, 1)} kW` : ''}</b>`).join('')}</div>`;
+      for (const c of G.COOLERS) {
+        const locked = mt < c.unlock, price = G.heat.coolerPrice(S, c, mt), cap = c.cap * Math.pow(1.22, mt);
+        h += `<div class="card ${locked ? 'locked' : ''}"><div class="row"><b>${c.icon} ${c.name}</b><span class="grow"></span><span class="dim small">${G.DECOR[c.id].w}×1 tile</span></div>
+          <div class="dim small">${c.desc} Removes ${G.fmt(cap / 1000, 1)} kW of heat, uses ${G.fmt(cap / c.cop / 1000, 2)} kW.</div>
+          <div class="row end">${locked ? `<span class="dim small">🔒 Unlocks with T${c.unlock + 1} parts</span>` : costBtn('buycooler', price, `data-id="${c.id}"`, 'Buy · ' + G.money(price))}</div></div>`;
+      }
+    }
     const floorM = S.machines.filter((m) => !m.rack);
     h += `<h3>Your machines (${floorM.length})</h3>`;
     const stats = G._stats || new Map();
     for (const m of floorM) {
       const st = stats.get(m.id);
       const ch = G.chassisById[m.type];
+      const roleTag = m.role === 'manager' ? ' <span class="warn small">👑 Manager</span>' : m.mgr ? ' <span class="dim small">· team</span>' : '';
       const status = m.bays ? `<span class="dim small">${m.bays.filter(Boolean).length}/${m.bays.length} units${m.cluster ? ' · 🔗' : ''}</span>` : !st ? '' : st.status !== 'ok' ? `<span class="bad">${st.status}</span>` : m.job ? '<span class="good">Working</span>' : '<span class="warn">Idle</span>';
       const rm = m.carried ? null : G.world.room(G.world.get(S), m.x, m.y);
-      h += `<div class="line click" data-act="select" data-id="${m.id}"><span class="chip" style="background:${ch.color}"></span>${ch.name} <span class="dim small">${m.carried ? 'in your hands' : rm ? G.ROOMS[rm.type].name : ''}</span><span class="grow"></span>${status}</div>`;
+      h += `<div class="line click" data-act="select" data-id="${m.id}"><span class="chip" style="background:${ch.color}"></span>${ch.name}${roleTag} <span class="dim small">${m.carried ? 'in your hands' : rm ? G.ROOMS[rm.type].name : ''}</span><span class="grow"></span>${status}</div>`;
     }
     return h;
   }
@@ -290,7 +337,7 @@
     if (o.snow > 0.3) notes.push('☃️ There is snow on the ground: build a snowman with your hands.');
     if (W.wind > 0.35 && !W.moon) notes.push('🍂 Windy: leaves are piling up on the lawn. Rake them for compost.');
     if (!W.day) notes.push('🌙 Night: crops grow at half speed.');
-    if (o.sheds.length && W.temp != null) notes.push(`🛖 Your sheds get ${Math.round((GD.shedCool(S, { x: o.sheds[0].x + 1, y: o.sheds[0].y + 1 }) - 1) * 100)}% cooling from the outside air.`);
+    if (o.sheds.length && W.temp != null) notes.push(`🛖 Sheds aren't insulated: inside they sit near the outdoor temperature (${Math.round(G.heat.outsideTemp(S))}°C), plus the heat your machines make.`);
     if (notes.length) h += `<div class="note">${notes.join('<br>')}</div>`;
     h += `<div class="grid2"><span>Watering can</span><b>💧 ${g.can}/${GD.CAN_MAX}</b><span>Water butt</span><b>${Math.round(o.butt * 100)}%</b>
       <span>Compost</span><b>${g.compost} (+${g.leafBag} bags of leaves)</b><span>Tidy lawn</span><b>${Math.round(GD.tidy * 100)}% → +${(GD.tidy * 3).toFixed(1)}% pay</b>
@@ -338,6 +385,7 @@
     <div class="bar big"><i style="width:${(parts / G.parts.length) * 100}%"></i></div><div class="dim small center">Collection: ${parts + res} of ${G.TOTAL_UPGRADES.toLocaleString()} upgrades</div>
     <h3>Save</h3><p class="sub">The game saves itself every 15 seconds and when you close it. Time keeps ticking while you are away (up to 24h, at reduced pay).</p>
     <h3>Real weather</h3>${weatherBox()}
+    <h3>Interface colours</h3>${themeBox()}
     <h3>Graphics</h3>${gfxBox()}
     <h3>Sound</h3>${soundBox()}
     <h3>Character</h3><div class="row">${btn('editchar', '👗 Wardrobe & clothes shop')}</div>
@@ -387,8 +435,9 @@
         <span>Disk</span><b>${G.fmt(st.tb)} TB</b>
       </div>
       <div class="small">⚡ Power ${G.fmt(st.power, 0)} / ${G.fmt(st.watts, 0)} W</div><div class="bar ${st.power > st.watts ? 'red' : ''}"><i style="width:${Math.min(100, (st.power / Math.max(1, st.watts)) * 100)}%"></i></div>
-      <div class="small">🌡 Heat ${G.fmt(st.heat, 0)} / cooling ${G.fmt(st.cool, 0)}</div><div class="bar ${st.heat > st.cool ? 'red' : 'cool'}"><i style="width:${Math.min(100, (st.heat / Math.max(1, st.cool)) * 100)}%"></i></div>
+      <div class="small">🌡 Heat ${G.fmt(st.heat, 0)} / cooling ${G.fmt(st.cool, 0)} · room ${Math.round(st.roomT)}°C${st.roomT > 27 ? ` <span class="warn">(cooling ${Math.round(G.heat.factor(st.roomT) * 100)}%)</span>` : ''}</div><div class="bar ${st.heat > st.cool ? 'red' : 'cool'}"><i style="width:${Math.min(100, (st.heat / Math.max(1, st.cool)) * 100)}%"></i></div>
       ${job ? `<div class="small">📋 ${G.esc(job.task)} · ${G.esc(G.companies[job.company].name)}</div><div class="bar"><i data-prog="${job.id}" style="width:${(job.done / job.units) * 100}%"></i></div>` : ''}
+      ${roleCard(m, st)}
       <div class="slots">`;
     for (const c of G.CAT_ORDER) {
       m.parts[c].forEach((inst, i) => {
@@ -410,6 +459,28 @@
     el.innerHTML = h;
   }
 
+  // worker / manager role, the team, and which manager a worker reports to
+  function roleCard(m, st) {
+    const inCluster = m.rack && G.parentOf(S, m) && G.parentOf(S, m).cluster;
+    if (inCluster) return '';
+    const isM = m.role === 'manager';
+    let h = `<div class="card"><div class="row"><b>${isM ? '👑 Manager PC' : '🧑‍💻 Worker PC'}</b><span class="grow"></span>${btn('role', 'Worker', 'data-r="worker"', isM ? 'small ghost' : 'small')}${btn('role', 'Manager', 'data-r="manager"', isM ? 'small' : 'small ghost')}</div>`;
+    if (isM) {
+      const cap = G.mgrCap(S, m, st), team = G.team(S, m), lvl = m.mlv || 1;
+      h += `<div class="dim small">Doesn't take jobs itself. Picks up jobs for its team automatically${lvl >= 3 ? ', best pay first' : ''}, and makes them ${Math.round(G.mgrBonus(m) * 100)}% faster. More CPU and RAM = a bigger team and quicker decisions.</div>
+        <div class="grid2 small"><span>Level</span><b>${lvl} / ${G.MGR_MAX}</b><span>Team</span><b>${team.length} / ${cap}${st.status !== 'ok' ? ' <span class="bad">(needs to be working)</span>' : ''}</b></div>
+        <div class="row wrap">${btn('mgrauto', m.auto ? 'Auto-accept: on' : 'Auto-accept: off', '', m.auto ? 'small' : 'small ghost')}${lvl < G.MGR_MAX ? costBtn('mgrup', G.mgrUpPrice(S, m), '', `Level up · ${G.money(G.mgrUpPrice(S, m))}`) : '<span class="dim small">Max level</span>'}</div>`;
+      if (team.length) h += `<div class="small">${team.map((x) => `<div class="line">${G.esc(G.chassisById[x.type].name)}${x.bays ? ' (rack)' : ''}<span class="grow"></span>${btn('unassign', '✕', `data-id="${x.id}" title="Remove from team"`, 'tiny ghost')}</div>`).join('')}</div>`;
+      const free = (G._workers || []).map((w) => w.obj).filter((x) => !x.mgr && x.role !== 'manager' && x !== m);
+      if (team.length < cap && free.length) h += `<div class="dim small">Add to team:</div><div class="row wrap">${free.slice(0, 12).map((x) => btn('assign', `+ ${G.esc(G.chassisById[x.type].name)}${x.bays ? ' rack' : ''}`, `data-id="${x.id}" data-m="${m.id}"`, 'tiny')).join('')}${free.length > 1 ? btn('assignall', 'Add all', `data-m="${m.id}"`, 'tiny') : ''}</div>`;
+    } else {
+      const boss = m.mgr && S.machines.find((x) => x.id === m.mgr);
+      const mgrs = G.managers(S);
+      h += `<div class="dim small">${boss ? `Reports to a manager ${G.esc(G.chassisById[boss.type].name)}.` : mgrs.length ? 'Not in a team. Pick a manager:' : 'Takes jobs from the Jobs list. Make another PC a Manager to run a team.'}</div>`;
+      if (mgrs.length) h += `<div class="row wrap">${mgrs.map((x, i) => btn('assign', `👑 ${i + 1}: ${G.esc(G.chassisById[x.type].name)} (${G.team(S, x).length}/${G.mgrCap(S, x)})`, `data-id="${m.id}" data-m="${x.id}"`, x.id === m.mgr ? 'tiny' : 'tiny ghost')).join('')}${boss ? btn('unassign', 'Leave team', `data-id="${m.id}"`, 'tiny ghost') : ''}</div>`;
+    }
+    return h + '</div>';
+  }
   const paintRow = (m) => `<div class="paint">${G.PAINT.map((c) => `<button class="swatch small ${(m.color || G.chassisById[m.type].color) === c ? 'on' : ''}" style="background:${c}" data-act="paint" data-c="${c}" title="Paint"></button>`).join('')}</div>`;
 
   function rackPanel(m) {
@@ -425,7 +496,8 @@
       <div class="card"><div class="row"><b>🔗 Cluster</b><span class="grow"></span>${btn('cluster', m.cluster ? 'Unlink units' : 'Link units', '', m.cluster ? 'on' : '')}</div>
       <div class="dim small">${m.cluster ? 'All units in this rack work together on one job. Their speed, RAM and storage add up, so it can take on big jobs no single unit could.' : 'Linked units team up on one job: speeds, RAM and storage add up. Unlinked, each unit takes its own job.'}</div>
       ${m.cluster && w ? `<div class="grid2 small"><span>CPU</span><b>${G.fmt(w.st.cpuRate)} TF/s</b><span>GPU</span><b>${G.fmt(w.st.gpuRate)} TF/s</b><span>RAM</span><b>${G.fmt(w.st.gb, 0)} GB</b><span>Disk</span><b>${G.fmt(w.st.tb)} TB</b></div>` : ''}
-      ${job ? `<div class="small">📋 ${G.esc(job.task)} · ${G.esc(G.companies[job.company].name)}</div><div class="bar"><i data-prog="${job.id}" style="width:${(job.done / job.units) * 100}%"></i></div>` : ''}</div>
+      ${job ? `<div class="small">📋 ${G.esc(job.task)} · ${G.esc(G.companies[job.company].name)}</div><div class="bar"><i data-prog="${job.id}" style="width:${(job.done / job.units) * 100}%"></i></div>` : ''}
+      ${m.cluster && G.managers(S).length ? `<div class="dim small">Manager:</div><div class="row wrap">${G.managers(S).map((x, i) => btn('assign', `👑 ${i + 1}: ${G.esc(G.chassisById[x.type].name)}`, `data-id="${m.id}" data-m="${x.id}"`, x.id === m.mgr ? 'tiny' : 'tiny ghost')).join('')}${m.mgr ? btn('unassign', 'Leave team', `data-id="${m.id}"`, 'tiny ghost') : ''}</div>` : ''}</div>
       <div class="slots">`;
     m.bays.forEach((uid, i) => {
       const u = uid && S.machines.find((x) => x.id === uid);
@@ -457,6 +529,14 @@
     switch (d.act) {
       case 'mute': G.audio.toggleMute(); break;
       case 'tool': S.garden.tool = d.id; break;
+      case 'uitheme': { const th = THEMES[d.id]; if (th) { const t = { preset: d.id, c: Object.assign({}, th) }; delete t.c.name; saveTheme(t); applyTheme(t); } break; }
+      case 'buycooler': if (G.heat.buyCooler(S, d.id)) { G.audio.sfx('pickup'); G.toast('❄️ Cooler in your hands. Put it down (F) in the room that needs it.', 'good'); } else G.audio.sfx('bad'); break;
+      case 'role': { const m = selMachine(); if (m && G.setRole(S, m, d.r)) { G.audio.sfx('click'); if (d.r === 'manager') G.toast('👑 This PC is now a manager. Add PCs to its team from here, and it will find jobs for them.', 'good'); } break; }
+      case 'mgrauto': { const m = selMachine(); if (m) m.auto = !m.auto; break; }
+      case 'mgrup': { const m = selMachine(); if (m && G.upgradeManager(S, m)) { G.audio.sfx('unlock'); G.toast(`👑 Manager level ${m.mlv}!`, 'good'); } else G.audio.sfx('bad'); break; }
+      case 'assign': { const x = S.machines.find((q) => q.id === d.id), mg = S.machines.find((q) => q.id === d.m); if (x && mg && G.assignTo(S, x, mg)) G.audio.sfx('slot'); else { G.audio.sfx('bad'); G.toast('That team is full. Level up the manager or give it more CPU and RAM.', 'bad'); } break; }
+      case 'assignall': { const mg = S.machines.find((q) => q.id === d.m); if (mg) for (const w of G._workers || []) { const x = w.obj; if (!x.mgr && x.role !== 'manager' && x !== mg && !G.assignTo(S, x, mg)) break; } G.audio.sfx('slot'); break; }
+      case 'unassign': { const x = S.machines.find((q) => q.id === d.id); if (x) G.assignTo(S, x, null); G.audio.sfx('click'); break; }
       case 'gfx': { const g = G.render.gfx(); g[d.id] = !g[d.id]; if (d.id === 'chunky') G.onResize(); G.save(S); break; }
       case 'buyseed': if (G.garden.buySeeds(S, d.id, +d.n)) G.toast(`${G.cropById[d.id].icon} Bought ${d.n} ${G.cropById[d.id].name.toLowerCase()} seed${+d.n > 1 ? 's' : ''}. Plant them with ✋ hands on an empty plot.`); break;
       case 'sellbasket': { const r = G.garden.sellAll(S); if (r.n) G.toast(`🧺 Sold ${r.n} veggies for ${G.money(r.total)}!`, 'good'); break; }

@@ -5,6 +5,7 @@
   const SP = G.sprites;
   const R = (G.render = {});
   let cv, ctx, light, lctx, scale = 2;
+  const T_ = 32;
   const cam = { x: 0, y: 0 };
   const particles = [];
   const cat = { x: 0, y: 0, tx: 0, ty: 0, wait: 0, dir: 'right', placed: false };
@@ -753,6 +754,17 @@
     const hour = (s.gameTime / 3600) % 24;
     for (const wn of w.windows) drawWindow(w, wn, hour, time);
     sunbeams(w, hour, time);
+    // hot rooms glow a little red (with a dithered haze), cold ones a little blue
+    if (s.temps) for (const z in s.temps) {
+      const T = s.temps[z]; if (T < 27 && T > 15) continue;
+      let x0, y0, x1, y1;
+      if (z[0] === 'r') { const rm = w.rooms[+z.slice(1)]; if (!rm) continue; x0 = rm.x0 + 1; y0 = rm.y0 + 1; x1 = rm.x1; y1 = rm.y1; }
+      else { const sh = (s.outdoor && s.outdoor.sheds || []).find((q) => 's' + q.id === z); if (!sh) continue; x0 = sh.x + 1; y0 = sh.y + 1; x1 = sh.x + sh.w - 1; y1 = sh.y + sh.h - 1; }
+      const a = T >= 27 ? Math.min(0.28, (T - 27) / 35) : Math.min(0.15, (15 - T) / 40);
+      ctx.fillStyle = T >= 27 ? `rgba(255,70,40,${a})` : `rgba(90,160,255,${a})`;
+      ctx.fillRect(x0 * T_ - cam.x, y0 * T_ - cam.y, (x1 - x0) * T_, (y1 - y0) * T_);
+      if (T >= 32) { ctx.fillStyle = `rgba(255,180,120,${Math.min(0.5, (T - 32) / 20)})`; for (let i = 0; i < 12; i++) { const ph = (time * 0.6 + hashN(i, x0, 3)) % 1; ctx.fillRect(Math.round(x0 * T_ + hashN(i, y0, 4) * (x1 - x0) * T_ - cam.x), Math.round(y1 * T_ - ph * (y1 - y0) * T_ - cam.y), 1, 3); } }
+    }
 
     updateCat(s, w, dt);
     glows.length = 0;
@@ -775,11 +787,13 @@
         const pos = drawSprite(sp, m.x * T, m.y * T, c.w * T, c.h * T, m.bays ? 'idle' : state, time);
         if (sp.bays && m.bays) drawBays(s, m, sp, pos, stats, time);
         if (state === 'hot' && Math.random() < 0.2) particles.push({ x: pos.x + cam.x + Math.random() * c.w * T, y: pos.y + cam.y, vy: -14, life: 1, c: Math.random() < 0.5 ? '#ff6b6b' : '#ffa94d' });
+        if (m.role === 'manager') { const X = Math.round(m.x * T + c.w * T / 2 - cam.x), Y = Math.round(pos.y - 10); ctx.fillStyle = '#2b2236'; ctx.fillRect(X - 7, Y - 1, 14, 8); ctx.fillStyle = '#ffd166'; ctx.fillRect(X - 6, Y + 2, 12, 4); ctx.fillRect(X - 6, Y, 2, 2); ctx.fillRect(X - 1, Y - 1, 2, 3); ctx.fillRect(X + 4, Y, 2, 2); ctx.fillStyle = '#ff7b9c'; ctx.fillRect(X - 1, Y + 3, 2, 2); }
         const selM = G._mById && G._mById.get(ui.selected);
         if (ui.selected === m.id || (selM && selM.rack === m.id)) bracket(m.x * T, m.y * T, c.w * T, c.h * T, '#ffffff', time);
       } else if (it.t === 'd') {
         const d = it.o, D = G.DECOR[d.kind];
         drawSprite(SP.decor(d.kind), d.x * T, d.y * T, D.w * T, D.h * T, 'run', time);
+        if (D.cooler) { const z = G.heat.zoneAt(s, w, d.x, d.y), Tz = G.heat.temp(s, z); if (Tz != null && Tz > 18.2) { ctx.fillStyle = 'rgba(190,230,255,0.8)'; for (let i = 0; i < 5; i++) { const ph = (time * 0.9 + i / 5) % 1; ctx.fillRect(Math.round(d.x * T + D.w * T / 2 + Math.sin(time * 3 + i) * 6 - cam.x), Math.round(d.y * T + 30 + ph * 26 - cam.y), 2, 1); } } }
         if (D.light && d.kind !== 'desk') glows.push([d.x * T + (D.w * T) / 2 - cam.x, d.y * T - 4 - cam.y, D.light, d.kind === 'lamp' ? 70 : 36]);
       } else if (it.t === 'tree') drawTree(it.o, time, snowy);
       else if (it.t === 'crop') { const sp = SP.crop(it.o.crop, it.o.dead ? -1 : Math.min(3, Math.floor(it.o.g * 3.999)), it.o.hp < 0.6); const sway = Math.round(Math.sin(time * 2 + it.x) * ((WX().wind || 0) * 1.5)); ctx.drawImage(sp.cv, Math.round(it.x * T + (T - sp.cv.width) / 2 - cam.x + sway), Math.round((it.y + 1) * T - 4 - sp.cv.height - cam.y)); if (it.o.g >= 1 && !it.o.dead && Math.floor(time * 2) % 2) { ctx.fillStyle = '#fff3c4'; ctx.fillRect(Math.round(it.x * T + 26 - cam.x), Math.round(it.y * T + 2 - cam.y), 2, 2); } }
@@ -791,6 +805,22 @@
       }
     }
 
+    // a manager's team, shown when the manager (or a team member) is selected
+    {
+      const sel = G._mById && G._mById.get(ui.selected);
+      const boss = sel && (sel.role === 'manager' ? sel : sel.mgr && G._mById.get(sel.mgr));
+      if (boss && !boss.carried) {
+        const cb = G.chassisById[boss.type], bx = (boss.x + cb.w / 2) * T - cam.x, by = (boss.y + cb.h / 2) * T - cam.y;
+        ctx.fillStyle = '#ffd166';
+        for (const x of s.machines) {
+          if (x.mgr !== boss.id || x.carried) continue;
+          const p2 = x.rack ? G._mById.get(x.rack) : x; if (!p2) continue;
+          const c2 = G.chassisById[p2.type], tx2 = (p2.x + c2.w / 2) * T - cam.x, ty2 = (p2.y + c2.h / 2) * T - cam.y;
+          const n = Math.ceil(Math.hypot(tx2 - bx, ty2 - by) / 6), off = (time * 3) % 1;
+          for (let i = 0; i < n; i++) { const f = (i + off) / n; ctx.fillRect(Math.round(bx + (tx2 - bx) * f) - 1, Math.round(by + (ty2 - by) * f) - 1, 2, 2); }
+        }
+      }
+    }
     // interaction target / placement ghost
     const tgt = ui.target;
     if (tgt && !p.carry) {

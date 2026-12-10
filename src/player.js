@@ -105,6 +105,11 @@
     const t = G.ui.target;
     if (s.player.carry) { P.carryToggle(s); return; }
     if (!t) { if (G.ui.gtarget && G.ui.gtarget.act !== 'look') { G.garden.act(s, G.ui.gtarget); G.ui.dirty = true; } return; }
+    if (t.t === 'd' && G.coolerById && G.coolerById[t.o.kind]) {
+      const now = performance.now();
+      if (t.o._arm && now - t.o._arm < 2500) { const v = G.heat.sellCooler(s, t.o); G.audio.sfx('cash'); G.toast(`Sold the ${G.DECOR[t.o.kind].name} for ${G.money(v)}.`); G.ui.dirty = true; return; }
+      t.o._arm = now; G.render.say(s, 'Press E again to sell it.'); return;
+    }
     if (t.t === 'd' && G.garden && G.garden.useDecor(s, t.o)) { G.ui.dirty = true; return; }
     if (t.t === 'm') { G.ui.selected = t.o.id; G.ui.picker = null; G.ui.inspDirty = true; return; }
     const D = G.DECOR[t.o.kind];

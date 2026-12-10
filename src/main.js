@@ -97,13 +97,16 @@
     if (p.carry && p.carry.t === 'shed') h = ui.ghost && ui.ghost.ok ? '<b>F</b> Build the shed here' : '<span class="bad">Blocked</span> · find a clear patch of lawn';
     else if (p.carry) h = ui.ghost && ui.ghost.ok ? '<b>F</b> Put down' : '<span class="bad">Blocked</span> · find a clear floor spot';
     else if (t && t.t === 'm') h = `${G.chassisById[t.o.type].name} · <b>E</b> Open · <b>F</b> Pick up`;
+    else if (t && G.coolerById && G.coolerById[t.o.kind]) h = `${G.DECOR[t.o.kind].name} T${(t.o.tier || 0) + 1} · cools ${G.fmt(G.heat.coolerCap(t.o) / 1000, 1)} kW · <b>E</b> ×2 Sell · <b>F</b> Pick up`;
     else if (t) h = `${G.DECOR[t.o.kind].name} · <b>E</b> Use · <b>F</b> Pick up`;
     else if (ui.gtarget) h = ui.gtarget.act === 'look' ? G.esc(ui.gtarget.label) : `<b>E</b> ${G.esc(ui.gtarget.label)}`;
     const st = G.player.standTile(p), rm = G.world.room(G.world.get(S), st.x, st.y);
     const wld = G.world.get(S), sh = G.world.shedAt(wld, st.x, st.y);
     const rn = rm ? G.ROOMS[rm.type].name : sh ? G.SHEDS.find((q) => q.id === sh.kind).name : G.world.inYard(wld, st.x, st.y) ? (wld.site.garden ? 'Garden' : 'Yard') : '';
     updateToolbar(wld.site.garden && (rn === 'Garden' || !!sh));
-    if (rn && rn !== lastRoom) { controls.innerHTML = `📍 ${rn}<br><span>WASD walk · Shift run · E use · F carry</span>`; lastRoom = rn; }
+    const zone = G.heat ? G.heat.zoneAt(S, wld, st.x, st.y) : null, tz = zone ? G.heat.temp(S, zone) : null;
+    const rl = rn ? `${rn}${tz != null ? ` <span class="${tz > 32 ? 'bad' : tz > 27 ? 'warn' : tz < 16 ? 'cold' : 'dim'}">🌡 ${Math.round(tz)}°C</span>` : ''}` : '';
+    if (rl && rl !== lastRoom) { controls.innerHTML = `📍 ${rl}<br><span>WASD walk · Shift run · E use · F carry</span>`; lastRoom = rl; }
     if (h !== lastPrompt) { prompt.innerHTML = h; prompt.classList.toggle('hidden', !h); lastPrompt = h; }
   }
 
@@ -137,6 +140,7 @@
       if (ev.type === 'fail') G.audio.sfx('fail');
       if (ev.type === 'cash') { let m = byId.get(ev.machine); if (m && m.rack) m = byId.get(m.rack); if (m && !m.carried) G.render.spawnFloater(m, '+' + G.money(ev.amount, 0), '#7dff9b'); }
       if (ev.type === 'fail') G.toast(`⏰ Missed a deadline for ${G.esc(G.companies[ev.job.company].name)} (−loyalty)`, 'bad');
+      if (ev.type === 'hot') G.toast(`🔥 The ${G.esc(ev.name)} is getting hot (${Math.round(ev.T)}°C) and machines are slowing down. Add a fan or air con from 🛠️ Build → Cooling.`, 'bad');
       if (['contracts', 'build', 'stats'].includes(ui.tab)) ui.dirty = true;
       ui.inspDirty = true;
     }
