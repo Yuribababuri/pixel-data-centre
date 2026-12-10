@@ -317,58 +317,63 @@
       default: return base;
     }
   }
-  // poses on a 24x18 canvas, cat facing right. Every pixel is tagged with a body part.
+  // poses on a 24x20 canvas, cat facing right. Every pixel is tagged with a body part.
+  // Chibi proportions: a big round head with large shiny eyes, a small chubby body and stubby legs.
   function poseMap(pose, frame, br) {
-    const W = 24, H = 20, OY = 2, m = new Array(W * H).fill(null);
-    const set = (x, y, p) => { y += OY; if (x >= 0 && y >= 0 && x < W && y < H) m[y * W + x] = p; };
+    const W = 24, H = 20, m = new Array(W * H).fill(null);
+    const set = (x, y, p) => { if (x >= 0 && y >= 0 && x < W && y < H) m[y * W + x] = p; };
     const rect = (x, y, w, h, p) => { for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) set(x + i, y + j, p); };
+    const blob = (x, y, w, h, p) => { rect(x + 1, y, w - 2, h, p); rect(x, y + 1, w, h - 2, p); };
     const fluffy = br.fur === 'long' ? 1 : 0;
     const ears = (hx, hy) => {
-      const big = br.ears === 'big' || br.ears === 'huge' ? 1 : 0, huge = br.ears === 'huge' ? 1 : 0;
-      if (br.ears === 'fold') { rect(hx + 1, hy - 1, 2, 1, 'ear'); rect(hx + 4, hy - 1, 2, 1, 'ear'); return; }
-      const h = br.ears === 'small' || br.ears === 'round' ? 2 : 3 + big;
-      for (let k = 0; k < h; k++) { const wdt = Math.max(1, (h - k) - 1 + huge); rect(hx + (big ? 0 : 1), hy - 1 - k, Math.min(wdt, 3 + huge), 1, 'ear'); rect(hx + 5 - (big ? 1 : 0) + (wdt > 1 ? 0 : 1) - huge, hy - 1 - k, Math.min(wdt, 3 + huge), 1, 'ear'); }
-      set(hx + 1 + (big ? 0 : 1), hy - 1, 'earIn'); set(hx + 5, hy - 1, 'earIn');
-      if (br.ears === 'tufted') { set(hx + 1, hy - 1 - h, 'ear'); set(hx + 6, hy - 1 - h, 'ear'); }
+      const e = br.ears;
+      if (e === 'fold') { rect(hx + 1, hy, 3, 1, 'ear'); rect(hx + 7, hy, 3, 1, 'ear'); set(hx + 1, hy + 1, 'ear'); set(hx + 9, hy + 1, 'ear'); return; }
+      const h = e === 'small' || e === 'round' ? 2 : e === 'huge' ? 4 : e === 'big' ? 3 : 3;
+      for (let k = 0; k < h; k++) {
+        const w = Math.max(1, h - k + (e === 'huge' ? 1 : 0));
+        rect(hx + 1, hy - k, w, 1, 'ear'); rect(hx + 10 - w, hy - k, w, 1, 'ear');
+      }
+      if (h >= 3) { set(hx + 2, hy, 'earIn'); set(hx + 8, hy, 'earIn'); if (h >= 4) { set(hx + 2, hy - 1, 'earIn'); set(hx + 8, hy - 1, 'earIn'); } }
+      if (e === 'tufted') { set(hx + 1, hy - h, 'ear'); set(hx + 9, hy - h, 'ear'); }
     };
+    // big round head (11x9), drawn three-quarter so both eyes show
     const head = (hx, hy, closed) => {
-      rect(hx, hy, 8, 6, 'head'); rect(hx + 1, hy - 1, 6, 1, 'head'); rect(hx + 1, hy + 6, 6, 1, 'head');
-      if (fluffy) { rect(hx - 1, hy + 2, 1, 4, 'head'); rect(hx + 1, hy + 7, 6, 1, 'chest'); }
       ears(hx, hy);
-      rect(hx + 3, hy + 3, 4, 3, 'mask'); set(hx + 6, hy + 4, 'nose');
-      if (closed) { rect(hx + 3, hy + 3, 2, 1, 'lid'); rect(hx + 6, hy + 3, 1, 1, 'lid'); }
-      else { set(hx + 3, hy + 2, 'eye'); set(hx + 4, hy + 2, 'pupil'); set(hx + 6, hy + 2, 'eye'); set(hx + 7, hy + 2, 'pupil'); }
-      set(hx + 5, hy + 5, 'mouth');
+      blob(hx, hy + 1, 11, 9, 'head');
+      if (fluffy) { set(hx - 1, hy + 5, 'head'); set(hx - 1, hy + 6, 'head'); set(hx + 11, hy + 5, 'head'); set(hx + 11, hy + 6, 'head'); rect(hx + 2, hy + 10, 7, 1, 'chest'); }
+      rect(hx + 3, hy + 6, 6, 3, 'mask');
+      if (closed) { rect(hx + 2, hy + 5, 2, 1, 'lid'); rect(hx + 7, hy + 5, 2, 1, 'lid'); set(hx + 2, hy + 4, 'lid'); set(hx + 8, hy + 4, 'lid'); }
+      else {
+        // 2x3 eyes: a white sparkle on top, coloured iris, dark bottom
+        for (const ex of [hx + 2, hx + 7]) { set(ex, hy + 4, 'shine'); set(ex + 1, hy + 4, 'pupil'); set(ex, hy + 5, 'eye'); set(ex + 1, hy + 5, 'pupil'); set(ex, hy + 6, 'pupil'); set(ex + 1, hy + 6, 'eye'); }
+      }
+      set(hx + 1, hy + 7, 'blush'); set(hx + 9, hy + 7, 'blush');
+      set(hx + 5, hy + 6, 'nose'); set(hx + 4, hy + 7, 'mouth'); set(hx + 6, hy + 7, 'mouth');
     };
+    const tail = (x, y, up) => { const tw = fluffy ? 2 : 1; for (let k = 0; k < 5; k++) rect(x - (k > 2 ? 1 : 0), y - k, tw + (k === 4 ? 1 : 0), 1, 'tail'); if (up) set(x, y - 5, 'tail'); };
     if (pose === 'walk' || pose === 'pounce') {
-      const lift = pose === 'pounce' ? 2 : 0;
-      const by = 7 - (frame % 2 === 1 ? 1 : 0) - lift;
-      rect(4, by, 12, 6 + fluffy, 'body'); rect(5, by - 1, 10, 1, 'body'); rect(6, by + 5 + fluffy, 9, 1, 'belly'); rect(13, by + 2, 3, 4, 'chest');
-      // legs: front pair and back pair swing in opposite phase
+      const pounce = pose === 'pounce', bob = frame % 2 === 1 ? 1 : 0;
+      const by = 12 - bob - (pounce ? 2 : 0);
+      blob(3, by, 11, 5 + fluffy, 'body'); rect(6, by + 4 + fluffy, 6, 1, 'belly');
       const sw = [0, 1, 0, -1][frame % 4];
-      const leg = (x, dx, front) => { const y0 = by + 5, len = 18 - y0 - 1 - (pose === 'pounce' && front ? 3 : 0); rect(x + dx, y0, 2, len, 'leg'); rect(x + dx, y0 + len - 1, 2, 1, 'paw'); };
-      leg(5, -sw, false); leg(8, sw, false); leg(12, sw, true); leg(15, -sw, true);
-      // tail up and curving
-      const tw = br.fur === 'long' ? 2 : 1;
-      for (let k = 0; k < 7; k++) rect(3 - (k > 4 ? 1 : 0) - (k > 5 ? 1 : 0), by - k + 1, tw + (k === 0 ? 1 : 0), 1, 'tail');
-      head(15, by - 5 - lift);
+      const leg = (x, dx, front) => { const y0 = by + 4, len = Math.max(1, 19 - y0 - (pounce && front ? 2 : 0)); rect(x + dx, y0, 2, len, 'leg'); rect(x + dx, y0 + len - 1, 2, 1, 'paw'); };
+      leg(4, -sw, false); leg(7, sw, false); leg(10, sw, true); leg(12, -sw, true);
+      tail(3, by + 1, true);
+      head(11, by - 9 - (pounce ? 1 : 0), false);
     } else if (pose === 'sit') {
-      rect(7, 6, 9, 10, 'body'); rect(8, 5, 7, 1, 'body'); rect(12, 7, 4, 8, 'chest'); rect(7, 15, 10, 2, 'body');
-      rect(13, 13, 2, 4, 'leg'); rect(15, 13, 2, 4, 'leg'); rect(13, 16, 2, 1, 'paw'); rect(15, 16, 2, 1, 'paw');
-      if (fluffy) rect(6, 8, 1, 7, 'body');
-      // tail curled round the feet
-      const tw = br.fur === 'long' ? 2 : 1; rect(3, 16, 8, tw, 'tail'); rect(3, 14, 1, 2, 'tail');
-      if (frame % 2) set(2, 13, 'tail');
-      head(11, 1, false);
+      blob(6, 11, 10, 8, 'body'); rect(9, 12, 5, 6, 'chest'); rect(6, 18, 11, 1, 'body');
+      rect(9, 17, 2, 2, 'paw'); rect(12, 17, 2, 2, 'paw');
+      const tw = fluffy ? 2 : 1; rect(3, 18, 5, tw, 'tail'); rect(3, 15 + (frame % 2), 1, 3, 'tail');
+      head(6, 2, false);
     } else if (pose === 'sleep') {
-      rect(5, 9, 14, 7, 'body'); rect(6, 8, 12, 1, 'body'); rect(4, 11, 1, 4, 'body'); rect(6, 16, 12, 1, 'belly');
-      rect(3, 14, 12, 2, 'tail'); rect(3, 12, 2, 2, 'tail');
-      head(13, 9 + (frame % 2), true);
+      blob(3, 12, 15, 7, 'body'); rect(5, 18, 11, 1, 'belly');
+      rect(2, 16, 9, fluffy ? 2 : 1, 'tail'); rect(1, 14, 2, 3, 'tail');
+      head(11, 6 + (frame % 2), true);
     } else if (pose === 'groom') {
-      rect(7, 6, 9, 10, 'body'); rect(8, 5, 7, 1, 'body'); rect(12, 7, 4, 8, 'chest'); rect(7, 15, 10, 2, 'body');
-      rect(15, 6 + (frame % 2), 2, 6, 'leg'); rect(15, 5 + (frame % 2), 2, 1, 'paw'); rect(13, 13, 2, 4, 'leg'); rect(13, 16, 2, 1, 'paw');
-      rect(3, 16, 8, 1, 'tail');
-      head(11, 1, true);
+      blob(6, 11, 10, 8, 'body'); rect(9, 12, 5, 6, 'chest'); rect(6, 18, 11, 1, 'body');
+      rect(14, 8 + (frame % 2), 2, 5, 'leg'); rect(14, 7 + (frame % 2), 2, 1, 'paw'); rect(9, 17, 2, 2, 'paw');
+      rect(3, 18, 5, 1, 'tail');
+      head(6, 2 + (frame % 2), true);
     }
     return { W, H, m };
   }
@@ -384,9 +389,11 @@
         let col;
         if (part === 'eye') col = eye;
         else if (part === 'pupil') col = '#1b1525';
+        else if (part === 'shine') col = '#ffffff';
+        else if (part === 'blush') col = mix(coatCol(coat, 'head', x, y, seed), '#ff6f91', 0.55);
         else if (part === 'nose') col = br.fur === 'none' ? '#c97a7a' : '#e88a9a';
         else if (part === 'mouth') col = shade(coatCol(coat, 'mask', x, y, seed), -0.45);
-        else if (part === 'lid') col = shade(coatCol(coat, 'head', x, y, seed), -0.5);
+        else if (part === 'lid') col = '#3a2433';
         else if (part === 'earIn') col = '#f2a7b5';
         else {
           col = coatCol(coat, part, x, y, seed);
@@ -401,7 +408,6 @@
         ctx.fillStyle = col; ctx.fillRect(x, y, 1, 1);
       }
       // whiskers
-      if (pose !== 'sleep') { ctx.fillStyle = '#ffffff99'; const hx = pose === 'walk' || pose === 'pounce' ? 22 : 19, hy = (pose === 'walk' ? 7 : pose === 'sit' ? 5 : 6) + 2; ctx.fillRect(hx, hy, 2, 1); }
     }, '#2a1d24');
   };
   // little icon for cards: sitting cat

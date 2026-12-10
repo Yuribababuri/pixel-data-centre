@@ -121,7 +121,7 @@
     { s: 7, w: 5, h: 5 }, // athletic
   ];
   SP.personLayout = function (look) {
-    const legLen = [6, 8, 10][look.height ?? 1];
+    const legLen = [5, 7, 9][look.height ?? 1];
     const hipY = 40 - legLen, tTop = hipY - 9, hTop = tTop - 15;
     return { legLen, hipY, tTop, hTop };
   };
@@ -526,19 +526,21 @@
         const eye = (x, style, outer) => {
           if (style === 'happy') { px(x, ey + 2, INK); px(x + 1, ey + 1, INK); px(x + 2, ey + 2, INK); return; }
           if (style === 'sleepy') { span(ey + 2, x, x + 2, INK); px(x + 1, ey + 3, L(eyeC, -0.1)); return; }
+          // big shiny eyes: dark lash line, a white glint, a deep iris that gets lighter at the bottom
           span(ey, x, x + 2, INK);
-          px(x, ey + 1, '#ffffff'); px(x + 1, ey + 1, eyeC); px(x + 2, ey + 1, eyeC);
-          span(ey + 2, x, x + 2, L(eyeC, -0.15));
-          px(x + 1, ey + 3, L(eyeC, -0.3));
-          if (style === 'sparkle') px(x + 2, ey + 2, '#ffffff');
+          px(x, ey + 1, '#ffffff'); px(x + 1, ey + 1, L(eyeC, -0.35)); px(x + 2, ey + 1, L(eyeC, -0.35));
+          px(x, ey + 2, eyeC); px(x + 1, ey + 2, L(eyeC, -0.2)); px(x + 2, ey + 2, style === 'sparkle' ? '#ffffff' : eyeC);
+          px(x, ey + 3, L(eyeC, 0.25)); px(x + 1, ey + 3, L(eyeC, 0.35)); px(x + 2, ey + 3, L(eyeC, 0.25));
           if (gender === 0) px(outer, ey - 1, INK); // lashes
         };
-        const blushC = MIX(skin, '#ff7d96', 0.5), freckC = L(skin, -0.32);
-        const blush = fc === 'blush' || fc === 'both', freck = fc === 'freckles' || fc === 'both';
+        const freckC = L(skin, -0.32);
+        const freck = fc === 'freckles' || fc === 'both';
+        // everyone gets rosy cheeks; the Blush face option makes them stronger
+        const blushC = MIX(skin, '#ff7d96', fc === 'blush' || fc === 'both' ? 0.55 : 0.3), blush = true;
         if (side) {
           span(ey - 2, 16, 15 + brow - 1, hairD);
           if (es === 'happy' || es === 'sleepy') { px(16, ey + 2, INK); px(17, ey + 2, INK); }
-          else { R(16, ey, 2, 1, INK); px(16, ey + 1, '#ffffff'); px(17, ey + 1, eyeC); R(16, ey + 2, 2, 1, L(eyeC, -0.15)); if (gender === 0) px(18, ey - 1, INK); }
+          else { R(16, ey, 2, 1, INK); px(16, ey + 1, '#ffffff'); px(17, ey + 1, L(eyeC, -0.35)); px(16, ey + 2, eyeC); px(17, ey + 2, L(eyeC, -0.2)); R(16, ey + 3, 2, 1, L(eyeC, 0.3)); if (gender === 0) px(18, ey - 1, INK); }
           if (blush) R(16, ey + 4, 2, 1, blushC);
           if (freck) { px(15, ey + 4, freckC); px(17, ey + 5, freckC); }
           if (fh === 'beard') { blob(16, hTop + 13, 5, 3.5, hair, 2.2); }
