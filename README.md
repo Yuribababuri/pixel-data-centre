@@ -27,6 +27,9 @@ F11 toggles fullscreen and F12 opens dev tools in the desktop app.
   every save (play, delete, or import save text as a new slot), **Settings** has sound, graphics, full
   screen and interface colours (shared by all saves), and **Exit Game** closes the app. In game, press
   **Esc** or the ☰ button for Resume, Save now, Main menu and Exit game. Arrow keys and Enter work in the menus.
+- **Updates:** on start the game checks the GitHub releases page for a newer version (Settings → Updates has
+  Check now and an on/off switch). If one is out, the menu shows a banner and Download opens the release page in
+  your browser. Saves are kept by Windows per app, so a new exe picks them straight up.
 
 - **You:** create your own character (skin, hair style and colour, clothes, glasses/headphones/bow) and walk
   around your building. Every building is randomly generated with enterable rooms: kitchens, bedrooms and
@@ -133,6 +136,7 @@ F11 toggles fullscreen and F12 opens dev tools in the desktop app.
 | `src/player.js` | Walking, interacting, carrying things, and the character creator |
 | `src/render.js` | Camera, floors and walls, y-sorted sprites, day/night sky and lighting |
 | `src/ui.js` | Side panel tabs, machine inspector, toasts and dialogs |
+| `src/update.js` | Version number and the GitHub release check |
 | `src/menu.js` | Start menu, save slots list, settings and the live data-centre scene behind it |
 | `src/main.js` | Boot, main loop and mouse input |
 | `electron/main.js` | Desktop window wrapper |
@@ -144,6 +148,10 @@ Testing tip: open with `index.html?speed=600` to fast-forward time, and `?menu=0
 and go straight into the last save.
 
 ## Packaging
+
+Releasing an update: bump `version` in `package.json` and `G.VERSION` in `src/update.js`, build, then make a
+GitHub release whose tag holds the version (for example `v0.3.0`) and attach the exe. Players on an older
+version are told about it.
 
 `npm run dist:win` builds a Windows zip and portable exe into `dist/`.
 

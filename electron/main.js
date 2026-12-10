@@ -1,5 +1,5 @@
 // Desktop wrapper: opens the game in its own window. The game itself is plain HTML/JS in ../index.html.
-const { app, BrowserWindow, Menu } = require('electron');
+const { app, BrowserWindow, Menu, shell } = require('electron');
 const path = require('path');
 
 // let the game's sounds play straight away
@@ -18,6 +18,11 @@ function createWindow() {
   });
   Menu.setApplicationMenu(null);
   win.loadFile(path.join(__dirname, '..', 'index.html'));
+  // links the game opens (the GitHub release page for updates) go to your normal web browser
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https:\/\/github\.com\//.test(url)) shell.openExternal(url);
+    return { action: 'deny' };
+  });
   // F11 fullscreen, F12 devtools
   win.webContents.on('before-input-event', (e, input) => {
     if (input.type !== 'keyDown') return;

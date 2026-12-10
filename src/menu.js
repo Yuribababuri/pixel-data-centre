@@ -39,6 +39,21 @@
     return p;
   }
 
+  // ---------------------------------------------------------------- updates
+  function updBanner() {
+    const U = G.update;
+    if (U.status !== 'available') return '';
+    return `<button class="smbtn smupd" data-m="getupdate"><span>⬆️ Version ${G.esc(U.latest.version)} is out!</span><small>You have ${G.VERSION}. Get it from GitHub</small></button>`;
+  }
+  function updBox() {
+    const U = G.update, on = U.auto();
+    const st = { idle: 'Not checked yet.', checking: 'Checking GitHub…', current: `You have the newest version${U.latest ? '' : ' (no releases found yet)'}.`,
+      available: `<b class="good">Version ${G.esc(U.latest ? U.latest.version : '')} is available.</b>`, error: `<span class="bad">Couldn't check: ${G.esc(U.error)}</span>` }[U.status];
+    return `<div class="smtog"><span>This is version ${G.VERSION}<br><i>${st}</i></span>${U.status === 'available' ? b('getupdate', '⬆️ Download', '', 'small') : b('checkupd', 'Check now', U.status === 'checking' ? 'disabled' : '', 'ghost small')}</div>
+      <div class="smtog"><span>Check for updates on start<br><i>Looks at the game's GitHub releases page</i></span>${b('autoupd', on ? 'On' : 'Off', '', on ? 'small' : 'ghost small')}</div>
+      <p class="dim small">Downloading opens the release page in your web browser. Grab the new exe there and replace this one; your saves stay where they are.</p>`;
+  }
+
   // ---------------------------------------------------------------- pages
   function render() {
     const panel = $('#smpanel');
@@ -51,7 +66,7 @@
         ${b('load', `📂 Load Game${n ? ` <small>(${n})</small>` : ''}`, n ? '' : 'disabled')}
         ${b('settings', '⚙️ Settings')}
         ${b('exit', '🚪 Exit Game', '', 'ghost')}
-      </div>${note ? `<p class="smnote">${note}</p>` : ''}`;
+      </div>${updBanner()}${note ? `<p class="smnote">${note}</p>` : ''}`;
     } else if (page === 'load') {
       const list = G.slots.list(), cur = G.slots.last();
       h = `<h2>📂 Load Game</h2><div class="smlist">${list.map((e) => `<div class="smrow ${cur && cur.id === e.id ? 'cur' : ''}">${slotCard(e)}
@@ -73,6 +88,7 @@
         <h3>Graphics</h3>${tg('retro', 'Retro pixel style', 'Crisp pixels and dithered shading')}${tg('depth', 'Depth layers', 'Leaves framing the view, hazy distance')}${tg('chunky', 'Big pixels', 'Twice as chunky, zoomed in closer')}
         <div class="smtog"><span>Full screen<br><i>F11 also works</i></span>${b('fullscreen', fs ? 'On' : 'Off', '', fs ? 'small' : 'ghost small')}</div>
         <h3>Interface colours</h3><div class="smthemes">${Object.entries(G.ui.THEMES).map(([id, t]) => `<button class="smbtn small ${th === id ? '' : 'ghost'}" data-m="theme" data-id="${id}"><span class="chip" style="background:${t.bg};border:2px solid ${t.accent}"></span> ${t.name}</button>`).join('')}</div>
+        <h3>Updates</h3>${updBox()}
         <p class="dim small">Settings are shared by all your saves. More options (weather, character) are in the ⚙️ Stats tab in game.</p>
         </div><div class="smrowb">${b('back', '◀ Back', '', 'ghost')}</div>`;
     }
@@ -113,6 +129,9 @@
         if (document.fullscreenElement) document.exitFullscreen(); else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
         setTimeout(render, 200); return;
       case 'exit': M.exit(); return;
+      case 'getupdate': G.update.open(); return;
+      case 'checkupd': G.update.check(true); break;
+      case 'autoupd': G.update.setAuto(!G.update.auto()); break;
     }
     render();
   }
@@ -244,7 +263,7 @@
     root.innerHTML = `<div class="smwrap">
       <div class="smlogo"><span class="smicon">🖥️</span><h1>PIXEL<br>DATA CENTRE</h1><p>build a cosy little server empire</p></div>
       <div id="smpanel" class="smpanel"></div></div>
-      <div class="smfoot"><span id="smseason"></span><span>v0.1 · ↑↓ Enter to choose</span></div>`;
+      <div class="smfoot"><span id="smseason"></span><span>v${G.VERSION} · ↑↓ Enter to choose</span></div>`;
     root.classList.remove('hidden');
     document.body.classList.add('inmenu');
     root.addEventListener('click', act);
@@ -252,6 +271,8 @@
     window.addEventListener('keydown', onKey);
     page = 'main';
     render();
+    G.update.onchange = () => { if (page === 'main' || page === 'settings') { const sc = root.querySelector('.smscroll'), top = sc ? sc.scrollTop : 0; render(); const sc2 = root.querySelector('.smscroll'); if (sc2) sc2.scrollTop = top; } };
+    if (G.update.auto()) G.update.check(false);
     try {
       demo = buildDemo();
       G.state = () => demo;

@@ -45,6 +45,7 @@
 
   G.weather.start(S);
   G.audio.start(S);
+  if (G.update.auto() && params.get('menu') !== '0') G.update.check(false).then((st) => { if (st === 'available') G.toast(`⬆️ Version ${G.esc(G.update.latest.version)} of Pixel Data Centre is out. Get it from ☰ → Main menu.`, 'tip'); });
   document.getElementById('tWeatherBox').addEventListener('click', () => { ui.tab = 'stats'; ui.dirty = true; });
 
   // ---------------------------------------------------------------- tips
