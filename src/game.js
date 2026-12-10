@@ -19,6 +19,7 @@
     s.siteId = s.bdef.id;
     s.building = 0;
     G.world.newLayout(s);
+    if (G.garden) G.garden.ensure(s);
     giveStarterKit(s);
     return s;
   };
@@ -48,6 +49,7 @@
   const lv = (s, id) => s.research[id] || 0;
   G.lv = lv;
   G.bld = (s) => s.bdef || (s.bdef = G.starterBuilding());
+  G.slotCap = (s) => G.bld(s).slots + (G.garden ? G.garden.slots(s) : 0);
   G.mults = function (s) {
     const b = s.building;
     return {
@@ -55,7 +57,7 @@
       gpu: 1 + lv(s, 'gpuopt') * 0.05,
       cool: (1 + lv(s, 'airflow') * 0.08) * (G.weather ? G.weather.coolMult() : 1),
       price: Math.pow(0.97, lv(s, 'bulk')),
-      pay: (1 + lv(s, 'negotiate') * 0.05) * (1 + lv(s, 'sales') * 0.02) * (1 + s.stars * 0.1) * (1 + b * 0.25) * (G.bld(s).pay || 1),
+      pay: (1 + lv(s, 'negotiate') * 0.05) * (1 + lv(s, 'sales') * 0.02) * (1 + s.stars * 0.1) * (1 + b * 0.25) * (G.bld(s).pay || 1) * (1 + 0.03 * (G.garden ? G.garden.tidy : 0)),
       power: Math.pow(0.96, lv(s, 'green')),
       night: 0.6 * Math.pow(0.95, lv(s, 'nightshift')),
       ocHeat: 1 - lv(s, 'ocsafety') * 0.06,
@@ -94,8 +96,9 @@
         else if (c === 'psu') { st.watts += p.watts; }
       }
     }
-    st.status = 'ok';
     const parent = G.parentOf(s, m, byId);
+    if (G.garden) st.cool *= G.garden.shedCool(s, parent || m);
+    st.status = 'ok';
     if (m.carried || (parent && parent.carried)) st.status = 'Being carried';
     else if (!st.count.cpu) st.status = 'Needs a CPU';
     else if (!st.count.ram) st.status = 'Needs RAM';
@@ -298,6 +301,7 @@
     // your other buildings keep ticking over and pay a small share of what they used to make
     const passive = G.passiveRate(s) * dt;
     s.money = Math.max(0, s.money + earned + passive - bill);
+    if (G.garden) G.garden.tick(s, dt, offline);
     s.lifetime += earned + passive; s.runEarned += earned; s.moveEarned = (s.moveEarned || 0) + earned;
     // a slow running average of what this building makes, frozen when you leave it
     if (dt > 0) s.siteRate += ((earned - bill) / dt - s.siteRate) * Math.min(1, dt / 300);
@@ -311,7 +315,7 @@
   G.buyMachine = function (s, type) {
     const ch = G.chassisById[type];
     const price = G.chassisPrice(s, ch);
-    if (s.money < price || s.player.carry || ch.inRack || (!ch.bays && G.machineCount(s) >= G.bld(s).slots)) return null;
+    if (s.money < price || s.player.carry || ch.inRack || (!ch.bays && G.machineCount(s) >= G.slotCap(s))) return null;
     s.money -= price;
     const m = makeMachine(type, -1, -1);
     m.carried = true;
@@ -339,7 +343,7 @@
   G.buyUnit = function (s, rack, bay) {
     const ch = G.chassisById.unit;
     const price = G.chassisPrice(s, ch);
-    if (s.money < price || rack.bays[bay] || G.machineCount(s) >= G.bld(s).slots) return null;
+    if (s.money < price || rack.bays[bay] || G.machineCount(s) >= G.slotCap(s)) return null;
     s.money -= price;
     const u = makeMachine('unit', -1, -1);
     u.rack = rack.id; u.bay = bay;
@@ -358,7 +362,7 @@
   };
   G.insertUnit = function (s, rack, bay, uid) {
     const i = s.spareUnits.findIndex((u) => u.id === uid);
-    if (i < 0 || rack.bays[bay] || G.machineCount(s) >= G.bld(s).slots) return false;
+    if (i < 0 || rack.bays[bay] || G.machineCount(s) >= G.slotCap(s)) return false;
     const [u] = s.spareUnits.splice(i, 1);
     u.rack = rack.id; u.bay = bay; u.job = null;
     rack.bays[bay] = u.id;
@@ -462,12 +466,14 @@
   function stash(s) {
     for (const j of s.queue) if (j.state === 'running') { j.state = 'queued'; j.machine = null; }
     for (const m of s.machines) m.job = null;
-    return { id: s.siteId, def: G.bld(s), layout: s.layout, machines: s.machines, decor: s.decor, spareUnits: s.spareUnits, rate: Math.max(0, s.siteRate || 0), px: s.player.x, py: s.player.y };
+    return { id: s.siteId, def: G.bld(s), layout: s.layout, machines: s.machines, decor: s.decor, spareUnits: s.spareUnits, rate: Math.max(0, s.siteRate || 0), px: s.player.x, py: s.player.y, outdoor: s.outdoor };
   }
   function unstash(s, site) {
     s.siteId = site.id; s.bdef = site.def; s.building = site.def.tier;
     s.layout = site.layout; s.machines = site.machines; s.decor = site.decor; s.spareUnits = site.spareUnits || [];
     s.siteRate = site.rate || 0;
+    s.outdoor = site.outdoor || null;
+    if (G.garden) G.garden.ensure(s);
     s.player.x = site.px; s.player.y = site.py; s.player.carry = null;
   }
   G.moveCost = function (s, def) {
@@ -484,8 +490,9 @@
     s.sites.push(stash(s));
     s.money = cost.start;
     s.bdef = def; s.siteId = def.id; s.building = def.tier;
-    s.machines = []; s.spareUnits = []; s.siteRate = 0;
+    s.machines = []; s.spareUnits = []; s.siteRate = 0; s.outdoor = null;
     G.world.newLayout(s);
+    if (G.garden) G.garden.ensure(s);
     giveStarterKit(s);
     s.stars += gained;
     s.moveEarned = 0;
@@ -540,6 +547,9 @@
         s.v = Math.max(s.v, 2);
       }
       if (!s.spareUnits) s.spareUnits = [];
+      if (!saved.outdoor) s.outdoor = null;
+      if (!saved.garden) s.garden = null;
+      if (G.garden) G.garden.ensure(s);
       if (!s.weatherCfg) s.weatherCfg = { mode: 'off' };
       s.player.look = G.fixLook(s.player.look);
       G.fixWardrobe(s);
@@ -565,7 +575,7 @@
         for (const m of s.machines) m.job = null;
         s.v = Math.max(s.v, 3);
       }
-      if (s.player.carry && !(s.player.carry.t === 'm' ? s.machines : s.decor).some((o) => o.id === s.player.carry.id)) s.player.carry = null;
+      if (s.player.carry && s.player.carry.t !== 'shed' && !(s.player.carry.t === 'm' ? s.machines : s.decor).some((o) => o.id === s.player.carry.id)) s.player.carry = null;
       return s;
     } catch (e) { console.warn('load failed', e); return null; }
   };

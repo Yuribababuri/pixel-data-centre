@@ -127,6 +127,23 @@
   SP.decor = function (kind) {
     const key = 'd-' + kind;
     switch (kind) {
+      // ---- garden things
+      case 'waterbutt': return make(key, 24, 34, (c, R) => { R(2, 4, 20, 28, '#3f7d4f'); R(2, 4, 20, 3, '#5aa06a'); R(0, 2, 24, 4, '#2f5f3c'); R(4, 6, 16, 2, '#9fc4ff'); for (let y = 10; y < 30; y += 6) R(2, y, 20, 1, '#2f5f3c'); R(18, 22, 5, 3, '#c8c8d0'); R(21, 24, 2, 3, '#9aa0aa'); R(4, 8, 2, 20, '#6fb47f'); });
+      case 'tap': return make(key, 18, 30, (c, R) => { R(6, 2, 6, 26, '#b4b0c0'); R(6, 2, 6, 2, '#d6d3e0'); R(4, 8, 12, 4, '#9aa0aa'); R(13, 10, 3, 6, '#9aa0aa'); R(2, 6, 6, 3, '#e63946'); R(4, 26, 10, 3, '#6f6a7c'); });
+      case 'compost': return make(key, 28, 30, (c, R) => { box(R, 0, 4, 28, 26, 6, '#3d6b3a'); R(2, 4, 24, 6, '#2b4f2a'); for (let x = 3; x < 26; x += 5) R(x, 12, 2, 16, '#2b4f2a'); R(6, 6, 16, 2, '#7a5a3c'); R(10, 0, 8, 5, '#c0582f'); });
+      case 'bench': return make(key, 60, 32, (c, R) => { R(2, 4, 56, 4, '#9c6537'); R(2, 4, 56, 1, '#c98d5a'); R(2, 10, 56, 4, '#9c6537'); R(0, 16, 60, 5, '#c98d5a'); R(0, 16, 60, 1, '#e3ad7d'); R(0, 21, 60, 2, '#7a4c27'); R(4, 21, 4, 10, '#3d3d4a'); R(52, 21, 4, 10, '#3d3d4a'); R(4, 2, 3, 14, '#3d3d4a'); R(53, 2, 3, 14, '#3d3d4a'); });
+      case 'mailbox': return make(key, 20, 38, (c, R) => { R(8, 14, 4, 24, '#7a4c27'); box(R, 1, 2, 18, 14, 4, '#e63946'); R(1, 2, 18, 2, '#ff6b77'); R(15, 0, 2, 8, '#ffd166'); R(17, 0, 3, 3, '#ffd166'); R(4, 9, 8, 1, '#a12634'); });
+      case 'lamppost': return make(key, 16, 60, (c, R) => { R(6, 12, 4, 46, '#3d3d4a'); R(7, 12, 1, 46, '#5b6680'); R(3, 56, 10, 4, '#2b2236'); R(2, 2, 12, 10, '#3d3d4a'); R(4, 4, 8, 7, '#ffe8a3'); R(5, 5, 2, 4, '#fff7e6'); R(1, 0, 14, 3, '#2b2236'); }, false);
+      case 'birdbath': return make(key, 26, 30, (c, R) => { R(10, 10, 6, 16, '#c8c8d0'); R(6, 26, 14, 4, '#9aa0aa'); R(0, 4, 26, 7, '#d6d3e0'); R(2, 4, 22, 3, '#8fd3ff'); R(3, 4, 6, 1, '#c4ecff'); R(18, 0, 4, 4, '#e07a3f'); R(21, 1, 2, 1, '#ffd166'); });
+      case 'gnome': return make(key, 16, 28, (c, R) => { R(4, 0, 2, 2, '#e63946'); R(3, 2, 5, 3, '#e63946'); R(2, 5, 9, 4, '#e63946'); R(3, 9, 8, 4, '#ffd6b0'); R(3, 12, 8, 6, '#f4f4f8'); R(2, 16, 10, 8, '#3b4a7a'); R(2, 24, 4, 3, '#7a4c27'); R(8, 24, 4, 3, '#7a4c27'); R(5, 10, 1, 1, '#2b1e2e'); R(8, 10, 1, 1, '#2b1e2e'); });
+      case 'snowman': return make(key, 26, 40, (c, R) => {
+        const E = (x, y, rx, ry, col) => { c.fillStyle = col; c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); c.fill(); };
+        E(13, 31, 11, 8, '#f4f8ff'); E(13, 19, 8, 7, '#ffffff'); E(13, 9, 6, 6, '#ffffff'); E(9, 28, 3, 2, '#dfe8f2');
+        R(4, 1, 18, 3, '#2b2236'); R(7, -2, 12, 4, '#2b2236'); R(5, 13, 16, 2, '#e63946'); R(17, 14, 3, 6, '#e63946');
+        R(10, 8, 2, 2, '#2b1e2e'); R(15, 8, 2, 2, '#2b1e2e'); R(13, 10, 5, 2, '#ff9f43'); R(12, 18, 2, 2, '#2b1e2e'); R(12, 22, 2, 2, '#2b1e2e');
+        R(0, 16, 6, 1, '#7a4c27'); R(20, 15, 6, 1, '#7a4c27');
+      });
+      case 'shedshelf': return make(key, 28, 50, (c, R) => { R(0, 0, 3, 50, '#7a4c27'); R(25, 0, 3, 50, '#7a4c27'); for (let y = 6; y < 50; y += 14) R(0, y, 28, 3, '#9c6537'); R(4, 0, 8, 6, '#c99a5b'); R(14, 1, 6, 5, '#6cc3ff'); R(4, 11, 6, 6, '#ff7b9c'); R(12, 13, 10, 4, '#7dd87d'); R(5, 25, 16, 6, '#3d3d4a'); R(6, 26, 6, 1, '#3cff8a'); R(4, 39, 9, 6, '#c99a5b'); R(15, 40, 7, 5, '#ffd166'); });
       case 'sofa': return make(key, 62, 34, (c, R) => {
         R(2, 4, 58, 16, '#e07a9a'); R(2, 4, 58, 3, '#f5a3bc'); R(0, 14, 62, 18, '#d4688a'); R(4, 16, 26, 10, '#e88aa6'); R(32, 16, 26, 10, '#e88aa6');
         R(4, 16, 26, 2, '#f8b3c8'); R(32, 16, 26, 2, '#f8b3c8'); R(0, 12, 6, 20, '#c75b7e'); R(56, 12, 6, 20, '#c75b7e'); R(2, 30, 3, 4, '#6b4a3a'); R(57, 30, 3, 4, '#6b4a3a');
@@ -211,6 +228,44 @@
     }
     const D = G.DECOR[kind] || { w: 1, h: 1 };
     return make(key, D.w * 32 - 4, D.h * 32 - 4, (c, R) => box(R, 0, 0, D.w * 32 - 4, D.h * 32 - 4, 6, '#aaaaaa'));
+  };
+
+  // garden crops by growth stage (0 sprout .. 3 ripe, -1 dead)
+  SP.crop = function (id, stage, sad) {
+    return make(`crop-${id}-${stage}-${sad ? 1 : 0}`, 22, 34, (c, R) => {
+      const C = G.cropById[id] || { col: '#7dd87d' }, leaf = sad ? '#9ab04a' : '#4caf50', leafL = sad ? '#b8c860' : '#7dd87d', fruit = C.col;
+      const E = (x, y, rx, ry, col) => { c.fillStyle = col; c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); c.fill(); };
+      const B = 33;
+      if (stage < 0) { R(10, B - 8, 2, 8, '#8a6a3c'); R(6, B - 6, 4, 1, '#8a6a3c'); R(12, B - 4, 4, 1, '#8a6a3c'); return; }
+      if (stage === 0) { R(10, B - 5, 2, 5, leaf); R(7, B - 6, 3, 2, leafL); R(12, B - 7, 3, 2, leafL); return; }
+      const tall = id === 'tomato' || id === 'sunflower';
+      const h = tall ? [0, 14, 22, 30][stage] : [0, 8, 11, 12][stage];
+      if (id === 'sunflower') {
+        R(10, B - h, 2, h, '#3f8f48'); R(6, B - h * 0.5, 4, 3, leaf); R(12, B - h * 0.7, 4, 3, leaf);
+        if (stage === 3) { E(11, B - h, 7, 7, '#ffd166'); E(11, B - h, 3.5, 3.5, '#7a4c27'); E(9, B - h - 3, 2, 2, '#fff3c4'); } else E(11, B - h, 3, 3, '#7dd87d');
+        return;
+      }
+      if (id === 'tomato') {
+        R(10, B - h, 2, h, '#3f8f48'); R(14, B - h, 1, h, '#c9a46c');
+        for (let k = 0; k < stage + 1; k++) { E(7 + (k % 2) * 8, B - 4 - k * 6, 4, 3, leaf); }
+        if (stage >= 2) for (let k = 0; k < 4; k++) E(7 + (k % 2) * 8, B - 6 - k * 6, 2.5, 2.5, stage === 3 ? fruit : '#9bd46a');
+        return;
+      }
+      if (id === 'pumpkin') {
+        R(3, B - 3, 16, 2, '#3f8f48'); E(6, B - 6, 4, 3, leaf); E(16, B - 7, 4, 3, leaf);
+        if (stage >= 2) { const r = stage === 3 ? 7 : 4; E(11, B - r, r + 1, r, stage === 3 ? fruit : '#c7d66a'); R(10, B - r * 2 - 1, 2, 3, '#3f8f48'); if (stage === 3) { R(8, B - r * 2 + 2, 1, r * 2 - 3, '#c75f00'); R(13, B - r * 2 + 2, 1, r * 2 - 3, '#c75f00'); } }
+        return;
+      }
+      // leafy rosette (radish, lettuce, carrot, strawberry, chilli)
+      const spread = 3 + stage * 2;
+      E(11, B - h * 0.5, spread, h * 0.5, leaf); E(9, B - h * 0.7, spread * 0.5, h * 0.35, leafL);
+      if (id === 'lettuce') { E(11, B - h * 0.45, spread * 0.8, h * 0.45, stage === 3 ? '#a6e07a' : leafL); return; }
+      if (stage === 3) {
+        if (id === 'radish') { E(11, B - 2, 4, 3, fruit); R(10, B - 1, 2, 1, '#ffffff'); }
+        else if (id === 'carrot') { R(9, B - 3, 4, 3, fruit); R(10, B - 4, 2, 1, '#ffb870'); }
+        else for (let k = 0; k < 4; k++) E(6 + (k % 2) * 10 + (k >> 1) * 2, B - 3 - (k >> 1) * 5, 2, id === 'chilli' ? 3 : 2.5, fruit);
+      }
+    }, '#2b1e2e');
   };
 
   // the office cat-bot mascot (16x14)

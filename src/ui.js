@@ -6,7 +6,7 @@
     shopCat: 'cpu', shopBrand: '', coSearch: '', coInd: -1, coPage: 0, picker: null,
     dirty: true, inspDirty: true, pointerDown: false,
   });
-  const TABS = [['build', '🛠️', 'Build'], ['shop', '🛒', 'Parts'], ['inv', '📦', 'Storage'], ['contracts', '📋', 'Jobs'], ['companies', '🏢', 'Clients'], ['research', '🔬', 'Upgrades'], ['prestige', '⭐', 'Move'], ['stats', '⚙️', 'Stats']];
+  const TABS = [['build', '🛠️', 'Build'], ['shop', '🛒', 'Parts'], ['inv', '📦', 'Storage'], ['contracts', '📋', 'Jobs'], ['companies', '🏢', 'Clients'], ['research', '🔬', 'Upgrades'], ['garden', '🌱', 'Garden'], ['prestige', '⭐', 'Move'], ['stats', '⚙️', 'Stats']];
   const KIND = { c: ['CPU', 'k-cpu'], g: ['GPU', 'k-gpu'], m: ['MIX', 'k-mix'] };
   let S; // game state
 
@@ -70,7 +70,7 @@
     const M = G.mults(S);
     const mt = G.maxTier(S);
     let h = `<h2>Build</h2><p class="sub">Buying a machine puts it in your hands. Walk to a clear floor spot and press <b>F</b> (or Space) to put it down. Press <b>E</b> next to a machine (or click it) to fit parts.</p>`;
-    const slots = G.bld(S).slots;
+    const slots = G.slotCap(S);
     const used = G.machineCount(S);
     h += `<div class="note small">⚡ Power circuit: <b>${used} / ${slots}</b> machines and server units in this building${used >= slots ? '. Full! Sell old machines or move to a bigger building.' : ''}</div>`;
     if (S.player.carry) h += `<div class="note small">✋ Your hands are full. Put down what you're carrying first.</div>`;
@@ -259,6 +259,48 @@
     return h;
   }
 
+  function panelGarden() {
+    const g = S.garden, o = S.outdoor, GD = G.garden, m = GD.mult(S), W = GD.wx(S);
+    let h = `<h2>Garden</h2><p class="sub">Walk out of the front door to your garden. Pick a tool with <b>1–4</b>, then press <b>E</b> on the ground in front of you.</p>`;
+    h += `<div class="row wrap">${G.TOOLS.map((t) => btn('tool', `${t.icon} ${t.key} ${t.name}`, `data-id="${t.id}" title="${t.desc}"`, g.tool === t.id ? 'small' : 'small ghost')).join('')}</div>`;
+    h += `<div class="dim small">${G.TOOLS.find((t) => t.id === g.tool).desc}</div>`;
+    // what the weather is doing to the garden right now
+    const notes = [];
+    if (W.moon) notes.push('🌑 No weather on the Moon: crops only grow with watering.');
+    if (W.wet) notes.push('🌧️ Rain is watering your plots and filling the water butt.');
+    if (W.sunny) notes.push('☀️ Sunshine: tomatoes, chillies and sunflowers grow faster.');
+    if (W.temp > 24) notes.push('🔥 Hot day: soil dries out quickly, chillies love it.');
+    if (W.frost) notes.push('🥶 Frost! Tender crops are getting damaged. Hardy ones (radish, lettuce, carrot) are fine.');
+    if (o.snow > 0.3) notes.push('☃️ There is snow on the ground: build a snowman with your hands.');
+    if (W.wind > 0.35 && !W.moon) notes.push('🍂 Windy: leaves are piling up on the lawn. Rake them for compost.');
+    if (!W.day) notes.push('🌙 Night: crops grow at half speed.');
+    if (o.sheds.length && W.temp != null) notes.push(`🛖 Your sheds get ${Math.round((GD.shedCool(S, { x: o.sheds[0].x + 1, y: o.sheds[0].y + 1 }) - 1) * 100)}% cooling from the outside air.`);
+    if (notes.length) h += `<div class="note">${notes.join('<br>')}</div>`;
+    h += `<div class="grid2"><span>Watering can</span><b>💧 ${g.can}/${GD.CAN_MAX}</b><span>Water butt</span><b>${Math.round(o.butt * 100)}%</b>
+      <span>Compost</span><b>${g.compost} (+${g.leafBag} bags of leaves)</b><span>Tidy lawn</span><b>${Math.round(GD.tidy * 100)}% → +${(GD.tidy * 3).toFixed(1)}% pay</b>
+      <span>Plots</span><b>${Object.keys(o.plots).length}</b></div>`;
+    // basket
+    const items = Object.entries(g.basket);
+    const total = items.reduce((a, [id, n]) => a + n * G.cropById[id].sell * m, 0);
+    h += `<h3>Harvest basket</h3>${items.length ? `<div class="row wrap">${items.map(([id, n]) => `<span class="cropchip">${G.cropById[id].icon} ${n}</span>`).join('')}</div><div class="row end">${btn('sellbasket', `Sell all at the market · ${G.money(total)}`)}</div>` : '<div class="dim small">Nothing picked yet.</div>'}`;
+    // seeds
+    h += `<h3>Seeds</h3><p class="sub">Press <b>Q</b> outside to switch which seed you plant.</p>`;
+    for (const c of G.CROPS) {
+      const own = g.seeds[c.id] || 0;
+      h += `<div class="card ${g.seed === c.id ? 'here' : ''}"><div class="row"><b>${c.icon} ${c.name}</b><span class="grow"></span><span class="dim small">${own ? own + ' seeds' : ''}</span></div>
+        <div class="dim small">${G.dur(c.time)} to grow · sells for ${G.money(c.sell * m)} · ${c.note}</div>
+        <div class="row end">${costBtn('buyseed', c.seed * m, `data-id="${c.id}" data-n="1"`, `1 · ${G.money(c.seed * m)}`)}${costBtn('buyseed', c.seed * m * 10, `data-id="${c.id}" data-n="10"`, `10 · ${G.money(c.seed * m * 10)}`)}</div></div>`;
+    }
+    // sheds
+    h += `<h3>Sheds</h3><p class="sub">Build a shed on the lawn. Machines inside add to this building's power circuit, and the outside air cools them (great on cold days, worse on hot ones). ${o.sheds.length}/${GD.MAX_SHEDS} built.</p>`;
+    for (const sh of G.SHEDS) {
+      const price = GD.shedPrice(S, sh);
+      h += `<div class="card"><div class="row"><b>${sh.icon} ${sh.name}</b><span class="grow"></span><span class="dim small">${sh.w}×${sh.h} · +${sh.slots} machines</span></div><div class="dim small">${sh.desc}</div>
+        <div class="row end">${o.sheds.length >= GD.MAX_SHEDS ? '<span class="dim small">No room for more</span>' : costBtn('buyshed', price, `data-id="${sh.id}"`)}</div></div>`;
+    }
+    return h;
+  }
+
   function panelStats() {
     const parts = Object.keys(S.discovered).length;
     const res = G.research.reduce((a, r) => a + G.lv(S, r.id), 0);
@@ -360,7 +402,7 @@
     const w = (G._workers || []).find((x) => x.id === m.id);
     const job = m.cluster && m.job && S.queue.find((j) => j.id === m.job);
     const uPrice = G.chassisPrice(S, G.chassisById.unit, M);
-    const full = G.machineCount(S) >= G.bld(S).slots;
+    const full = G.machineCount(S) >= G.slotCap(S);
     let h = `<div class="row"><span class="chip" style="background:${m.color || ch.color}"></span><b>${ch.name}</b><span class="dim small">${filled}/${m.bays.length} units</span><span class="grow"></span>${btn('close', '✕', '', 'ghost small')}</div>
       <div class="dim small">Frame colour</div>${paintRow(m)}
       <div class="card"><div class="row"><b>🔗 Cluster</b><span class="grow"></span>${btn('cluster', m.cluster ? 'Unlink units' : 'Link units', '', m.cluster ? 'on' : '')}</div>
@@ -397,9 +439,17 @@
     if (d.act !== 'vol') setTimeout(() => G.audio.sfx(sound && S.money <= money0 ? sound : S.money < money0 - 0.001 ? 'coin' : 'click'), 0);
     switch (d.act) {
       case 'mute': G.audio.toggleMute(); break;
+      case 'tool': S.garden.tool = d.id; break;
+      case 'buyseed': if (G.garden.buySeeds(S, d.id, +d.n)) G.toast(`${G.cropById[d.id].icon} Bought ${d.n} ${G.cropById[d.id].name.toLowerCase()} seed${+d.n > 1 ? 's' : ''}. Plant them with ✋ hands on an empty plot.`); break;
+      case 'sellbasket': { const r = G.garden.sellAll(S); if (r.n) G.toast(`🧺 Sold ${r.n} veggies for ${G.money(r.total)}!`, 'good'); break; }
+      case 'buyshed': {
+        if (S.player.carry) { G.toast("Put down what you're carrying first (F).", 'bad'); break; }
+        if (G.garden.buyShed(S, d.id)) G.toast('🛖 Shed kit bought! Walk out to the lawn and press F to build it.', 'good');
+        break;
+      }
       case 'place': {
         if (S.player.carry) { G.toast("Your hands are full. Put down what you're carrying first (F).", 'bad'); break; }
-        if (!G.chassisById[d.type].bays && G.machineCount(S) >= G.bld(S).slots) { G.toast('The power circuit is full. Sell a machine or move to a bigger building.', 'bad'); break; }
+        if (!G.chassisById[d.type].bays && G.machineCount(S) >= G.slotCap(S)) { G.toast('The power circuit is full. Sell a machine or move to a bigger building.', 'bad'); break; }
         const nm = G.buyMachine(S, d.type);
         if (nm) G.toast(`📦 Bought a ${G.chassisById[nm.type].name}! Walk to a clear spot and press <b>F</b> to put it down.`, 'good');
         break;
@@ -495,7 +545,7 @@
     const typingNow = document.activeElement && document.activeElement.tagName === 'INPUT' && $('#panel').contains(document.activeElement);
     if (!ui.pointerDown && !typingNow && (ui.dirty || (now - lastPanel > 3000 && ui.tab !== 'companies'))) {
       const scroll = $('#panel').scrollTop;
-      const fn = { build: panelBuild, shop: panelShop, inv: panelInv, contracts: panelContracts, companies: panelCompanies, research: panelResearch, prestige: panelPrestige, stats: panelStats }[ui.tab];
+      const fn = { build: panelBuild, shop: panelShop, inv: panelInv, contracts: panelContracts, companies: panelCompanies, research: panelResearch, garden: panelGarden, prestige: panelPrestige, stats: panelStats }[ui.tab];
       $('#panel').innerHTML = fn();
       if (ui.tab === 'companies') renderCompanyList();
       $('#panel').scrollTop = scroll;

@@ -4,6 +4,7 @@ A cute pixel-art idle game about growing a data centre from a garage Mini PC to 
 
 ![Characters](docs/screenshot-characters.png)
 ![A warehouse full of racks](docs/screenshot-warehouse.png)
+![The garden and a shed](docs/garden.png)
 
 ## Play
 
@@ -51,6 +52,14 @@ F11 toggles fullscreen and F12 opens dev tools in the desktop app.
   thunder after each lightning flash, birds by day and crickets on warm nights all follow the real weather's
   severity. Computers hum, spin their fans up when busy or hot, click their drives and chirp data blips,
   louder the closer you stand and panned left/right. Separate volume sliders in ⚙️ Stats; **M** mutes.
+- **Garden (🌱 tab):** walk out of the front door into a fenced garden with trees, flower beds, a path,
+  bench, lamppost, bird bath and more. Keys **1–4** pick a tool (hands, hoe, watering can, mower) and **Q**
+  picks a seed; press **E** to till, plant, water, weed, harvest, rake leaves or add compost. 8 crops
+  (radish to pumpkin), each with its own likes: rain waters plots and fills the water butt, sun and heat
+  speed some crops, frost and hail hurt tender ones, snow settles (build a snowman!), wind blows leaves that
+  rot into compost and the lawn keeps growing. A tidy garden adds up to +3% pay. Sell the basket in the tab.
+- **Sheds:** buy a garden shed or workshop shed and place it on the lawn with **F**. Machines and racks can
+  go inside; they add to your building's slots, and outside air cools them on cold days (worse when hot).
 - **Prestige (⭐ Move tab):** choose your next building from 3 randomly generated ones (house, warehouse,
   office or data centre, each with its own size, machine space, tech cap, scenery and perk). You keep
   everything: machines stay in your old buildings, which keep running and pay you a passive 1–5% of what they
@@ -63,7 +72,10 @@ F11 toggles fullscreen and F12 opens dev tools in the desktop app.
 | --- | --- |
 | `src/data.js` | All content tables and generators: industries, tasks, companies, brands, parts, chassis, buildings, upgrades |
 | `src/game.js` | Game state, simulation tick, economy, actions, save/load and offline catch-up |
-| `src/world.js` | Random floor-plan generator (rooms, doors, furniture) and tile queries |
+| `src/world.js` | Random floor-plan generator (rooms, doors, furniture, garden yard) and tile queries |
+| `src/garden.js` | Crops, plots, tools, sheds and how the weather affects the garden |
+| `src/people.js` | Character options, clothes catalogue and the character sprite |
+| `src/audio.js` | Synthesised weather, machine and UI sounds |
 | `src/sprites.js` | 32px sprites for machines, furniture, characters and the cat-bot, drawn in code |
 | `src/player.js` | Walking, interacting, carrying things, and the character creator |
 | `src/render.js` | Camera, floors and walls, y-sorted sprites, day/night sky and lighting |

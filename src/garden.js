@@ -1,0 +1,352 @@
+// The garden: a walkable yard around every building with farm plots, a lawn to mow, sheds you can build
+// (for more PCs), and things to do that depend on the real weather (rain fills the water butt and waters
+// the crops, wind blows leaves about, snow lets you build snowmen, frost hurts tender plants...).
+(function (G) {
+  const T = G.TILE, YM = G.YARD;
+  const GD = (G.garden = {});
+  const key = (x, y) => x + ',' + y;
+
+  // ---------------------------------------------------------------- data
+  // time = real seconds to grow (watered, daytime, nothing special going on)
+  G.CROPS = [
+    { id: 'radish', name: 'Radish', icon: '🌱', seed: 5, time: 180, sell: 14, hardy: true, col: '#ff5d73', note: 'Quick and hardy, shrugs off frost' },
+    { id: 'lettuce', name: 'Lettuce', icon: '🥬', seed: 8, time: 300, sell: 25, hardy: true, rainy: true, col: '#8fd65a', note: 'Loves rain' },
+    { id: 'carrot', name: 'Carrot', icon: '🥕', seed: 12, time: 480, sell: 40, hardy: true, col: '#ff9f43', note: 'Hardy, fine in the cold' },
+    { id: 'tomato', name: 'Tomato', icon: '🍅', seed: 20, time: 720, sell: 75, sunny: true, tall: true, col: '#ff4d4d', note: 'Loves sunshine, hates frost' },
+    { id: 'strawberry', name: 'Strawberry', icon: '🍓', seed: 30, time: 720, sell: 95, regrow: true, col: '#e63946', note: 'Grows back after picking' },
+    { id: 'chilli', name: 'Chilli', icon: '🌶️', seed: 40, time: 1080, sell: 150, sunny: true, hot: true, col: '#d62828', note: 'Grows fastest on hot days' },
+    { id: 'sunflower', name: 'Sunflower', icon: '🌻', seed: 25, time: 1200, sell: 90, sunny: true, tall: true, col: '#ffd166', note: 'Tall and cheerful, loves sun' },
+    { id: 'pumpkin', name: 'Pumpkin', icon: '🎃', seed: 60, time: 1800, sell: 260, rainy: true, col: '#f77f00', note: 'Slow, big payout, likes rain' },
+  ];
+  G.cropById = Object.fromEntries(G.CROPS.map((c) => [c.id, c]));
+  G.SHEDS = [
+    { id: 'small', name: 'Garden shed', w: 5, h: 4, slots: 6, price: 2500, icon: '🛖', desc: 'Room for a few PCs or a rack. Outside air keeps it cool on cold days.' },
+    { id: 'big', name: 'Workshop shed', w: 7, h: 5, slots: 14, price: 60000, icon: '🏚️', desc: 'A proper outbuilding: lots of space for machines and storage.' },
+  ];
+  G.TOOLS = [
+    { id: 'hands', name: 'Hands', icon: '✋', key: '1', desc: 'Plant, harvest, pull weeds, rake leaves, build snowmen' },
+    { id: 'hoe', name: 'Hoe', icon: '⛏️', key: '2', desc: 'Dig a new plot in the lawn (or fill one in)' },
+    { id: 'can', name: 'Watering can', icon: '💧', key: '3', desc: 'Water crops. Refill at the water butt (free, filled by rain) or the tap' },
+    { id: 'mower', name: 'Mower', icon: '🌀', key: '4', desc: 'Walk over long grass to mow it. A tidy lawn gives a small pay bonus' },
+  ];
+  const CAN_MAX = 12, MAX_PLOTS = 40, MAX_SHEDS = 4;
+  GD.mult = (s) => Math.pow(6, s.maxTier || 0); // garden prices grow with your empire
+  GD.shedPrice = (s, sh) => sh.price * Math.pow(8, s.maxTier || 0);
+
+  // ---------------------------------------------------------------- the yard layout (from the building seed)
+  GD.yard = function (w) {
+    if (w.yardSolid) return;
+    const r = G.rng(w.seed ^ 0x7a5d);
+    const fd = w.frontDoor || { x: w.W >> 1, y: w.H - 1 };
+    w.path = new Set();
+    for (let y = w.H; y < w.H + YM - 1; y++) w.path.add(key(fd.x, y));
+    for (let x = fd.x - 1; x <= fd.x + 1; x++) w.path.add(key(x, w.H)); // doorstep
+    w.gate = { x: fd.x, y: w.H + YM - 1 };
+    w.yardSolid = new Set();
+    w.yardTrees = [];
+    const leafy = w.scene !== 'moon' && w.scene !== 'city';
+    const n = Math.floor((w.W + w.H) / 2.2);
+    for (let i = 0; i < n * 3 && w.yardTrees.length < n; i++) {
+      // trees and bushes stay near the fence so the garden stays open
+      const side = Math.floor(r() * 4), d = 1 + Math.floor(r() * 2);
+      let x, y;
+      if (side === 0) { x = -YM + 1 + Math.floor(r() * (w.W + 2 * YM - 3)); y = -YM + d; }
+      else if (side === 1) { x = -YM + 1 + Math.floor(r() * (w.W + 2 * YM - 3)); y = w.H + YM - 1 - d; }
+      else if (side === 2) { x = -YM + d; y = -YM + 1 + Math.floor(r() * (w.H + 2 * YM - 3)); }
+      else { x = w.W + YM - 1 - d; y = -YM + 1 + Math.floor(r() * (w.H + 2 * YM - 3)); }
+      if (Math.abs(x - fd.x) <= 2 && y > w.H) continue;
+      if (w.yardTrees.some((t) => Math.abs(t.x - x) < 2 && Math.abs(t.y - y) < 2)) continue;
+      const kind = !leafy ? (w.scene === 'moon' ? 'rock' : 'planter') : r() < 0.55 ? (w.scene === 'arctic' || w.scene === 'mountain' ? 'pine' : 'tree') : 'bush';
+      w.yardTrees.push({ x, y, kind, s: 0.85 + r() * 0.35, ph: r() * 6 });
+      w.yardSolid.add(key(x, y));
+    }
+    // flower borders along the front of the building
+    w.flowers = [];
+    if (leafy) for (let x = 0; x < w.W; x++) if (Math.abs(x - fd.x) > 1 && r() < 0.8) w.flowers.push({ x, y: w.H, c: G.pick(r, ['#ff7b9c', '#ffd166', '#9b7bff', '#f4f4f8', '#ff9f43', '#6cc3ff']) });
+  };
+
+  // a fresh garden for a building (and for older saves)
+  GD.ensure = function (s) {
+    if (!s.garden) s.garden = { seeds: { radish: 6, lettuce: 3 }, basket: {}, can: CAN_MAX, tool: 'hands', seed: 'radish', compost: 0, leafBag: 0, harvested: 0 };
+    if (s.outdoor) return;
+    const w = G.world.get(s);
+    s.outdoor = { plots: {}, sheds: [], lawnClock: 0.4, mowed: {}, leaves: [], snow: 0, butt: 0.5, puddles: 0 };
+    w.out = s.outdoor;
+    GD.yard(w);
+    const fd = w.frontDoor || { x: w.W >> 1, y: w.H - 1 };
+    // two little vegetable beds either side of the path
+    for (const bx of [fd.x - 5, fd.x + 3]) for (let y = w.H + 2; y < w.H + 4; y++) for (let x = bx; x < bx + 3; x++) if (G.world.tile(w, x, y) === G.TILES.GRASS && !w.path.has(key(x, y))) s.outdoor.plots[key(x, y)] = { crop: null, g: 0, water: 0.3, hp: 1, weeds: 0 };
+    const put = (kind, x, y) => {
+      const D = G.DECOR[kind];
+      for (let r = 0; r < 8; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+        const o = { id: G.uid(), kind, x: x + dx, y: y + dy };
+        if (G.world.canPlace(s, D.w, D.h, o.x, o.y, o)) { s.decor.push(o); return; }
+      }
+    };
+    const scene = w.scene;
+    put('waterbutt', fd.x + 2, w.H);
+    put('tap', fd.x - 2, w.H);
+    put('compost', fd.x - 6, w.H + 5);
+    put('lamppost', fd.x - 1, w.H + YM - 3);
+    put('mailbox', fd.x + 1, w.H + YM - 2);
+    if (scene !== 'moon') { put('bench', fd.x + 4, w.H + 5); put('birdbath', fd.x + 7, w.H + 2); put('gnome', fd.x - 7, w.H + 2); }
+  };
+
+  GD.blocksPlacing = (s, w, x, y) => !!(s.outdoor && s.outdoor.plots[key(x, y)]) || (w.path && w.path.has(key(x, y)));
+  GD.inShed = function (s, m) { const w = G.world.get(s); return G.world.shedAt(w, m.x, m.y); };
+  // sheds are not insulated: outside air helps on cold days and hurts on hot ones
+  GD.shedCool = function (s, m) {
+    if (!s.outdoor || !s.outdoor.sheds.length || m.x == null) return 1;
+    const w = G.world.get(s);
+    if (!G.world.shedAt(w, m.x, m.y)) return 1;
+    const t = G.weather && G.weather.now.temp != null ? G.weather.now.temp : 15;
+    return G.clamp(1.25 - (t - 5) * 0.02, 0.7, 1.5);
+  };
+  GD.slots = (s) => (s.outdoor ? s.outdoor.sheds.reduce((a, sh) => a + sh.slots, 0) : 0);
+  // how tidy the lawn is (0..1), worth up to +3% pay
+  GD.tidy = 0;
+  GD.lawnLen = (s, x, y) => { const o = s.outdoor; return G.clamp(o.lawnClock - (o.mowed[key(x, y)] ?? -1), 0, 1); };
+
+  // ---------------------------------------------------------------- weather in the garden
+  function wx(s) {
+    const w = G.world.get(s);
+    const n = G.weather ? G.weather.now : null;
+    const off = !n || !n.updated || n.error;
+    const hour = (s.gameTime / 3600) % 24, day = hour >= 6 && hour < 20;
+    if (w.scene === 'moon') return { type: 'clear', I: 0, temp: -20, wind: 0, day, frost: false, wet: false, moon: true };
+    const type = off ? 'clear' : n.type, I = off ? 0 : n.intensity || 0;
+    const temp = off ? (w.scene === 'arctic' ? -6 : 15) : n.temp;
+    const wet = ['rain', 'drizzle', 'storm'].includes(type);
+    return { type, I, temp, wind: off ? 0.1 : n.wind || 0, day, wet, snow: type === 'snow' || w.scene === 'arctic', frost: temp <= 0 || type === 'snow' || !!(n && n.freezing), hail: !!(n && n.hail), sunny: type === 'clear' && day };
+  }
+  GD.wx = wx;
+
+  let leafT = 0, tidyT = 0;
+  GD.events = [];
+  GD.tick = function (s, dt, offline) {
+    if (!s.outdoor || dt <= 0) return;
+    const o = s.outdoor, g = s.garden, W = wx(s);
+    // rain fills the butt, waters the beds and makes puddles
+    if (W.wet) { o.butt = Math.min(1, o.butt + dt * (0.002 + W.I * 0.01)); o.puddles = Math.min(1, o.puddles + dt * W.I * 0.01); }
+    else o.puddles = Math.max(0, o.puddles - dt * (W.sunny ? 0.004 : 0.0015));
+    // snow settles and melts
+    if (W.snow && !W.moon && (W.type === 'snow' || W.temp <= 0)) o.snow = Math.min(1, o.snow + dt * (W.type === 'snow' ? 0.004 + W.I * 0.01 : 0.0005));
+    else if (W.temp > 1) o.snow = Math.max(0, o.snow - dt * (0.001 + Math.max(0, W.temp) * 0.0003));
+    if (o.snow < 0.05) {
+      const before = s.decor.length;
+      s.decor = s.decor.filter((d) => d.kind !== 'snowman' || (s.player.carry && s.player.carry.id === d.id));
+      if (s.decor.length < before && !offline) GD.events.push('☀️ Your snowman melted. Bye, buddy!');
+    }
+    // the lawn grows (faster after rain, barely in the cold)
+    o.lawnClock += (dt / 5400) * (W.wet ? 2 : 1) * (W.temp < 5 ? 0.2 : 1) * (W.moon ? 0 : 1);
+    // wind blows leaves into piles on the lawn
+    leafT -= dt;
+    if (W.wind > 0.35 && !W.moon && leafT <= 0 && o.leaves.length < 10) {
+      leafT = 25 / W.wind;
+      const w = G.world.get(s);
+      for (let k = 0; k < 20; k++) {
+        const x = -YM + 2 + Math.floor(Math.random() * (w.W + YM * 2 - 4)), y = -YM + 2 + Math.floor(Math.random() * (w.H + YM * 2 - 4));
+        if (G.world.tile(w, x, y) === G.TILES.GRASS && !o.plots[key(x, y)] && !G.world.objectAt(s, x, y) && !o.leaves.includes(key(x, y))) { o.leaves.push(key(x, y)); break; }
+      }
+    }
+    // crops
+    const nightF = W.day ? 1 : 0.5;
+    for (const k in o.plots) {
+      const p = o.plots[k];
+      if (W.wet) p.water = Math.min(1, p.water + dt * (0.02 + W.I * 0.08));
+      else p.water = Math.max(0, p.water - (dt / 420) * (W.sunny ? 1.3 : 1) * (W.temp > 25 ? 1.5 : 1));
+      if (!p.weeds && Math.random() < dt / (W.wet ? 700 : 1500)) p.weeds = 1;
+      const c = p.crop && G.cropById[p.crop];
+      if (!c || p.dead) continue;
+      if (W.frost && !c.hardy) { p.hp -= dt / 150; if (p.hp <= 0) { p.dead = true; if (!offline) GD.events.push(`🥶 Frost killed a ${c.name.toLowerCase()} plant.`); continue; } }
+      if (W.hail && p.g >= 1 && Math.random() < dt / 300) { p.hp -= 0.4; if (p.hp <= 0) { p.dead = true; continue; } }
+      if (p.g >= 1) continue;
+      let rate = 1 / c.time;
+      if (p.water <= 0) rate = 0;
+      if (W.frost) rate *= c.hardy ? 0.3 : 0;
+      if (p.weeds) rate *= 0.5;
+      if (p.compost) rate *= 1.5;
+      if (c.sunny && W.sunny) rate *= 1.35;
+      if (c.rainy && W.wet) rate *= 1.35;
+      if (c.hot && W.temp > 24) rate *= 1.4;
+      if (!c.hardy && W.temp < 8) rate *= 0.5;
+      p.g = Math.min(1, p.g + rate * nightF * dt);
+      if (p.g >= 1 && !offline) GD.ripeNow = true;
+    }
+    // compost bin slowly turns leaves into compost
+    if (g.leafBag >= 3 && Math.random() < dt / 30) { g.leafBag -= 3; g.compost++; }
+    tidyT -= dt;
+    if (tidyT <= 0) {
+      tidyT = 5;
+      const w = G.world.get(s);
+      let n = 0, tidy = 0;
+      for (let y = -YM + 1; y < w.H + YM - 1; y += 2) for (let x = -YM + 1; x < w.W + YM - 1; x += 2) if (G.world.tile(w, x, y) === G.TILES.GRASS) { n++; if (GD.lawnLen(s, x, y) < 0.5) tidy++; }
+      GD.tidy = W.moon || !n ? 0 : tidy / n;
+    }
+  };
+
+  // ---------------------------------------------------------------- what pressing E does outside
+  GD.targetAt = function (s, x, y) {
+    const o = s.outdoor, g = s.garden, w = G.world.get(s);
+    if (!o || !G.world.inYard(w, x, y)) return null;
+    const t = G.world.tile(w, x, y);
+    if (t !== G.TILES.GRASS) return null;
+    const k = key(x, y), p = o.plots[k], W = wx(s);
+    const c = p && p.crop && G.cropById[p.crop];
+    const tool = g.tool;
+    if (tool === 'hoe') {
+      if (p && !p.crop) return { act: 'untill', x, y, label: 'Fill in the plot' };
+      if (!p && !w.path.has(k) && !G.world.objectAt(s, x, y)) return { act: 'till', x, y, label: 'Dig a plot' };
+      return null;
+    }
+    if (tool === 'can') {
+      if (p && c && !p.dead && p.water < 0.9) return { act: 'water', x, y, label: g.can > 0 ? `Water the ${c.name.toLowerCase()}` : 'Can is empty: refill at the water butt' };
+      if (p && !c && p.water < 0.9) return { act: 'water', x, y, label: g.can > 0 ? 'Water the soil' : 'Can is empty: refill at the water butt' };
+      return null;
+    }
+    if (tool === 'mower') return null;
+    if (o.leaves.includes(k)) return { act: 'rake', x, y, label: 'Rake up the leaves' };
+    if (p) {
+      if (p.dead) return { act: 'clear', x, y, label: 'Clear the dead plant' };
+      if (p.weeds) return { act: 'weed', x, y, label: 'Pull the weeds' };
+      if (c && p.g >= 1) return { act: 'harvest', x, y, label: `Harvest the ${c.name.toLowerCase()}` };
+      if (c && g.compost > 0 && !p.compost) return { act: 'compost', x, y, label: `Add compost (${g.compost})` };
+      if (c) return { act: 'look', x, y, label: `${c.name}: ${Math.floor(p.g * 100)}% grown${p.water <= 0 ? ', thirsty!' : ''}` };
+      const sd = g.seed && g.seeds[g.seed] ? G.cropById[g.seed] : null;
+      return { act: 'plant', x, y, label: sd ? `Plant ${sd.name.toLowerCase()} (${g.seeds[g.seed]} seeds, Q to change)` : 'No seeds: buy some in the 🌱 Garden tab' };
+    }
+    if (o.snow > 0.3 && !G.world.objectAt(s, x, y) && !w.path.has(k)) return { act: 'snowman', x, y, label: 'Build a snowman ☃️' };
+    if (W.wet && o.puddles > 0.2) return { act: 'splash', x, y, label: 'Jump in a puddle' };
+    return null;
+  };
+
+  GD.act = function (s, a) {
+    const o = s.outdoor, g = s.garden, k = key(a.x, a.y), p = o.plots[k];
+    const say = (t) => G.render.say(s, t);
+    const sfx = (n) => G.audio && G.audio.sfx(n);
+    switch (a.act) {
+      case 'till':
+        if (Object.keys(o.plots).length >= MAX_PLOTS) { say(`That's plenty of plots (${MAX_PLOTS}) for one garden!`); return; }
+        o.plots[k] = { crop: null, g: 0, water: 0, hp: 1, weeds: 0 }; delete o.mowed[k]; sfx('place'); return;
+      case 'untill': delete o.plots[k]; o.mowed[k] = o.lawnClock; sfx('place'); return;
+      case 'water':
+        if (g.can <= 0) { say('The can is empty. Fill it at the water butt or tap.'); sfx('bad'); return; }
+        g.can--; p.water = 1; sfx('step'); say(['Glug glug.', 'Drink up!', 'Splish.'][Math.floor(Math.random() * 3)]); return;
+      case 'rake': o.leaves = o.leaves.filter((x) => x !== k); g.leafBag++; sfx('pickup'); say(`Raked! ${g.leafBag} bags of leaves for the compost bin.`); return;
+      case 'clear': o.plots[k] = { crop: null, g: 0, water: p.water, hp: 1, weeds: 0 }; sfx('place'); return;
+      case 'weed': p.weeds = 0; sfx('pickup'); say(['Got the roots!', 'Begone, weeds!', 'Much better.'][Math.floor(Math.random() * 3)]); return;
+      case 'compost': g.compost--; p.compost = 1; sfx('place'); say('Compost added: it will grow 50% faster.'); return;
+      case 'plant': {
+        if (!g.seed || !g.seeds[g.seed]) { G.toast('No seeds of that kind. Buy some in the 🌱 Garden tab.', 'bad'); return; }
+        g.seeds[g.seed]--; if (!g.seeds[g.seed]) delete g.seeds[g.seed];
+        p.crop = g.seed; p.g = 0; p.hp = 1; p.dead = false; p.compost = 0; sfx('place');
+        if (!g.seeds[g.seed]) { const next = Object.keys(g.seeds)[0]; if (next) g.seed = next; }
+        return;
+      }
+      case 'harvest': {
+        const c = G.cropById[p.crop];
+        const n = 1 + (p.compost ? 1 : 0) + (Math.random() < 0.3 ? 1 : 0);
+        g.basket[c.id] = (g.basket[c.id] || 0) + n; g.harvested = (g.harvested || 0) + n;
+        if (c.regrow) { p.g = 0.5; } else { p.crop = null; p.g = 0; p.compost = 0; }
+        s.fame += n * 2;
+        sfx('coin'); say(`${c.icon} +${n} ${c.name.toLowerCase()}${n > 1 ? 's' : ''}!`); return;
+      }
+      case 'snowman': {
+        const D = G.DECOR.snowman, sm = { id: G.uid(), kind: 'snowman', x: a.x, y: a.y };
+        if (!G.world.canPlace(s, D.w, D.h, a.x, a.y, sm)) { say('Not enough room here.'); return; }
+        if (s.decor.filter((d) => d.kind === 'snowman').length >= 3) { say('Three snowmen is a crowd.'); return; }
+        s.decor.push(sm); o.snow = Math.max(0, o.snow - 0.05); sfx('unlock'); say('☃️ Meet your new friend!'); s.fame += 5; return;
+      }
+      case 'splash': sfx('step'); say(['SPLASH!', 'Your socks are soaked.', 'Wheee!'][Math.floor(Math.random() * 3)]); s.fame += 0.2; return;
+    }
+  };
+
+  // E on garden furniture
+  GD.useDecor = function (s, d) {
+    const g = s.garden, o = s.outdoor, say = (t) => G.render.say(s, t);
+    if (d.kind === 'waterbutt') {
+      if (o.butt < 0.08) { say('The butt is empty. It fills up when it rains!'); return true; }
+      const need = CAN_MAX - g.can; if (!need) { say('Your can is already full.'); return true; }
+      const take = Math.min(need, Math.floor(o.butt * 30)); o.butt -= take / 30; g.can += take;
+      G.audio && G.audio.sfx('slot'); say(`💧 Filled the can with rainwater (${g.can}/${CAN_MAX}).`); return true;
+    }
+    if (d.kind === 'tap') {
+      const need = CAN_MAX - g.can; if (!need) { say('Your can is already full.'); return true; }
+      const cost = need * 0.5 * GD.mult(s);
+      if (s.money < cost) { say(`Mains water costs ${G.money(cost, 2)}. Use the water butt instead!`); return true; }
+      s.money -= cost; g.can = CAN_MAX; G.audio && G.audio.sfx('slot'); say(`💧 Filled the can (${G.money(cost, 2)} water bill).`); return true;
+    }
+    if (d.kind === 'compost') {
+      say(g.leafBag ? `${g.leafBag} bag${g.leafBag > 1 ? 's' : ''} of leaves rotting nicely. Compost ready: ${g.compost}.` : `Rake leaves on windy days to feed me. Compost ready: ${g.compost}.`); return true;
+    }
+    if (d.kind === 'snowman') { say(['He looks cold. That is the point.', 'Carrot nose: certified.'][Math.floor(Math.random() * 2)]); return true; }
+    if (d.kind === 'birdbath') { say(o.butt > 0.3 ? 'A robin is having a bath!' : 'Dry. The birds are waiting for rain.'); return true; }
+    if (d.kind === 'mailbox') { say(`📬 A letter: "Your garden has grown ${s.garden.harvested || 0} veggies so far. Lovely!"`); return true; }
+    return false;
+  };
+
+  GD.mowUnder = function (s) {
+    if (!s.outdoor || s.garden.tool !== 'mower' || !s.player.moving) return;
+    const w = G.world.get(s), st = G.player.standTile(s.player);
+    for (const [dx, dy] of [[0, 0], [-1, 0], [1, 0]]) {
+      const x = st.x + dx, y = st.y + dy;
+      if (G.world.tile(w, x, y) !== G.TILES.GRASS || s.outdoor.plots[key(x, y)]) continue;
+      if (GD.lawnLen(s, x, y) > 0.15) { s.outdoor.mowed[key(x, y)] = s.outdoor.lawnClock; GD.mowedNow = true; }
+    }
+  };
+
+  // ---------------------------------------------------------------- sheds
+  GD.canPlaceShed = function (s, sh, x, y) {
+    const w = G.world.get(s);
+    if ((s.outdoor.sheds || []).length >= MAX_SHEDS) return false;
+    for (let yy = y - 1; yy <= y + sh.h; yy++) for (let xx = x - 1; xx <= x + sh.w; xx++) {
+      const inner = xx >= x && yy >= y && xx < x + sh.w && yy < y + sh.h;
+      const t = G.world.tile(w, xx, yy);
+      if (inner) {
+        if (t !== G.TILES.GRASS || s.outdoor.plots[key(xx, yy)] || w.path.has(key(xx, yy)) || G.world.objectAt(s, xx, yy)) return false;
+      } else if (t !== G.TILES.GRASS) return false; // keep a walkway all the way round
+    }
+    return true;
+  };
+  GD.buyShed = function (s, id) {
+    const sh = G.SHEDS.find((x) => x.id === id), price = GD.shedPrice(s, sh);
+    if (!sh || s.money < price || s.player.carry) return false;
+    if (s.outdoor.sheds.length >= MAX_SHEDS) return false;
+    s.money -= price;
+    s.player.carry = { t: 'shed', id: sh.id };
+    return true;
+  };
+  GD.placeShed = function (s, x, y) {
+    const sh = G.SHEDS.find((q) => q.id === s.player.carry.id);
+    if (!GD.canPlaceShed(s, sh, x, y)) return false;
+    s.outdoor.sheds.push({ id: G.uid(), kind: sh.id, x, y, w: sh.w, h: sh.h, slots: sh.slots });
+    for (let yy = y; yy < y + sh.h; yy++) for (let xx = x; xx < x + sh.w; xx++) s.outdoor.leaves = s.outdoor.leaves.filter((k) => k !== key(xx, yy));
+    s.player.carry = null;
+    const w = G.world.get(s);
+    // a shelf for storage in the back corner
+    const shelf = { id: G.uid(), kind: 'shedshelf', x: x + 1, y: y + 1 };
+    if (G.world.canPlace(s, 1, 1, shelf.x, shelf.y, shelf)) s.decor.push(shelf);
+    return true;
+  };
+
+  // basket
+  GD.sellAll = function (s) {
+    const g = s.garden, m = GD.mult(s);
+    let total = 0, n = 0;
+    for (const id in g.basket) { total += g.basket[id] * G.cropById[id].sell * m; n += g.basket[id]; }
+    g.basket = {};
+    s.money += total; s.lifetime += total;
+    return { total, n };
+  };
+  GD.buySeeds = function (s, id, n) {
+    const c = G.cropById[id], cost = c.seed * n * GD.mult(s);
+    if (s.money < cost) return false;
+    s.money -= cost;
+    s.garden.seeds[id] = (s.garden.seeds[id] || 0) + n;
+    s.garden.seed = id;
+    return true;
+  };
+  GD.CAN_MAX = CAN_MAX;
+  GD.MAX_SHEDS = MAX_SHEDS;
+})(window.G);

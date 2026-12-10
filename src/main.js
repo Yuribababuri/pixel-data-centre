@@ -81,14 +81,28 @@
   const prompt = document.getElementById('prompt');
   let lastPrompt = null, lastRoom = null;
   const controls = document.getElementById('controls');
+  const toolbar = document.getElementById('toolbar');
+  let lastTb = '';
+  function updateToolbar(outside) {
+    const g = S.garden;
+    if (!g) return;
+    const sd = g.seed && G.cropById[g.seed];
+    const h = outside ? G.TOOLS.map((t) => `<span class="tool ${g.tool === t.id ? 'on' : ''}" title="${t.name}: ${t.desc}"><i>${t.key}</i>${t.icon}</span>`).join('') +
+      `<span class="tinfo">💧 ${g.can}/${G.garden.CAN_MAX}<br>${sd && g.seeds[g.seed] ? `${sd.icon} ${g.seeds[g.seed]} <b>Q</b>` : 'no seeds'}</span>` : '';
+    if (h !== lastTb) { toolbar.innerHTML = h; toolbar.classList.toggle('hidden', !h); lastTb = h; }
+  }
   function updatePrompt() {
     const p = S.player, t = ui.target;
     let h = '';
-    if (p.carry) h = ui.ghost && ui.ghost.ok ? '<b>F</b> Put down' : '<span class="bad">Blocked</span> · find a clear floor spot';
+    if (p.carry && p.carry.t === 'shed') h = ui.ghost && ui.ghost.ok ? '<b>F</b> Build the shed here' : '<span class="bad">Blocked</span> · find a clear patch of lawn';
+    else if (p.carry) h = ui.ghost && ui.ghost.ok ? '<b>F</b> Put down' : '<span class="bad">Blocked</span> · find a clear floor spot';
     else if (t && t.t === 'm') h = `${G.chassisById[t.o.type].name} · <b>E</b> Open · <b>F</b> Pick up`;
     else if (t) h = `${G.DECOR[t.o.kind].name} · <b>E</b> Use · <b>F</b> Pick up`;
+    else if (ui.gtarget) h = ui.gtarget.act === 'look' ? G.esc(ui.gtarget.label) : `<b>E</b> ${G.esc(ui.gtarget.label)}`;
     const st = G.player.standTile(p), rm = G.world.room(G.world.get(S), st.x, st.y);
-    const rn = rm ? G.ROOMS[rm.type].name : '';
+    const wld = G.world.get(S), sh = G.world.shedAt(wld, st.x, st.y);
+    const rn = rm ? G.ROOMS[rm.type].name : sh ? G.SHEDS.find((q) => q.id === sh.kind).name : G.world.inYard(wld, st.x, st.y) ? 'Garden' : '';
+    updateToolbar(rn === 'Garden' || !!sh);
     if (rn && rn !== lastRoom) { controls.innerHTML = `📍 ${rn}<br><span>WASD walk · Shift run · E use · F carry</span>`; lastRoom = rn; }
     if (h !== lastPrompt) { prompt.innerHTML = h; prompt.classList.toggle('hidden', !h); lastPrompt = h; }
   }
@@ -128,6 +142,7 @@
     }
 
     G.player.update(S, real);
+    if (G.garden) { for (const msg of G.garden.events.splice(0)) G.toast(msg); if (G.garden.ripeNow) { G.garden.ripeNow = false; } }
     G.audio.update(S, now / 1000, real, G._stats);
     G.render.draw(S, ui, G._stats, now / 1000);
     G.ui.frame(now, income);

@@ -74,6 +74,64 @@
     F(0, 26, 32, 6, st.trim); F(0, 26, 32, 1, SP.shade(st.trim, 0.3)); F(0, 31, 32, 1, SP.shade(st.trim, -0.35));
   }
 
+  // ---------------------------------------------------------------- wall details & clutter (static)
+  const KIND = { living: 'home', bedroom: 'home', kitchen: 'home', bathroom: 'home', office: 'home', garage: 'work', hall: 'work', storage: 'work', loading: 'work', breakroom: 'office', openoffice: 'office', meeting: 'office', lobby: 'office', serverhall: 'tech', cooling: 'tech', noc: 'tech' };
+  function wallDecor(c, x, y, rm, w) {
+    const px = x * T, py = y * T, k = KIND[rm.type] || 'home';
+    const F = (a, b, ww, hh, col) => { c.fillStyle = col; c.fillRect(px + a, py + b, ww, hh); };
+    const h = hashN(x, y, 17), h2 = hashN(x, y, 23);
+    // continuous runs along the top of the wall
+    if (k === 'work') { F(0, 10, 32, 3, '#8a6d4f'); F(0, 10, 32, 1, '#b08a63'); if (x % 3 === 0) F(14, 9, 4, 5, '#5c4a38'); }
+    if (k === 'tech') { F(0, 9, 32, 4, '#5b6680'); F(0, 9, 32, 1, '#8090ad'); for (let i = 2; i < 32; i += 6) F(i, 10, 3, 2, ['#5ee6c8', '#ff7b9c', '#ffd166'][(x + i) % 3]); }
+    if (k === 'home' && rm.type !== 'bathroom' && rm.type !== 'kitchen') F(0, 12, 32, 1, SP.shade(G.ROOMS[rm.type].wall, -0.12));
+    if (h > 0.8) return; // leave some wall bare
+    const pick = Math.floor(h2 * 6);
+    if (k === 'home') {
+      if (pick === 0) { F(8, 13, 14, 11, '#7a4c27'); F(9, 14, 12, 9, ['#8fd3ff', '#ffd6a5', '#c4f0c2', '#ffc8dd'][x % 4]); F(10, 19, 10, 3, ['#5aa83c', '#f4a261', '#7c6b9e', '#2a9d8f'][y % 4]); F(15, 15, 3, 3, '#fff3c4'); }
+      else if (pick === 1) { F(4, 18, 24, 2, '#9c6537'); F(6, 13, 3, 5, '#e76f51'); F(10, 14, 2, 4, '#2a9d8f'); F(13, 12, 3, 6, '#e9c46a'); F(19, 15, 4, 3, '#f4f4f8'); F(20, 14, 2, 1, '#c8c8d0'); F(24, 14, 3, 4, '#7dd87d'); }
+      else if (pick === 2) { F(11, 12, 10, 10, '#f4f4f8'); F(11, 12, 10, 1, '#3d3d4a'); F(15, 14, 1, 4, '#3d3d4a'); F(16, 17, 3, 1, '#3d3d4a'); F(10, 13, 1, 8, '#c8c8d0'); F(21, 13, 1, 8, '#c8c8d0'); }
+      else if (pick === 3) { F(13, 12, 6, 4, '#ffe8a3'); F(14, 16, 4, 3, '#c9a46c'); F(15, 19, 2, 4, '#8c5a30'); w.sconces.push([px + 16, py + 14]); }
+      else if (pick === 4) { F(7, 12, 18, 12, ['#ff7b9c', '#6cc3ff', '#9b7bff', '#ffd166'][y % 4]); F(9, 14, 14, 2, '#ffffffaa'); F(9, 18, 10, 1, '#ffffff88'); F(9, 20, 12, 1, '#ffffff66'); }
+      else { F(20, 16, 3, 5, '#f4f4f8'); F(21, 17, 1, 2, '#c8c8d0'); F(6, 14, 8, 8, '#e9c46a'); F(7, 15, 6, 6, '#ffffff'); F(8, 16, 4, 1, '#e76f51'); F(8, 18, 4, 1, '#2a9d8f'); }
+    } else if (k === 'work') {
+      if (pick < 2) { F(10, 14, 12, 11, '#f2c230'); F(10, 14, 12, 1, '#ffe066'); for (let i = 0; i < 5; i++) F(12 + i, 22 - i * 2, 8 - i * 2 + i, 1, '#2b2236'); F(15, 17, 2, 4, '#2b2236'); F(15, 22, 2, 1, '#2b2236'); }
+      else if (pick === 2) { F(6, 14, 20, 11, '#a5adb8'); F(6, 14, 20, 1, '#c8d0db'); F(8, 16, 4, 7, '#3d3d4a'); F(14, 16, 4, 7, '#3d3d4a'); F(20, 16, 4, 7, '#3d3d4a'); F(9, 17, 2, 2, '#3cff8a'); F(15, 17, 2, 2, '#ffd23f'); }
+      else if (pick === 3) { F(4, 13, 24, 12, '#c9a46c'); for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) F(6 + i * 6, 15 + j * 5, 1, 1, '#7a5a3c'); F(7, 15, 2, 8, '#8a8a9a'); F(13, 16, 5, 2, '#e63946'); F(21, 15, 2, 7, '#3d3d4a'); }
+      else { F(11, 13, 10, 12, '#f4f4f8'); F(11, 13, 10, 2, '#8c5a30'); for (let i = 0; i < 4; i++) F(13, 17 + i * 2, 6, 1, '#9aa0aa'); }
+    } else if (k === 'office') {
+      if (pick < 2) { F(4, 12, 24, 13, '#f4f4f8'); F(4, 12, 24, 1, '#c8c8d0'); F(7, 15, 9, 1, '#6cc3ff'); F(7, 18, 14, 1, '#ff7b9c'); F(18, 20, 6, 3, '#7dd87d'); F(4, 24, 24, 1, '#9aa0aa'); }
+      else if (pick === 2) { F(11, 12, 10, 10, '#f4f4f8'); F(11, 12, 10, 1, '#3d3d4a'); F(15, 14, 1, 4, '#3d3d4a'); F(16, 17, 3, 1, '#3d3d4a'); }
+      else if (pick === 3) { F(6, 13, 20, 12, '#3d3d4a'); F(7, 14, 18, 10, '#2a2f45'); for (let i = 0; i < 5; i++) F(9 + i * 3, 22 - (i * 7) % 8, 2, 2 + (i * 7) % 8, ['#5ee6c8', '#ffd166', '#ff7b9c'][i % 3]); }
+      else { F(13, 12, 6, 4, '#ffe8a3'); F(14, 16, 4, 3, '#c9a46c'); w.sconces.push([px + 16, py + 14]); }
+    } else {
+      if (pick < 3) { F(6, 14, 20, 11, '#2b3142'); F(6, 14, 20, 1, '#4a546c'); for (let i = 0; i < 6; i++) F(8 + i * 3, 17, 2, 1, ['#3cff8a', '#3cff8a', '#ffd23f', '#3cff8a', '#6cc3ff', '#3cff8a'][(i + x) % 6]); F(8, 20, 16, 3, '#1b1f2c'); F(9, 21, (x * 5) % 14, 1, '#5ee6c8'); }
+      else { F(10, 14, 12, 10, '#f2c230'); F(15, 16, 2, 4, '#2b2236'); F(15, 21, 2, 1, '#2b2236'); }
+    }
+  }
+  function clutter(c, x, y, rm) {
+    const px = x * T, py = y * T, k = KIND[rm ? rm.type : 'hall'] || 'home';
+    const F = (a, b, ww, hh, col) => { c.fillStyle = col; c.fillRect(px + a, py + b, ww, hh); };
+    const ox = 3 + Math.floor(hashN(x, y, 5) * 14), oy = 8 + Math.floor(hashN(x, y, 6) * 12), pick = Math.floor(hashN(x, y, 7) * 4);
+    const O = (a, b, ww, hh, col) => { F(ox + a - 1, oy + b - 1, ww + 2, hh + 2, '#2b1e2e55'); };
+    const box = (col, ww, hh) => { O(0, 0, ww, hh); F(ox, oy, ww, hh, col); F(ox, oy, ww, 2, SP.shade(col, 0.3)); F(ox + (ww >> 1), oy, 1, hh, SP.shade(col, -0.2)); };
+    if (k === 'home') {
+      if (pick === 0) { O(0, 0, 9, 7); F(ox, oy + 4, 9, 3, '#e76f51'); F(ox + 1, oy + 2, 8, 2, '#2a9d8f'); F(ox, oy, 7, 2, '#e9c46a'); }
+      else if (pick === 1) { O(0, 0, 5, 6); F(ox, oy, 5, 6, '#f4f4f8'); F(ox + 5, oy + 1, 2, 3, '#f4f4f8'); F(ox + 1, oy + 1, 3, 1, '#7a4c27'); }
+      else if (pick === 2) { O(0, 0, 8, 7); F(ox, oy + 3, 8, 4, '#c98d5a'); F(ox + 1, oy, 2, 4, '#5aa83c'); F(ox + 4, oy - 1, 2, 5, '#7dd87d'); }
+      else { O(0, 0, 10, 4); F(ox, oy, 4, 4, '#ff7b9c'); F(ox + 6, oy, 4, 4, '#ff7b9c'); F(ox + 1, oy + 1, 2, 1, '#ffc8dd'); F(ox + 7, oy + 1, 2, 1, '#ffc8dd'); }
+    } else if (k === 'work') {
+      if (pick < 2) box('#c99a5b', 10, 8);
+      else if (pick === 2) { O(0, 0, 6, 7); F(ox, oy, 6, 7, '#6cc3ff'); F(ox, oy, 6, 2, '#c8c8d0'); F(ox + 1, oy + 3, 4, 2, '#ffffff'); }
+      else { O(0, 0, 9, 6); F(ox, oy, 9, 6, '#3d3d4a'); F(ox + 2, oy + 2, 5, 2, '#f2c230'); }
+    } else if (k === 'office') {
+      if (pick < 2) { O(0, 0, 8, 7); F(ox, oy, 8, 7, '#9aa0aa'); F(ox + 1, oy + 1, 6, 2, '#c8c8d0'); }
+      else box('#f4f4f8', 9, 6);
+    } else {
+      if (pick < 2) { O(0, 0, 8, 8); F(ox, oy, 8, 8, '#3d3d4a'); F(ox + 2, oy + 2, 4, 4, '#ffd166'); F(ox + 3, oy + 3, 2, 2, '#3d3d4a'); }
+      else box('#c8c8d0', 10, 6);
+    }
+  }
+
   function buildStatic(w) {
     const sc = document.createElement('canvas');
     sc.width = w.W * T; sc.height = w.H * T;
@@ -112,6 +170,20 @@
       if (tile(x, y) === FLOOR && tile(x, y - 1) === WALL) { c.fillStyle = '#00000026'; c.fillRect(x * T, y * T, 32, 5); }
       if (tile(x, y) === FLOOR && tile(x - 1, y) === WALL) { c.fillStyle = '#0000001a'; c.fillRect(x * T, y * T, 4, 32); }
     }
+    // wall decorations and little bits of clutter, so rooms feel lived in
+    w.sconces = [];
+    const winAt = new Set(w.windows.map((q) => q.x + ',' + q.y));
+    for (let y = 0; y < w.H; y++) for (let x = 0; x < w.W; x++) {
+      if (tile(x, y) !== WALL || tile(x, y + 1) !== FLOOR || winAt.has(x + ',' + y)) continue;
+      const rm = roomAt(x, y + 1);
+      if (!rm) continue;
+      wallDecor(c, x, y, rm, w);
+    }
+    for (let y = 1; y < w.H; y++) for (let x = 1; x < w.W - 1; x++) {
+      if (tile(x, y) !== FLOOR || (tile(x, y - 1) !== WALL && tile(x - 1, y) !== WALL && tile(x + 1, y) !== WALL)) continue;
+      if (w.doors.some((d) => Math.abs(d.x - x) + Math.abs(d.y - y) <= 1) || (w.frontDoor && Math.abs(w.frontDoor.x - x) <= 1 && Math.abs(w.frontDoor.y - y) <= 1)) continue;
+      if (hashN(x, y, 41) < 0.3) clutter(c, x, y, roomAt(x, y));
+    }
     // rugs
     for (const rg of w.rugs) {
       const x = rg.x * T + 6, y = rg.y * T + 6, ww = rg.w * T - 12, hh = rg.h * T - 12;
@@ -123,6 +195,157 @@
     // window frames (the sky inside is drawn live)
     for (const wn of w.windows) { const x = wn.x * T, y = wn.y * T; c.fillStyle = '#fff7e6'; c.fillRect(x + 3, y + 8, 26, 18); c.fillStyle = '#d8c9ad'; c.fillRect(x + 1, y + 24, 30, 3); }
     return sc;
+  }
+
+  // ---------------------------------------------------------------- the garden (static ground: lawn, path, fence, flowers)
+  const YM = G.YARD;
+  const LAWN = { suburb: ['#7ec850', '#72bb46', '#8fd65a'], park: ['#86cf5a', '#79c14f', '#9ad96a'], mountain: ['#74b04e', '#68a346', '#84c05c'], city: ['#79b85a', '#6dab50', '#89c768'], arctic: ['#e8f1fb', '#dbe7f5', '#f4f8ff'], moon: ['#8f8f9c', '#84848f', '#9c9ca8'] };
+  function buildOutdoor(w) {
+    const O = YM * T, cw = (w.W + YM * 2) * T, ch = (w.H + YM * 2) * T;
+    const oc = document.createElement('canvas'); oc.width = cw; oc.height = ch;
+    const c = oc.getContext('2d');
+    const [g0, g1, g2] = LAWN[w.scene] || LAWN.suburb;
+    const F = (x, y, ww, hh, col) => { c.fillStyle = col; c.fillRect(x, y, ww, hh); };
+    F(0, 0, cw, ch, g0);
+    const leafy = w.scene !== 'moon' && w.scene !== 'arctic';
+    for (let ty = -YM; ty < w.H + YM; ty++) for (let tx = -YM; tx < w.W + YM; tx++) {
+      const X = (tx + YM) * T, Y = (ty + YM) * T;
+      for (let k = 0; k < 4; k++) { const a = hashN(tx, ty, k + 50); if (a < 0.5) F(X + (k % 2) * 16, Y + (k >> 1) * 16, 16, 16, a < 0.25 ? g1 : g0); }
+      for (let k = 0; k < 6; k++) { const hx = Math.floor(hashN(tx, ty, k + 60) * 30), hy = Math.floor(hashN(ty, tx, k + 61) * 30); F(X + hx, Y + hy, 1, 2, k % 2 ? g2 : g1); F(X + hx + 1, Y + hy + 1, 1, 1, g1); }
+      const fl = hashN(tx, ty, 70);
+      if (leafy && fl < 0.07) { const col = ['#ffffff', '#ffd166', '#ff9ec7', '#c9b8ff'][Math.floor(hashN(tx, ty, 71) * 4)]; const fx = X + 6 + Math.floor(hashN(tx, ty, 72) * 18), fy = Y + 6 + Math.floor(hashN(tx, ty, 73) * 18); for (const [dx, dy] of [[0, 0], [3, 1], [1, 3]]) { F(fx + dx, fy + dy, 2, 2, col); F(fx + dx, fy + dy + 2, 1, 1, '#4f9a3a'); } }
+      else if (fl < 0.1) { F(X + 10, Y + 14, 5, 3, '#9a9aa8'); F(X + 10, Y + 14, 5, 1, '#c8c8d0'); }
+      if (w.scene === 'moon' && hashN(tx, ty, 74) < 0.05) { c.fillStyle = '#76768a'; c.beginPath(); c.ellipse(X + 16, Y + 16, 9, 5, 0, 0, Math.PI * 2); c.fill(); F(X + 9, Y + 13, 14, 1, '#aaaab8'); }
+    }
+    // stepping-stone path from the front door to the gate
+    for (const k of w.path) {
+      const [tx, ty] = k.split(',').map(Number), X = (tx + YM) * T, Y = (ty + YM) * T;
+      F(X + 2, Y, 28, 32, '#c9b48f'); for (let i = 0; i < 14; i++) F(X + 2 + Math.floor(hashN(tx, ty, i + 80) * 27), Y + Math.floor(hashN(ty, tx, i + 81) * 31), 1, 1, '#a8916b');
+      for (const [sx, sy] of [[5, 3], [16, 17]]) { F(X + sx, Y + sy + 2, 12, 9, '#6f6a7c'); F(X + sx, Y + sy, 12, 10, '#b4b0c0'); F(X + sx + 1, Y + sy, 10, 2, '#d6d3e0'); }
+    }
+    // flower border along the front of the house
+    for (const f of w.flowers || []) {
+      const X = (f.x + YM) * T, Y = (f.y + YM) * T;
+      F(X, Y, 32, 9, '#6e4a32'); F(X, Y + 8, 32, 1, '#4e3322');
+      for (let i = 0; i < 4; i++) { const fx = X + 3 + i * 7 + Math.floor(hashN(f.x, i, 90) * 3); F(fx + 1, Y + 2, 1, 4, '#3f9b4f'); F(fx, Y, 3, 3, i % 2 ? f.c : SP.shade(f.c, 0.3)); F(fx + 1, Y + 1, 1, 1, '#ffd166'); }
+    }
+    // picket fence round the edge, with a gate in front of the path
+    const fenceC = w.scene === 'moon' ? '#b8bcc8' : '#f4ead8', fenceD = w.scene === 'moon' ? '#7a7e8c' : '#c9b48f';
+    for (let tx = -YM; tx < w.W + YM; tx++) for (const ty of [-YM, w.H + YM - 1]) {
+      const X = (tx + YM) * T, Y = (ty + YM) * T;
+      if (w.gate && tx === w.gate.x && ty === w.gate.y) { F(X + 2, Y + 4, 4, 24, fenceD); F(X + 26, Y + 4, 4, 24, fenceD); F(X + 6, Y + 12, 20, 3, fenceC); F(X + 6, Y + 22, 20, 3, fenceC); F(X + 15, Y + 12, 2, 13, fenceC); F(X + 2, Y + 1, 28, 4, fenceC); continue; }
+      F(X, Y + 13, 32, 3, fenceD); F(X, Y + 22, 32, 3, fenceD);
+      for (let i = 0; i < 4; i++) { F(X + 2 + i * 8, Y + 6, 5, 22, fenceC); F(X + 3 + i * 8, Y + 4, 3, 2, fenceC); F(X + 6 + i * 8, Y + 7, 1, 21, fenceD); }
+      F(X, Y + 28, 32, 3, '#00000022');
+    }
+    for (let ty = -YM + 1; ty < w.H + YM - 1; ty++) for (const tx of [-YM, w.W + YM - 1]) {
+      const X = (tx + YM) * T, Y = (ty + YM) * T;
+      F(X + 12, Y, 8, 32, fenceD); F(X + 13, Y, 6, 32, fenceC); F(X + 13, Y, 1, 32, '#ffffff66'); F(X + 11, Y + 8, 10, 3, fenceD); F(X + 11, Y + 22, 10, 3, fenceD);
+    }
+    return oc;
+  }
+  function drawTree(tr, time, snowy) {
+    const n = WX(), wind = n.wind || 0, dir = n.windDir || 1;
+    const bx = Math.round((tr.x + 0.5) * T - cam.x), by = Math.round((tr.y + 1) * T - 6 - cam.y), s = tr.s;
+    if (bx < -60 || by < -10 || bx > cv.width + 60 || by > cv.height + 90) return;
+    const sway = Math.sin(time * (1.4 + wind * 5) + tr.ph) * (0.6 + wind * 3) + wind * 3 * dir;
+    const E = (x, y, rx, ry, col) => { ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(Math.round(x), Math.round(y), rx, ry, 0, 0, Math.PI * 2); ctx.fill(); };
+    E(bx, by + 2, 14 * s, 5 * s, 'rgba(20,10,40,0.25)');
+    if (tr.kind === 'rock') { E(bx, by - 6, 12 * s, 9 * s, '#2b2236'); E(bx, by - 7, 11 * s, 8 * s, '#9a9aa8'); E(bx - 3, by - 10, 5 * s, 3 * s, '#c8c8d0'); return; }
+    if (tr.kind === 'planter') { ctx.fillStyle = '#2b2236'; ctx.fillRect(bx - 12, by - 14, 24, 16); ctx.fillStyle = '#a5adb8'; ctx.fillRect(bx - 11, by - 13, 22, 14); ctx.fillStyle = '#c8d0db'; ctx.fillRect(bx - 11, by - 13, 22, 3); E(bx, by - 18, 10, 7, '#3f9b4f'); E(bx - 3, by - 21, 5, 3, '#58c063'); return; }
+    if (tr.kind === 'bush') {
+      const cx = bx + sway / 2;
+      E(cx, by - 9 * s, 13 * s, 10 * s, '#1b1130'); E(cx, by - 9 * s, 12 * s, 9 * s, '#3f9b4f'); E(cx - 4 * s, by - 12 * s, 6 * s, 4 * s, '#58c063'); E(cx + 5 * s, by - 7 * s, 4 * s, 3 * s, '#4caf50');
+      if ((tr.x * 7 + tr.y) % 3 === 0) for (let k = 0; k < 4; k++) { ctx.fillStyle = '#ff7b9c'; ctx.fillRect(Math.round(cx - 8 + k * 5), Math.round(by - 12 + (k % 2) * 5), 2, 2); }
+      if (snowy) E(cx, by - 16 * s, 10 * s, 3 * s, '#ffffff');
+      return;
+    }
+    // trunk with a bit of bark
+    ctx.fillStyle = '#1b1130'; ctx.fillRect(bx - 4, by - 22 * s, 8, 22 * s + 1);
+    ctx.fillStyle = '#7a4c27'; ctx.fillRect(bx - 3, by - 22 * s, 6, 22 * s); ctx.fillStyle = '#5a3519'; ctx.fillRect(bx + 1, by - 20 * s, 1, 16 * s); ctx.fillStyle = '#9a6a3c'; ctx.fillRect(bx - 2, by - 18 * s, 1, 10 * s);
+    const cx = bx + sway, cy = by - 34 * s;
+    if (tr.kind === 'pine') {
+      for (let i = 0; i < 4; i++) { const yy = cy - 14 * s + i * 8 * s, ww = (7 + i * 4) * s; ctx.fillStyle = '#1b1130'; ctx.beginPath(); ctx.moveTo(cx + sway * (0.3 - i * 0.1), yy - 9 * s - 1); ctx.lineTo(cx - ww - 1, yy + 6 * s + 1); ctx.lineTo(cx + ww + 1, yy + 6 * s + 1); ctx.fill(); ctx.fillStyle = i % 2 ? '#2f6b4f' : '#3f8563'; ctx.beginPath(); ctx.moveTo(cx + sway * (0.3 - i * 0.1), yy - 9 * s); ctx.lineTo(cx - ww, yy + 6 * s); ctx.lineTo(cx + ww, yy + 6 * s); ctx.fill(); if (snowy) { ctx.fillStyle = '#ffffff'; ctx.fillRect(Math.round(cx - ww * 0.6), Math.round(yy - 2 * s), Math.round(ww * 1.2), 2); } }
+      return;
+    }
+    E(cx, cy, 17 * s, 15 * s, '#1b1130');
+    E(cx, cy, 16 * s, 14 * s, '#3f8f48'); E(cx - 6 * s, cy + 3 * s, 9 * s, 8 * s, '#3a8443'); E(cx + 6 * s, cy - 2 * s, 10 * s, 9 * s, '#4caf50'); E(cx - 4 * s, cy - 6 * s, 9 * s, 7 * s, '#58c063'); E(cx - 6 * s, cy - 8 * s, 4 * s, 3 * s, '#7dd87d');
+    if ((tr.x + tr.y) % 2 === 0 && !snowy) for (let k = 0; k < 5; k++) { ctx.fillStyle = '#ff6b6b'; ctx.fillRect(Math.round(cx - 10 * s + hashN(tr.x, k, 3) * 20 * s), Math.round(cy - 6 * s + hashN(tr.y, k, 4) * 14 * s), 2, 2); }
+    if (snowy) { E(cx, cy - 9 * s, 13 * s, 5 * s, '#ffffff'); E(cx + 5 * s, cy - 11 * s, 6 * s, 2 * s, '#f4f8ff'); }
+  }
+  // soil plots, crops, lawn length, leaves, snow and sheds (live)
+  function drawGarden(s, w, time) {
+    const o = s.outdoor;
+    if (!o) return;
+    const x0 = Math.max(-YM, Math.floor(cam.x / T) - 1), y0 = Math.max(-YM, Math.floor(cam.y / T) - 1);
+    const x1 = Math.min(w.W + YM, Math.ceil((cam.x + cv.width) / T) + 1), y1 = Math.min(w.H + YM, Math.ceil((cam.y + cv.height) / T) + 1);
+    const lawn = LAWN[w.scene] || LAWN.suburb, grassy = w.scene !== 'moon' && w.scene !== 'arctic';
+    const F = (x, y, ww, hh, col) => { ctx.fillStyle = col; ctx.fillRect(x, y, ww, hh); };
+    for (let ty = y0; ty < y1; ty++) for (let tx = x0; tx < x1; tx++) {
+      if (!G.world.inYard(w, tx, ty) || G.world.tile(w, tx, ty) !== G.TILES.GRASS) continue;
+      const X = tx * T - cam.x, Y = ty * T - cam.y, k = tx + ',' + ty, p = o.plots[k];
+      if (p) {
+        const wetC = SP.mix('#8a5a3c', '#4e2f1f', p.water);
+        F(X + 1, Y + 1, 30, 30, '#3a2418'); F(X + 2, Y + 2, 28, 28, wetC);
+        for (let r = 0; r < 4; r++) { F(X + 3, Y + 5 + r * 7, 26, 2, SP.shade(wetC, -0.25)); F(X + 3, Y + 4 + r * 7, 26, 1, SP.shade(wetC, 0.15)); }
+        if (p.compost) for (let i = 0; i < 6; i++) F(X + 4 + hashN(tx, i, 1) * 24, Y + 4 + hashN(ty, i, 2) * 24, 2, 1, '#2b1a10');
+        if (p.weeds) for (let i = 0; i < 3; i++) { const wx2 = X + 4 + Math.floor(hashN(tx, ty, i + 9) * 22), wy = Y + 6 + Math.floor(hashN(ty, tx, i + 9) * 18); F(wx2, wy, 1, 5, '#6aa832'); F(wx2 - 2, wy + 1, 2, 1, '#6aa832'); F(wx2 + 1, wy + 2, 2, 1, '#8bc34a'); }
+        if (p.water > 0.6) F(X + 6, Y + 26, 6, 1, '#9fc4ff88');
+        continue;
+      }
+      if (grassy && !(w.path && w.path.has(k))) {
+        const L = G.garden.lawnLen(s, tx, ty);
+        if (L < 0.35) { if ((tx & 1) === 0) F(X, Y, 32, 32, 'rgba(255,255,255,0.06)'); }
+        else { const n = 3 + Math.floor(L * 4), hgt = 1 + Math.round(L * 4); for (let i = 0; i < n; i++) { const gx = X + Math.floor(hashN(tx, ty, i + 30) * 29), gy = Y + 4 + Math.floor(hashN(ty, tx, i + 31) * 26); F(gx, gy - hgt, 1, hgt, lawn[1]); F(gx + 1, gy - hgt + 1, 1, hgt - 1, lawn[2]); } }
+      }
+      if (o.leaves.includes(k)) { for (let i = 0; i < 9; i++) F(X + 6 + Math.floor(hashN(tx, i, 7) * 18), Y + 12 + Math.floor(hashN(ty, i, 8) * 12), 3, 2, ['#e07a3f', '#f2c230', '#c0582f', '#a0522d'][i % 4]); F(X + 8, Y + 22, 16, 2, '#00000022'); }
+    }
+    // snow lying on the ground
+    const snow = Math.max(o.snow, w.scene === 'arctic' ? 0.5 : 0);
+    if (snow > 0.02) {
+      ctx.save(); ctx.beginPath(); ctx.rect(-YM * T - cam.x, -YM * T - cam.y, (w.W + YM * 2) * T, (w.H + YM * 2) * T); ctx.rect(w.W * T - cam.x, -cam.y, -w.W * T, w.H * T); ctx.clip('evenodd');
+      ctx.fillStyle = `rgba(250,252,255,${Math.min(0.85, snow)})`; ctx.fillRect(0, 0, cv.width, cv.height);
+      ctx.fillStyle = `rgba(200,215,240,${snow * 0.5})`; for (let i = 0; i < 60; i++) ctx.fillRect(Math.floor(hashN(i, 1, 88) * cv.width), Math.floor(hashN(i, 2, 88) * cv.height), 6, 1);
+      ctx.restore();
+    }
+    for (const sh of o.sheds) drawShed(w, sh);
+  }
+  function drawShed(w, sh) {
+    const X = sh.x * T - cam.x, Y = sh.y * T - cam.y, Wd = sh.w * T, Hd = sh.h * T;
+    const F = (x, y, ww, hh, col) => { ctx.fillStyle = col; ctx.fillRect(x, y, ww, hh); };
+    F(X + 6, Y + 8, Wd, Hd, 'rgba(0,0,0,0.25)');
+    // plank floor
+    F(X, Y, Wd, Hd, '#a07a5a');
+    for (let yy = 0; yy < Hd; yy += 8) { F(X, Y + yy, Wd, 1, '#7a5a3c'); F(X + ((yy * 7) % Wd), Y + yy, 1, 8, '#7a5a3c'); }
+    // back wall (wooden planks) with a little window
+    const wall = sh.kind === 'big' ? '#8fb3c9' : '#7fb27a';
+    F(X, Y, Wd, T, wall); for (let xx = 0; xx < Wd; xx += 6) F(X + xx, Y + 8, 1, 18, SP.shade(wall, -0.2));
+    F(X, Y, Wd, 8, '#6b4a35'); F(X, Y + 6, Wd, 2, '#8a6247'); F(X, Y + 26, Wd, 6, SP.shade(wall, -0.3));
+    F(X + Wd / 2 - 10, Y + 11, 20, 12, '#fff7e6'); F(X + Wd / 2 - 8, Y + 13, 16, 8, '#8fd3ff'); F(X + Wd / 2 - 1, Y + 13, 2, 8, '#fff7e6');
+    // side and front walls seen from above
+    F(X, Y, 8, Hd, '#6b4a35'); F(X + Wd - 8, Y, 8, Hd, '#6b4a35'); F(X + 2, Y, 2, Hd, '#8a6247'); F(X + Wd - 6, Y, 2, Hd, '#8a6247');
+    const dx = (sh.w >> 1) * T;
+    F(X, Y + Hd - 8, dx, 8, '#6b4a35'); F(X + dx + T, Y + Hd - 8, Wd - dx - T, 8, '#6b4a35');
+    F(X, Y + Hd - 8, dx, 2, '#8a6247'); F(X + dx + T, Y + Hd - 8, Wd - dx - T, 2, '#8a6247');
+    F(X + dx, Y + Hd - 2, T, 2, '#5a3a26');
+    F(X + 10, Y + T + 2, Wd - 20, 2, '#00000022');
+  }
+  // warm sunbeams through the windows during the day, with dust motes
+  function sunbeams(w, hour, time) {
+    const d = R.darkness(hour), n = WX();
+    if (d > 0.3 || w.scene === 'moon') return;
+    const a = (n.type === 'clear' ? 0.13 : n.type === 'cloudy' ? 0.06 : 0.03) * (1 - d * 2);
+    if (a <= 0.01) return;
+    const lean = ((hour - 13) / 6) * 26;
+    for (const wn of w.windows) {
+      const x = wn.x * T - cam.x, y = wn.y * T + 26 - cam.y;
+      if (x < -120 || x > cv.width + 120 || y > cv.height || y < -140) continue;
+      const g = ctx.createLinearGradient(0, y, 0, y + 92);
+      g.addColorStop(0, `rgba(255,236,170,${a})`); g.addColorStop(1, 'rgba(255,236,170,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(x + 4, y); ctx.lineTo(x + 28, y); ctx.lineTo(x + 34 + lean, y + 92); ctx.lineTo(x - 2 + lean, y + 92); ctx.fill();
+      ctx.fillStyle = `rgba(255,248,220,${a * 3})`;
+      for (let i = 0; i < 4; i++) { const t2 = (time * 0.15 + hashN(wn.x, i, 3)) % 1; ctx.fillRect(Math.round(x + 6 + hashN(wn.x, i, 4) * 20 + lean * t2), Math.round(y + t2 * 80), 1, 1); }
+    }
   }
 
   // ---------------------------------------------------------------- sky
@@ -175,56 +398,15 @@
   function flashOn(time, I) { const period = 12 - 8 * (I || 0.5); const t = time % period; return (t > 2 && t < 2.08) || (t > 2.18 && t < 2.24); }
   R.flashOn = flashOn;
 
-  // yard trees and bushes around the building (they sway in the wind)
-  function yardProps(w) {
-    if (w.yard) return w.yard;
-    const r = G.rng(w.seed ^ 0x51ed), out = [];
-    const MW = w.W * T, MH = w.H * T;
-    for (let i = 0; i < Math.floor((w.W + w.H) / 2); i++) {
-      const side = Math.floor(r() * 4), k = r();
-      let x, y;
-      if (side === 0) { x = k * MW; y = -T * (1.2 + r() * 1.5); }
-      else if (side === 1) { x = k * MW; y = MH + T * (0.8 + r() * 1.8); }
-      else if (side === 2) { x = -T * (0.8 + r() * 1.8); y = k * MH; }
-      else { x = MW + T * (0.8 + r() * 1.8); y = k * MH; }
-      out.push({ x, y, tree: r() < 0.55, s: 0.8 + r() * 0.5, ph: r() * 6 });
-    }
-    w.yard = out.sort((a, b) => a.y - b.y);
-    return w.yard;
-  }
-  function drawYard(w, time) {
-    if (w.scene === 'moon' || w.scene === 'city') return; // no trees on the moon or downtown
-    const n = WX(), wind = n.wind || 0, dir = n.windDir || 1;
-    const snowy = n.type === 'snow' || w.scene === 'arctic';
-    for (const p of yardProps(w)) {
-      const x = Math.round(p.x - cam.x), y = Math.round(p.y - cam.y);
-      if (x < -40 || y < -60 || x > cv.width + 40 || y > cv.height + 40) continue;
-      const sway = Math.round(Math.sin(time * (1.5 + wind * 5) + p.ph) * (0.5 + wind * 3) + wind * 3 * dir);
-      ctx.fillStyle = 'rgba(20,10,40,0.25)'; ctx.fillRect(x - 9 * p.s, y - 2, 18 * p.s, 4);
-      const g1 = w.scene === 'arctic' ? '#2f6b4f' : '#3f9b4f', g2 = w.scene === 'arctic' ? '#3f8563' : '#58c063';
-      if (p.tree) {
-        ctx.fillStyle = '#7a4c27'; ctx.fillRect(x - 2, y - 14 * p.s, 4, 14 * p.s);
-        const cx = x + sway, cy = y - 22 * p.s, r = 11 * p.s;
-        ctx.fillStyle = '#1b1130'; ctx.fillRect(cx - r - 1, cy - r + 2, r * 2 + 2, r * 2 - 2); ctx.fillRect(cx - r + 2, cy - r - 1, r * 2 - 4, r * 2 + 2);
-        ctx.fillStyle = g1; ctx.fillRect(cx - r, cy - r + 2, r * 2, r * 2 - 4); ctx.fillRect(cx - r + 2, cy - r, r * 2 - 4, r * 2);
-        ctx.fillStyle = g2; ctx.fillRect(cx - r + 3, cy - r + 2, r, r - 2);
-        if (snowy) { ctx.fillStyle = '#ffffff'; ctx.fillRect(cx - r + 2, cy - r, r * 2 - 4, 3 + Math.round((n.intensity || 0.5) * 3)); }
-      } else {
-        const cx = x + Math.round(sway / 2), r = 7 * p.s;
-        ctx.fillStyle = '#1b1130'; ctx.fillRect(cx - r - 1, y - r * 1.4 - 1, r * 2 + 2, r * 1.4 + 2);
-        ctx.fillStyle = g1; ctx.fillRect(cx - r, y - r * 1.4, r * 2, r * 1.4); ctx.fillStyle = g2; ctx.fillRect(cx - r + 2, y - r * 1.4 + 1, r - 1, 3);
-        if (snowy) { ctx.fillStyle = '#ffffff'; ctx.fillRect(cx - r, y - r * 1.4, r * 2, 3); }
-      }
-    }
-  }
-
   // rain / snow / hail / fog / wind over the yard, plus wet or snowy ground
   function outsideWeather(w, time, VW, VH, MW, MH, after) {
     const n = WX();
     if (w.scene === 'moon') return;
     const I = n.intensity || 0, wind = n.wind || 0, dir = n.windDir || 1;
     ctx.save();
-    ctx.beginPath(); ctx.rect(0, 0, VW, VH); ctx.rect(-cam.x + MW, -cam.y, -MW, MH); ctx.clip('evenodd');
+    ctx.beginPath(); ctx.rect(0, 0, VW, VH); ctx.rect(-cam.x + MW, -cam.y, -MW, MH);
+    for (const sh of (w.out && w.out.sheds) || []) ctx.rect(sh.x * T + sh.w * T - cam.x, sh.y * T - cam.y, -sh.w * T, sh.h * T);
+    ctx.clip('evenodd');
     if (!after) {
       if (n.type === 'snow' || (n.freezing && n.type !== 'clear')) { ctx.fillStyle = `rgba(245,248,255,${n.type === 'snow' ? 0.3 + 0.6 * I : 0.25})`; ctx.fillRect(0, 0, VW, VH); }
       if (wet(n.type)) {
@@ -236,7 +418,7 @@
       if (n.type === 'cloudy' || n.type === 'storm') { ctx.fillStyle = `rgba(40,40,70,${0.06 + 0.12 * (n.clouds || I)})`; ctx.fillRect(0, 0, VW, VH); }
       // cloud shadows drifting with the wind
       if (n.type !== 'clear' && n.type !== 'fog') for (let i = 0; i < 3; i++) { const sx = ((hashN(i, 3, 3) * VW * 2 + time * (6 + wind * 40) * dir) % (VW + 200)) - 100, sy = hashN(i, 3, 4) * VH; ctx.fillStyle = 'rgba(20,20,50,0.08)'; ctx.beginPath(); ctx.ellipse(sx, sy, 90, 40, 0, 0, Math.PI * 2); ctx.fill(); }
-      ctx.restore(); drawYard(w, time); return;
+      ctx.restore(); return;
     }
     const vx = wind * 420 * dir;
     if (wet(n.type)) {
@@ -388,7 +570,7 @@
     const p = s.player;
     const VW = cv.width, VH = cv.height, MW = w.W * T, MH = w.H * T;
     // the camera can drift up to 3 tiles outside the walls so you can see the yard (and the weather)
-    const YD = 3 * T;
+    const YD = YM * T;
     const tx = MW + YD * 2 <= VW ? (MW - VW) / 2 : G.clamp(p.x - VW / 2, -YD, MW - VW + YD);
     const ty = MH + YD * 2 <= VH ? (MH - VH) / 2 : G.clamp(p.y - VH / 2, -YD, MH - VH + YD);
     cam.x += (tx - cam.x) * Math.min(1, dt * 8); cam.y += (ty - cam.y) * Math.min(1, dt * 8);
@@ -402,11 +584,15 @@
     ctx.fillStyle = gr[1];
     const ox = ((cam.x % 16) + 16) % 16, oy = ((cam.y % 16) + 16) % 16;
     for (let y = -oy; y < VH; y += 16) for (let x = -ox; x < VW; x += 16) if (hashN(Math.floor((x + cam.x) / 16), Math.floor((y + cam.y) / 16), 7) < 0.3) ctx.fillRect(x + 4, y + 6, 2, 2);
+    if (!w.outCanvas) w.outCanvas = buildOutdoor(w);
+    ctx.drawImage(w.outCanvas, -YD - cam.x, -YD - cam.y);
+    drawGarden(s, w, time);
     outsideWeather(w, time, VW, VH, MW, MH, false);
     ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(-cam.x + 6, -cam.y + 8, MW, MH);
     ctx.drawImage(w.staticCanvas, -cam.x, -cam.y);
     const hour = (s.gameTime / 3600) % 24;
     for (const wn of w.windows) drawWindow(w, wn, hour, time);
+    sunbeams(w, hour, time);
 
     updateCat(s, w, dt);
     glows.length = 0;
@@ -417,6 +603,9 @@
     for (const d of s.decor) if (!(p.carry && p.carry.id === d.id)) { const D = G.DECOR[d.kind]; items.push({ by: (d.y + D.h) * T, t: 'd', o: d }); }
     items.push({ by: p.y + 1, t: 'p' });
     items.push({ by: cat.y + 1, t: 'c' });
+    const snowy = (s.outdoor && s.outdoor.snow > 0.3) || w.scene === 'arctic';
+    for (const tr of w.yardTrees || []) items.push({ by: (tr.y + 1) * T - 6, t: 'tree', o: tr });
+    if (s.outdoor) for (const k in s.outdoor.plots) { const pl = s.outdoor.plots[k]; if (!pl.crop) continue; const [px2, py2] = k.split(',').map(Number); items.push({ by: (py2 + 1) * T - 4, t: 'crop', o: pl, x: px2, y: py2 }); }
     items.sort((a, b) => a.by - b.by);
     for (const it of items) {
       if (it.t === 'm') {
@@ -432,7 +621,9 @@
         const d = it.o, D = G.DECOR[d.kind];
         drawSprite(SP.decor(d.kind), d.x * T, d.y * T, D.w * T, D.h * T, 'run', time);
         if (D.light && d.kind !== 'desk') glows.push([d.x * T + (D.w * T) / 2 - cam.x, d.y * T - 4 - cam.y, D.light, d.kind === 'lamp' ? 70 : 36]);
-      } else if (it.t === 'p') drawPlayer(s, time);
+      } else if (it.t === 'tree') drawTree(it.o, time, snowy);
+      else if (it.t === 'crop') { const sp = SP.crop(it.o.crop, it.o.dead ? -1 : Math.min(3, Math.floor(it.o.g * 3.999)), it.o.hp < 0.6); const sway = Math.round(Math.sin(time * 2 + it.x) * ((WX().wind || 0) * 1.5)); ctx.drawImage(sp.cv, Math.round(it.x * T + (T - sp.cv.width) / 2 - cam.x + sway), Math.round((it.y + 1) * T - 4 - sp.cv.height - cam.y)); if (it.o.g >= 1 && !it.o.dead && Math.floor(time * 2) % 2) { ctx.fillStyle = '#fff3c4'; ctx.fillRect(Math.round(it.x * T + 26 - cam.x), Math.round(it.y * T + 2 - cam.y), 2, 2); } }
+      else if (it.t === 'p') drawPlayer(s, time);
       else {
         const sp = SP.cat(cat.dir, cat.wait > 0 ? 0 : Math.floor(time * 8) % 2);
         ctx.fillStyle = 'rgba(20,10,40,0.22)'; ctx.fillRect(Math.round(cat.x - 7 - cam.x), Math.round(cat.y - 2 - cam.y), 14, 3);
@@ -446,6 +637,7 @@
       const fw = tgt.t === 'm' ? G.chassisById[tgt.o.type].w : G.DECOR[tgt.o.kind].w, fh = tgt.t === 'm' ? G.chassisById[tgt.o.type].h : G.DECOR[tgt.o.kind].h;
       bracket(tgt.o.x * T, tgt.o.y * T, fw * T, fh * T, '#ffe066', time);
     }
+    if (ui.gtarget && !p.carry) bracket(ui.gtarget.x * T + 2, ui.gtarget.y * T + 2, T - 4, T - 4, ui.gtarget.act === 'look' ? '#ffffff88' : '#7dff9b', time);
     if (p.carry && ui.ghost) {
       const g = ui.ghost;
       ctx.fillStyle = g.ok ? 'rgba(60,255,138,0.25)' : 'rgba(255,59,59,0.25)';
@@ -471,6 +663,8 @@
         const rr = Math.min(rm.x1 - rm.x0, rm.y1 - rm.y0) * 15 + 30;
         if (cx > -rr && cy > -rr && cx < VW + rr && cy < VH + rr) hole(cx, cy, rr, 0.32);
       }
+      for (const sh of (s.outdoor && s.outdoor.sheds) || []) hole((sh.x + sh.w / 2) * T - cam.x, (sh.y + sh.h / 2) * T - cam.y, sh.w * 14, 0.3);
+      for (const [x, y] of w.sconces || []) { glows.push([x - cam.x, y - cam.y, '#ffd27a', 40]); }
       for (const [x, y, , r] of glows) hole(x, y, r, 0.85);
       hole(p.x - cam.x, p.y - 14 - cam.y, 50, 0.55);
       ctx.drawImage(light, 0, 0);

@@ -33,7 +33,7 @@ p { margin: 6px 0; line-height: 1.5; }
 #cv { image-rendering: pixelated; image-rendering: crisp-edges; display: block; }
 
 #side { width: 400px; display: flex; flex-direction: column; background: var(--panel); border-left: 4px solid #120d22; }
-#tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; padding: 6px; background: #221a36; }
+#tabs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; padding: 6px; background: #221a36; }
 .tab { background: var(--panel2); color: var(--dim); border: 0; border-bottom: 3px solid #1a1429; padding: 6px 2px; font-size: 7px; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 4px; border-radius: 3px; }
 .tab .ti { font-size: 15px; }
 .tab:hover { color: var(--text); background: #43356a; }
@@ -141,3 +141,9 @@ textarea { height: 120px; font-size: 10px; word-break: break-all; }
 .tryon .btn { margin-top: 6px; }
 .mbox:has(.cc) { width: min(760px, 94vw); }
 .card.here { border-color: var(--mint, #5ee6c8); }
+#toolbar { position: absolute; left: 10px; bottom: 14px; display: flex; gap: 4px; align-items: stretch; background: #1b1530dd; padding: 6px; border-radius: 6px; border: 2px solid #ffffff22; pointer-events: none; }
+#toolbar .tool { position: relative; width: 34px; height: 34px; display: flex; align-items: center; justify-content: center; font-size: 18px; background: #2b2240; border: 2px solid #ffffff22; border-radius: 5px; }
+#toolbar .tool.on { border-color: var(--yellow); box-shadow: 0 0 0 2px #ffd16655; background: #3b2f55; }
+#toolbar .tool i { position: absolute; left: 2px; top: 0; font-style: normal; font-family: var(--pixel); font-size: 6px; color: var(--dim); }
+#toolbar .tinfo { font-family: var(--pixel); font-size: 7px; line-height: 1.8; color: var(--yellow); padding: 2px 4px; }
+.cropchip { display: inline-block; background: #2b2240; border: 2px solid #ffffff22; border-radius: 4px; padding: 2px 6px; font-size: 12px; }

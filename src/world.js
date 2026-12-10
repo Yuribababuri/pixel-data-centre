@@ -4,8 +4,9 @@
 // only furniture positions are saved because the player can move furniture around.
 (function (G) {
   const T = (G.TILE = 32);
-  const VOID = 0, WALL = 1, FLOOR = 2, DOOR = 3;
-  G.TILES = { VOID, WALL, FLOOR, DOOR };
+  const VOID = 0, WALL = 1, FLOOR = 2, DOOR = 3, GRASS = 4;
+  G.TILES = { VOID, WALL, FLOOR, DOOR, GRASS };
+  const YM = (G.YARD = 8); // the garden reaches this many tiles out from the building on every side (fence on the edge)
 
   // ---------------------------------------------------------------- room styles
   // floor pattern, two floor colours, wall face colour, wall trim, is it a big open room for machines
@@ -63,6 +64,17 @@
     reception: { w: 2, h: 1, name: 'Reception desk', say: ['"Please ring for service." *ding*'] },
     toolbox: { w: 1, h: 1, name: 'Toolbox', say: ['A screwdriver for every screw.'] },
     car: { w: 3, h: 2, name: 'Car', say: ['Your trusty little car.'] },
+    // garden things (outdoor: they live on the lawn)
+    waterbutt: { w: 1, h: 1, name: 'Water butt', outdoor: true, say: [] },
+    tap: { w: 1, h: 1, name: 'Outdoor tap', outdoor: true, say: [] },
+    compost: { w: 1, h: 1, name: 'Compost bin', outdoor: true, say: [] },
+    bench: { w: 2, h: 1, name: 'Garden bench', outdoor: true, say: ['You sit for a moment and listen to the servers hum.', 'Lovely day for it.'] },
+    mailbox: { w: 1, h: 1, name: 'Mailbox', outdoor: true, say: [] },
+    lamppost: { w: 1, h: 1, name: 'Garden lamp', outdoor: true, light: '#ffd27a', say: ['It switches on at dusk.'] },
+    birdbath: { w: 1, h: 1, name: 'Bird bath', outdoor: true, say: [] },
+    gnome: { w: 1, h: 1, name: 'Garden gnome', outdoor: true, say: ['He has seen things.', 'The gnome approves of your server uptime.'] },
+    snowman: { w: 1, h: 1, name: 'Snowman', outdoor: true, say: [] },
+    shedshelf: { w: 1, h: 1, name: 'Storage shelf', say: ['Seed packets, spare fans and a very old router.'] },
   };
   const ROOM_DECOR = {
     living: ['sofa', 'tv', 'plant', 'lamp', 'bookshelf', 'plant'],
@@ -160,14 +172,18 @@
     const windows = [];
     for (let x = 2; x < W - 2; x++) if (tiles[W + x] === FLOOR && tiles[W + x - 1] === FLOOR && tiles[W + x + 1] === FLOOR && x % 4 === 2) windows.push({ x, y: 0 });
     const spawnRoom = rooms.find((rm) => rm.type === th.first) || rooms[0];
-    let fdx = Math.floor((spawnRoom.x0 + spawnRoom.x1) / 2);
-    const frontDoor = spawnRoom.y1 === H - 1 ? { x: fdx, y: H - 1 } : null;
     // rugs (decals)
     const rugs = [];
     for (const rm of rooms) if (G.ROOMS[rm.type].rug && rm.x1 - rm.x0 >= 6 && rm.y1 - rm.y0 >= 5 && r() < 0.8) {
       const rw = Math.min(4, rm.x1 - rm.x0 - 3), rh = Math.min(3, rm.y1 - rm.y0 - 3);
       rugs.push({ x: Math.floor((rm.x0 + rm.x1 - rw) / 2) + 1, y: Math.floor((rm.y0 + rm.y1 - rh) / 2) + 1, w: rw, h: rh, c: G.pick(r, ['#e76f51', '#2a9d8f', '#8e7dbe', '#f4a261', '#e9c46a']) });
     }
+    // a front door out to the garden, in the widest room touching the bottom wall (no extra random numbers
+    // are drawn here so older floor plans stay exactly the same)
+    const bottomRooms = rooms.filter((rm) => rm.y1 === H - 1).sort((a, c) => (c.x1 - c.x0) - (a.x1 - a.x0));
+    const fr = bottomRooms.includes(spawnRoom) ? spawnRoom : bottomRooms[0];
+    const frontDoor = fr ? { x: Math.floor((fr.x0 + fr.x1) / 2), y: H - 1 } : null;
+    if (frontDoor) tiles[frontDoor.y * W + frontDoor.x] = DOOR;
     return { b, seed, W, H, tiles, roomOf, rooms, doors, windows, frontDoor, rugs, spawnRoom, theme: B.theme, scene: B.scene, r };
   }
   const area = (l) => (l.x1 - l.x0 - 1) * (l.y1 - l.y0 - 1);
@@ -217,6 +233,8 @@
   G.world = {
     get(s) {
       if (!cache || cache.seed !== s.layout.seed || cache.b !== G.bld(s).id) { cache = generate(G.bld(s), s.layout.seed); cache.staticCanvas = null; }
+      cache.out = s.outdoor || null;
+      if (!cache.yardSolid && G.garden) G.garden.yard(cache);
       return cache;
     },
     newLayout(s) {
@@ -228,7 +246,22 @@
       s.player = Object.assign(s.player || {}, { x: ((sr.x0 + sr.x1) / 2) * T + T / 2, y: ((sr.y0 + sr.y1) / 2) * T + T / 2, dir: 'down', carry: null });
       return w;
     },
-    tile(w, x, y) { return x < 0 || y < 0 || x >= w.W || y >= w.H ? VOID : w.tiles[y * w.W + x]; },
+    tile(w, x, y) {
+      if (x >= 0 && y >= 0 && x < w.W && y < w.H) return w.tiles[y * w.W + x];
+      if (x <= -YM || y <= -YM || x >= w.W + YM - 1 || y >= w.H + YM - 1) return x < -YM || y < -YM || x > w.W + YM - 1 || y > w.H + YM - 1 ? VOID : WALL; // fence
+      const out = w.out;
+      if (out) {
+        for (const sh of out.sheds || []) {
+          if (x < sh.x || y < sh.y || x >= sh.x + sh.w || y >= sh.y + sh.h) continue;
+          if (x === sh.x + (sh.w >> 1) && y === sh.y + sh.h - 1) return DOOR;
+          return x === sh.x || y === sh.y || x === sh.x + sh.w - 1 || y === sh.y + sh.h - 1 ? WALL : FLOOR;
+        }
+      }
+      if (w.yardSolid && w.yardSolid.has(x + ',' + y)) return WALL;
+      return GRASS;
+    },
+    inYard: (w, x, y) => !(x >= 0 && y >= 0 && x < w.W && y < w.H) && x > -YM && y > -YM && x < w.W + YM - 1 && y < w.H + YM - 1,
+    shedAt(w, x, y) { for (const sh of (w.out && w.out.sheds) || []) if (x >= sh.x && y >= sh.y && x < sh.x + sh.w && y < sh.y + sh.h) return sh; return null; },
     room(w, x, y) { return x < 0 || y < 0 || x >= w.W || y >= w.H ? null : w.rooms[w.roomOf[y * w.W + x]] || null; },
     // what object (machine or furniture) covers tile x,y
     objectAt(s, x, y, ignore) {
@@ -246,11 +279,17 @@
     },
     canPlace(s, fw, fh, x, y, ignore) {
       const w = G.world.get(s);
+      const D = ignore && ignore.kind ? G.DECOR[ignore.kind] : null;
       for (let yy = y; yy < y + fh; yy++) for (let xx = x; xx < x + fw; xx++) {
-        if (G.world.tile(w, xx, yy) !== FLOOR) return false;
+        const t = G.world.tile(w, xx, yy);
+        // machines go indoors (house or shed); furniture can also go out on the lawn; garden things stay outside
+        if (D && D.outdoor ? t !== GRASS : D ? t !== FLOOR && t !== GRASS : t !== FLOOR) return false;
+        if (t === GRASS && G.garden && G.garden.blocksPlacing(s, w, xx, yy)) return false;
         if (G.world.objectAt(s, xx, yy, ignore)) return false;
         // keep doorways clear
         for (const d of w.doors) if (Math.abs(d.x - xx) + Math.abs(d.y - yy) <= 1) return false;
+        if (w.frontDoor && Math.abs(w.frontDoor.x - xx) <= 1 && Math.abs(w.frontDoor.y - yy) <= 1) return false;
+        for (const sh of (w.out && w.out.sheds) || []) { const dx = sh.x + (sh.w >> 1), dy = sh.y + sh.h - 1; if (Math.abs(dx - xx) + Math.abs(dy - yy) <= 1) return false; }
       }
       return true;
     },
@@ -260,6 +299,7 @@
       const rooms = [...w.rooms].sort((a, b) => (b.x1 - b.x0) * (b.y1 - b.y0) - (a.x1 - a.x0) * (a.y1 - a.y0));
       for (const rm of rooms) for (let y = rm.y0 + 2; y < rm.y1 - fh; y++) for (let x = rm.x0 + 2; x < rm.x1 - fw; x++) if (G.world.canPlace(s, fw, fh, x, y)) return { x, y };
       for (let y = 1; y < w.H - 1; y++) for (let x = 1; x < w.W - 1; x++) if (G.world.canPlace(s, fw, fh, x, y)) return { x, y };
+      for (const sh of (w.out && w.out.sheds) || []) for (let y = sh.y + 1; y < sh.y + sh.h - 1; y++) for (let x = sh.x + 1; x < sh.x + sh.w - 1; x++) if (G.world.canPlace(s, fw, fh, x, y)) return { x, y };
       return null;
     },
     // nearest free spot to a tile (used for the starter machine)

@@ -16,6 +16,11 @@
     if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
     if (!e.repeat && (k === 'e' || k === 'enter')) P.interact(S);
     if (!e.repeat && (k === 'f' || k === ' ')) P.carryToggle(S);
+    if (!e.repeat && S.garden) {
+      const tool = G.TOOLS.find((t) => t.key === k);
+      if (tool) { S.garden.tool = tool.id; G.ui.dirty = true; G.audio && G.audio.sfx('click'); }
+      if (k === 'q') { const own = G.CROPS.map((c) => c.id).filter((id) => S.garden.seeds[id]); if (own.length) { S.garden.seed = own[(own.indexOf(S.garden.seed) + 1) % own.length]; G.audio && G.audio.sfx('click'); } }
+    }
     keys.add(k);
   });
   window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
@@ -71,7 +76,17 @@
     // what is in front of us
     const f = frontTile(p);
     ui.target = p.carry ? null : G.world.objectAt(s, f.x, f.y);
-    if (p.carry) {
+    ui.gtarget = !p.carry && !ui.target && G.garden ? G.garden.targetAt(s, f.x, f.y) : null;
+    if (G.garden) G.garden.mowUnder(s);
+    if (p.carry && p.carry.t === 'shed') {
+      // placing a new shed: the door ends up facing you
+      const sh = G.SHEDS.find((q) => q.id === p.carry.id);
+      let x = f.x - (sh.w >> 1), y = f.y;
+      if (p.dir === 'up') y = f.y - sh.h + 1;
+      if (p.dir === 'left') { x = f.x - sh.w + 1; y = f.y - (sh.h >> 1); }
+      if (p.dir === 'right') { x = f.x; y = f.y - (sh.h >> 1); }
+      ui.ghost = { x, y, w: sh.w, h: sh.h, ok: G.garden.canPlaceShed(s, sh, x, y), shed: true };
+    } else if (p.carry) {
       const o = carriedObj(s);
       if (!o) { p.carry = null; ui.ghost = null; return; }
       const z = size(p.carry.t, o);
@@ -89,7 +104,8 @@
   P.interact = function (s) {
     const t = G.ui.target;
     if (s.player.carry) { P.carryToggle(s); return; }
-    if (!t) return;
+    if (!t) { if (G.ui.gtarget && G.ui.gtarget.act !== 'look') { G.garden.act(s, G.ui.gtarget); G.ui.dirty = true; } return; }
+    if (t.t === 'd' && G.garden && G.garden.useDecor(s, t.o)) { G.ui.dirty = true; return; }
     if (t.t === 'm') { G.ui.selected = t.o.id; G.ui.picker = null; G.ui.inspDirty = true; return; }
     const D = G.DECOR[t.o.kind];
     if (t.o.kind === 'wardrobe') { P.openCreator(s, false, 'top'); return; }
@@ -98,6 +114,13 @@
 
   P.carryToggle = function (s) {
     const p = s.player, ui = G.ui;
+    if (p.carry && p.carry.t === 'shed') {
+      const g = ui.ghost;
+      if (!g || !g.ok || !G.garden.placeShed(s, g.x, g.y)) { G.audio.sfx('bad'); G.toast('A shed needs a clear patch of lawn with a path all the way round it.', 'bad'); return; }
+      G.audio.sfx('unlock'); ui.ghost = null; ui.dirty = true; G.world.get(s).staticCanvas = null;
+      G.toast('🛖 Shed built! Machines inside count towards your power circuit, and cold weather cools them for free.', 'good');
+      return;
+    }
     if (p.carry) {
       const g = ui.ghost, o = carriedObj(s);
       if (!g || !o) return;
