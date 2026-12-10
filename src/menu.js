@@ -42,16 +42,22 @@
   // ---------------------------------------------------------------- updates
   function updBanner() {
     const U = G.update;
+    const v = U.latest ? G.esc(U.latest.version) : '';
+    if (U.status === 'downloaded') return `<button class="smbtn smupd" data-m="installupd"><span>⬆️ Version ${v} is ready</span><small>Restart now to update, or it installs when you close the game</small></button>`;
+    if (U.status === 'downloading') return `<div class="smbtn smupd"><span>⬇️ Downloading version ${v}… <b data-updpct>${Math.round(U.progress * 100)}%</b></span><small>Keep playing, it updates when you're done</small></div>`;
     if (U.status !== 'available') return '';
-    return `<button class="smbtn smupd" data-m="getupdate"><span>⬆️ Version ${G.esc(U.latest.version)} is out!</span><small>You have ${G.VERSION}. Get it from GitHub</small></button>`;
+    return `<button class="smbtn smupd" data-m="getupdate"><span>⬆️ Version ${v} is out!</span><small>You have ${G.VERSION}. ${U.canDownload() ? 'Click to download it' : 'Get it from GitHub'}</small></button>`;
   }
   function updBox() {
     const U = G.update, on = U.auto();
     const st = { idle: 'Not checked yet.', checking: 'Checking GitHub…', current: `You have the newest version${U.latest ? '' : ' (no releases found yet)'}.`,
-      available: `<b class="good">Version ${G.esc(U.latest ? U.latest.version : '')} is available.</b>`, error: `<span class="bad">Couldn't check: ${G.esc(U.error)}</span>` }[U.status];
-    return `<div class="smtog"><span>This is version ${G.VERSION}<br><i>${st}</i></span>${U.status === 'available' ? b('getupdate', '⬆️ Download', '', 'small') : b('checkupd', 'Check now', U.status === 'checking' ? 'disabled' : '', 'ghost small')}</div>
-      <div class="smtog"><span>Check for updates on start<br><i>Looks at the game's GitHub releases page</i></span>${b('autoupd', on ? 'On' : 'Off', '', on ? 'small' : 'ghost small')}</div>
-      <p class="dim small">Downloading opens the release page in your web browser. Grab the new exe there and replace this one; your saves stay where they are.</p>`;
+      available: `<b class="good">Version ${G.esc(U.latest ? U.latest.version : '')} is available.</b>${U.error ? ` <span class="bad">${G.esc(U.error)}</span>` : ''}`, error: `<span class="bad">Couldn't check: ${G.esc(U.error)}</span>`,
+      downloading: `Downloading version ${G.esc(U.latest ? U.latest.version : '')}… <b data-updpct>${Math.round(U.progress * 100)}%</b>`,
+      downloaded: `<b class="good">Version ${G.esc(U.latest ? U.latest.version : '')} is ready.</b> It installs when you close the game.` }[U.status];
+    const act = U.status === 'downloaded' ? b('installupd', '⬆️ Restart now', '', 'small') : U.status === 'available' ? b('getupdate', '⬆️ Download', '', 'small') : U.status === 'downloading' ? '' : b('checkupd', 'Check now', U.status === 'checking' ? 'disabled' : '', 'ghost small');
+    return `<div class="smtog"><span>This is version ${G.VERSION}<br><i>${st}</i></span>${act}</div>
+      <div class="smtog"><span>Update automatically<br><i>${U.self ? 'Checks GitHub on start, downloads new versions and installs them when you close the game' : "Checks the game's GitHub releases page on start"}</i></span>${b('autoupd', on ? 'On' : 'Off', '', on ? 'small' : 'ghost small')}</div>
+      <p class="dim small">${U.self ? 'The new exe replaces this one in the same folder. Your saves stay where they are.' : 'Downloading opens the release page in your web browser. Grab the new exe there and replace this one; your saves stay where they are.'}</p>`;
   }
 
   // ---------------------------------------------------------------- pages
@@ -129,7 +135,8 @@
         if (document.fullscreenElement) document.exitFullscreen(); else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
         setTimeout(render, 200); return;
       case 'exit': M.exit(); return;
-      case 'getupdate': G.update.open(); return;
+      case 'getupdate': if (G.update.canDownload()) { G.update.failed = false; G.update.download(); break; } G.update.open(); return;
+      case 'installupd': G.update.install(); return;
       case 'checkupd': G.update.check(true); break;
       case 'autoupd': G.update.setAuto(!G.update.auto()); break;
     }
@@ -272,6 +279,7 @@
     page = 'main';
     render();
     G.update.onchange = () => { if (page === 'main' || page === 'settings') { const sc = root.querySelector('.smscroll'), top = sc ? sc.scrollTop : 0; render(); const sc2 = root.querySelector('.smscroll'); if (sc2) sc2.scrollTop = top; } };
+    G.update.onprogress = (p) => { for (const el of root.querySelectorAll('[data-updpct]')) el.textContent = Math.round(p * 100) + '%'; };
     if (G.update.auto()) G.update.check(false);
     try {
       demo = buildDemo();

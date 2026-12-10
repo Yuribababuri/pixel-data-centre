@@ -40,8 +40,10 @@ F11 toggles fullscreen and F12 opens dev tools in the desktop app.
 - **Characters** are drawn in a shaded pixel-art style: slimmer heads, longer legs, light from the top left,
   hair strands and outlines in a deep shade of each colour.
 - **Updates:** on start the game checks the GitHub releases page for a newer version (Settings → Updates has
-  Check now and an on/off switch). If one is out, the menu shows a banner and Download opens the release page in
-  your browser. Saves are kept by Windows per app, so a new exe picks them straight up.
+  Check now and an on/off switch). The Windows exe updates itself: it downloads the new exe in the background
+  (from v0.3.0 on), then swaps it in when you close the game, or straight away with **Restart now**. In a web
+  browser the banner opens the release page instead. Saves are kept by Windows per app, so a new exe picks
+  them straight up.
 
 - **You:** create your own character (skin, hair style and colour, clothes, glasses/headphones/bow) and walk
   around your building. Every building is randomly generated with enterable rooms: kitchens, bedrooms and
@@ -153,7 +155,7 @@ F11 toggles fullscreen and F12 opens dev tools in the desktop app.
 | `src/ui.js` | Side panel tabs, machine inspector, toasts and dialogs |
 | `src/mouse.js` | Mouse controls: click, right-click menu and dragging things |
 | `src/pets.js` | Cats: breeds, shop, behaviour, sprites and the Pets tab |
-| `src/update.js` | Version number and the GitHub release check |
+| `src/update.js` | Version number, the GitHub release check and the self-updater (with `electron/preload.js`) |
 | `src/menu.js` | Start menu, save slots list, settings and the live data-centre scene behind it |
 | `src/main.js` | Boot, main loop and mouse input |
 | `electron/main.js` | Desktop window wrapper |
@@ -167,8 +169,8 @@ and go straight into the last save.
 ## Packaging
 
 Releasing an update: bump `version` in `package.json` and `G.VERSION` in `src/update.js`, build, then make a
-GitHub release whose tag holds the version (for example `v0.3.0`) and attach the exe. Players on an older
-version are told about it.
+GitHub release whose tag holds the version (for example `v0.4.0`) and attach the portable `.exe`. Players on
+v0.3.0 or later download and install it automatically; older versions are told about it.
 
 `npm run dist:win` builds a Windows zip and portable exe into `dist/`.
 
