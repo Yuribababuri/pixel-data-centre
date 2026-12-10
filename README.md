@@ -69,6 +69,9 @@ F11 toggles fullscreen and F12 opens dev tools in the desktop app.
   dormers, shutters and window boxes). Walk into the front (or back) door and a circle closes in and opens
   on the full-size inside; walk out of the door to go back to the garden. Each garden has its own path:
   stepping stones, gravel, herringbone brick, flagstones, bark chips or cobbles, winding a little to the gate.
+  Paths and vegetable beds have soft, wavy edges and rounded corners, and neighbouring plots join into one
+  bed. With the hoe (**2**) dig the lawn to start a bed or make one bigger, or dig a bit of bed to turn it
+  back into lawn (a growing crop goes back in your seed bag).
 - **Seasons:** the garden follows today's real date (flipped for the southern hemisphere when your weather
   location is south of the equator). Spring brings blossom and fresh green, summer is lush with flowers and
   butterflies, autumn turns the trees orange, red and yellow and leaves drift down to rake, and winter has

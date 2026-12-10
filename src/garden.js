@@ -25,7 +25,7 @@
   ];
   G.TOOLS = [
     { id: 'hands', name: 'Hands', icon: '✋', key: '1', desc: 'Plant, harvest, pull weeds, rake leaves, build snowmen' },
-    { id: 'hoe', name: 'Hoe', icon: '⛏️', key: '2', desc: 'Dig a new plot in the lawn (or fill one in)' },
+    { id: 'hoe', name: 'Hoe', icon: '⛏️', key: '2', desc: 'Dig the lawn to start a bed or make one bigger; dig a bit of bed to turn it back into lawn' },
     { id: 'can', name: 'Watering can', icon: '💧', key: '3', desc: 'Water crops. Refill at the water butt (free, filled by rain) or the tap' },
     { id: 'mower', name: 'Mower', icon: '🌀', key: '4', desc: 'Walk over long grass to mow it. A tidy lawn gives a small pay bonus' },
   ];
@@ -315,8 +315,8 @@
       return null;
     }
     if (tool === 'hoe') {
-      if (p && !p.crop) return { act: 'untill', x, y, label: 'Fill in the plot' };
-      if (!p && !w.path.has(k) && !G.world.objectAt(s, x, y)) return { act: 'till', x, y, label: 'Dig a plot' };
+      if (p) return { act: 'untill', x, y, label: p.crop && !p.dead ? `Fill in the plot (the ${G.cropById[p.crop].name.toLowerCase()} goes back in your seed bag)` : 'Fill in the plot (back to lawn)' };
+      if (!p && !w.path.has(k) && !G.world.objectAt(s, x, y)) return { act: 'till', x, y, label: Object.keys(o.plots).some((q) => { const [a, b] = q.split(',').map(Number); return Math.abs(a - x) + Math.abs(b - y) === 1; }) ? 'Dig here to make the bed bigger' : 'Dig a new bed' };
       return null;
     }
     if (tool === 'can') {
@@ -348,7 +348,7 @@
       case 'till':
         if (Object.keys(o.plots).length >= MAX_PLOTS) { say(`That's plenty of plots (${MAX_PLOTS}) for one garden!`); return; }
         o.plots[k] = { crop: null, g: 0, water: 0, hp: 1, weeds: 0 }; delete o.mowed[k]; sfx('place'); return;
-      case 'untill': delete o.plots[k]; o.mowed[k] = o.lawnClock; sfx('place'); return;
+      case 'untill': if (p && p.crop && !p.dead) g.seeds[p.crop] = (g.seeds[p.crop] || 0) + 1; delete o.plots[k]; o.mowed[k] = o.lawnClock; sfx('place'); return;
       case 'water':
         if (g.can <= 0) { say('The can is empty. Fill it at the water butt or tap.'); sfx('bad'); return; }
         g.can--; p.water = 1; sfx('step'); say(['Glug glug.', 'Drink up!', 'Splish.'][Math.floor(Math.random() * 3)]); return;

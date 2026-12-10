@@ -301,6 +301,46 @@
     return sc;
   }
 
+
+  // ---------------------------------------------------------------- soft, joined-up shapes for beds and paths
+  // A tile that belongs to a group (garden beds, a path) fills to the edge where it meets another member.
+  // Where it doesn't, the edge sits a few pixels in along a gentle wave (worked out in world space, so the
+  // wave runs on from tile to tile), outside corners are rounded, and edges taper to nothing where two
+  // members meet at an inside corner, so the grass between them ends in a curve, not a notch.
+  // Returns runs [y, x0, x1] (tile pixels) for the shape grown by `grow` pixels. Cached.
+  const blobCache = new Map();
+  function blobRuns(tx, ty, has, base, R, grow, kind) {
+    const nb = [has(0, -1), has(1, 0), has(0, 1), has(-1, 0), has(1, -1), has(1, 1), has(-1, 1), has(-1, -1)];
+    const key = kind + tx + ',' + ty + nb.map((v) => (v ? 1 : 0)).join('') + base + R + grow;
+    let runs = blobCache.get(key); if (runs) return runs;
+    const [N, E, S, Wd, NE, SE, SW, NW] = nb;
+    const wave = (v, edge) => base - grow + 1.5 * Math.sin(v * 0.19 + edge * 2.1) + 0.9 * Math.sin(v * 0.53 + edge * 0.7 + 1.3);
+    const taper = (d) => { const f = Math.min(1, d / (R + 3)); return f * f * (3 - 2 * f); };
+    const X0 = tx * 32, Y0 = ty * 32;
+    const inside = (px, py) => {
+      const wx = X0 + px, wy = Y0 + py;
+      let iT = 0, iB = 0, iL = 0, iR = 0;
+      if (!N) { iT = wave(wx, ty * 3); if (E && NE) iT *= taper(31 - px); if (Wd && NW) iT *= taper(px); }
+      if (!S) { iB = wave(wx, ty * 3 + 3); if (E && SE) iB *= taper(31 - px); if (Wd && SW) iB *= taper(px); }
+      if (!Wd) { iL = wave(wy, tx * 5 + 1); if (N && NW) iL *= taper(py); if (S && SW) iL *= taper(31 - py); }
+      if (!E) { iR = wave(wy, tx * 5 + 6); if (N && NE) iR *= taper(py); if (S && SE) iR *= taper(31 - py); }
+      if (py < iT || 31 - py < iB || px < iL || 31 - px < iR) return false;
+      const r = Math.max(1, R - grow);
+      const corner = (cx, cy) => (px - cx) * (px - cx) + (py - cy) * (py - cy) <= r * r;
+      if (!N && !Wd && px < iL + r && py < iT + r && !corner(iL + r, iT + r)) return false;
+      if (!N && !E && 31 - px < iR + r && py < iT + r && !corner(31 - iR - r, iT + r)) return false;
+      if (!S && !Wd && px < iL + r && 31 - py < iB + r && !corner(iL + r, 31 - iB - r)) return false;
+      if (!S && !E && 31 - px < iR + r && 31 - py < iB + r && !corner(31 - iR - r, 31 - iB - r)) return false;
+      return true;
+    };
+    runs = [];
+    for (let y = 0; y < 32; y++) { let x0 = -1; for (let x = 0; x <= 32; x++) { const ins = x < 32 && inside(x, y); if (ins && x0 < 0) x0 = x; else if (!ins && x0 >= 0) { runs.push([y, x0, x]); x0 = -1; } } }
+    if (blobCache.size > 4000) blobCache.clear();
+    blobCache.set(key, runs);
+    return runs;
+  }
+  R.blobRuns = blobRuns;
+
   // ---------------------------------------------------------------- the garden (static ground: lawn, path, fence, flowers)
   const LAWN_OLD = { suburb: ['#7ec850', '#72bb46', '#8fd65a'], park: ['#86cf5a', '#79c14f', '#9ad96a'], mountain: ['#74b04e', '#68a346', '#84c05c'], city: ['#79b85a', '#6dab50', '#89c768'], arctic: ['#e8f1fb', '#dbe7f5', '#f4f8ff'], moon: ['#8f8f9c', '#84848f', '#9c9ca8'] };
   function buildOutdoor(w) {
@@ -310,13 +350,19 @@
     const P = (tx, ty) => [(tx + gr.ox) * T, (ty + gr.oy) * T];
     // the path from the door(s) to the gate(s): each house has its own kind of path
     const st = w.pathStyle || 'stones', has = (x, y) => w.path.has(x + ',' + y);
+    // the path runs right up to the doors and the gates (they count as path when shaping its ends)
+    const ends = new Set([w.frontDoor, w.backDoor, w.gate, w.backGate, w.cottage && w.cottage.back].filter(Boolean).map((d) => d.x + ',' + d.y));
+    if (w.frontDoor) ends.add(w.frontDoor.x + ',' + (w.H - 1));
     for (const k of w.path) {
       const [tx, ty] = k.split(',').map(Number), [X, Y] = P(tx, ty);
       if (!w.site.garden) { F(X, Y, 32, 32, '#d6d1c6'); F(X, Y, 1, 32, '#a8a398'); F(X + 31, Y, 1, 32, '#a8a398'); for (let yy = 0; yy < 32; yy += 8) F(X, Y + yy, 32, 1, '#bcb7ac'); continue; }
       const H = (i, j) => hashN(tx * 7 + i, ty * 5 + j, 81);
-      // how far the path reaches to each edge: full width where it joins a neighbour, ragged and inset elsewhere
-      const l = has(tx - 1, ty) ? 0 : 3, r = has(tx + 1, ty) ? 32 : 29, t = has(tx, ty - 1) ? 0 : 2, b = has(tx, ty + 1) ? 32 : 30;
+      // soft, wavy edges and rounded corners, joined up with the next path tile (see blobRuns)
+      const hasR = (dx, dy) => has(tx + dx, ty + dy) || ends.has((tx + dx) + ',' + (ty + dy));
+      const l = 0, r = 32, t = 0, b = 32;
       const base = { stones: '#c9b48f', gravel: '#b8ad9c', brick: '#a8553f', flags: '#9d9a92', bark: '#7a5236', cobble: '#7d7880' }[st];
+      for (const [y, a, bb] of blobRuns(tx, ty, hasR, 3, 8, 1, 'w')) F(X + a, Y + y, bb - a, 1, SP.shade(base, -0.35));
+      c.save(); c.beginPath(); for (const [y, a, bb] of blobRuns(tx, ty, hasR, 3, 8, 0, 'w')) c.rect(X + a, Y + y, bb - a, 1); c.clip();
       F(X + l, Y + t, r - l, b - t, base);
       if (st === 'stones') {
         for (let i = 0; i < 14; i++) F(X + l + Math.floor(H(i, 0) * (r - l - 1)), Y + t + Math.floor(H(0, i) * (b - t - 1)), 1, 1, '#a8916b');
@@ -324,25 +370,18 @@
         for (let i = 0; i < n; i++) { const sw = 9 + Math.floor(H(i, 5) * 5), sh2 = 7 + Math.floor(H(5, i) * 4), sx = X + 3 + Math.floor(H(i, 6) * (26 - sw)), sy = Y + 2 + i * Math.floor(30 / n) + Math.floor(H(6, i) * 3); F(sx, sy + 2, sw, sh2, '#6f6a7c'); F(sx, sy, sw, sh2, ['#b4b0c0', '#c2bcae', '#a9b0bd'][i % 3]); F(sx + 1, sy, sw - 2, 2, '#d6d3e0'); }
       } else if (st === 'gravel') {
         for (let i = 0; i < 60; i++) F(X + l + Math.floor(H(i, 1) * (r - l - 2)), Y + t + Math.floor(H(1, i) * (b - t - 1)), 2, 1, ['#d8cfbf', '#9a8f7e', '#c4b9a6', '#e8e0d0'][i % 4]);
-        if (!l) {} else F(X + l - 1, Y + t, 2, b - t, '#8a8478'); if (r < 32) F(X + r - 1, Y + t, 2, b - t, '#8a8478');
       } else if (st === 'brick') { // herringbone bricks
         for (let yy = t; yy < b; yy += 4) for (let xx = l - 8; xx < r; xx += 8) { const o = ((yy >> 2) % 2) * 4; F(X + Math.max(l, xx + o), Y + yy, Math.min(7, r - Math.max(l, xx + o)), 3, H(xx, yy) < 0.3 ? '#bd6a4f' : H(yy, xx) < 0.2 ? '#8e4433' : '#b25f45'); }
-        F(X + l, Y + t, 1, b - t, '#6e3528'); F(X + r - 1, Y + t, 1, b - t, '#6e3528');
       } else if (st === 'flags') { // big irregular flagstones with mossy joints
         F(X + l, Y + t, r - l, b - t, '#5f7a4a');
         const cut = 10 + Math.floor(H(2, 2) * 12), cutY = 12 + Math.floor(H(4, 4) * 8);
         for (const [a0, a1, b0, b1] of [[l, cut, t, cutY], [cut, r, t, cutY - 4], [l, cut + 4, cutY, b], [cut + 4, r, cutY - 4, b]]) { if (a1 - a0 < 3 || b1 - b0 < 3) continue; F(X + a0 + 1, Y + b0 + 1, a1 - a0 - 2, b1 - b0 - 2, H(a0, b0) < 0.5 ? '#aaa69c' : '#9c988e'); F(X + a0 + 1, Y + b0 + 1, a1 - a0 - 2, 1, '#c8c4ba'); }
       } else if (st === 'bark') { // wood chips edged with little logs
         for (let i = 0; i < 40; i++) F(X + l + Math.floor(H(i, 2) * (r - l - 3)), Y + t + Math.floor(H(2, i) * (b - t - 2)), 3, 2, ['#9a6a44', '#5e3c26', '#b5835a', '#6e4a30'][i % 4]);
-        if (l) F(X + l - 2, Y + t, 3, b - t, '#5a3519'); if (r < 32) F(X + r - 1, Y + t, 3, b - t, '#5a3519');
       } else { // cobbles
         for (let j = 0; j < 4; j++) for (let i = -1; i < 4; i++) { const bx = i * 8 + (j % 2 ? 4 : 0); if (bx + 7 < l || bx > r) continue; const x0 = Math.max(l, bx), x1 = Math.min(r, bx + 7); if (j * 8 + 7 < t || j * 8 > b) continue; F(X + x0, Y + j * 8 + 1, x1 - x0, 6, H(i, j) < 0.3 ? '#8a8590' : H(j, i) < 0.6 ? '#99949f' : '#a7a2ad'); F(X + x0, Y + j * 8 + 1, x1 - x0, 1, '#b8b3be'); }
       }
-      // grass creeping over the ragged outside edges
-      for (const [cond, ex, ey, vert] of [[!has(tx - 1, ty), l, t, 1], [!has(tx + 1, ty), r - 1, t, 1], [!has(tx, ty - 1), l, t, 0], [!has(tx, ty + 1), l, b - 1, 0]]) {
-        if (!cond) continue;
-        for (let i = 0; i < 32; i += 3) { if (H(i, ex + ey) < 0.45) continue; const gx = vert ? X + ex : X + Math.min(r - 2, l + i), gy = vert ? Y + Math.min(b - 2, t + i) : Y + ey; F(gx, gy, 2, 2, '#5f9a3e'); }
-      }
+      c.restore();
     }
     // back door step, mat and boot scraper
     if (w.backDoor) { const by0 = (w.cottage && w.cottage.back ? w.cottage.y0 : 0) - 1, [X, Y] = P(w.backDoor.x, by0); F(X + 2, Y + 18, 28, 14, '#b3ab9c'); F(X + 2, Y + 18, 28, 2, '#d6cfc0'); F(X + 7, Y + 21, 18, 9, '#7a4c27'); for (let k = 0; k < 18; k += 3) F(X + 7 + k, Y + 22, 1, 7, '#5a3519'); F(X + 27, Y + 8, 3, 10, '#3d3d4a'); }
@@ -475,28 +514,11 @@
       const X = tx * T - cam.x, Y = ty * T - cam.y, k = tx + ',' + ty, p = o.plots[k];
       if (p) {
         const wetC = SP.mix('#8a5a3c', '#4e2f1f', p.water);
-        // neighbouring plots join into one bed; the outside corners are rounded off
+        // neighbouring plots join into one soft-edged bed (see blobRuns)
         const pl = (dx, dy) => !!o.plots[(tx + dx) + ',' + (ty + dy)];
-        const nN = pl(0, -1), nS = pl(0, 1), nW = pl(-1, 0), nE = pl(1, 0);
-        const bed = (inset, rad, col) => {
-          for (let y = 0; y < 32; y++) {
-            if ((!nN && y < inset) || (!nS && y >= 32 - inset)) continue;
-            let l = nW ? 0 : inset, r = nE ? 32 : 32 - inset;
-            const dyTop = !nN ? inset + rad - y : -1, dyBot = !nS ? y - (31 - inset - rad) : -1;
-            const cut = (d) => (d > 0 ? rad - Math.round(Math.sqrt(Math.max(0, rad * rad - d * d))) : 0);
-            if (!nW) l += Math.max(!nN ? cut(dyTop) : 0, !nS ? cut(dyBot) : 0);
-            if (!nE) r -= Math.max(!nN ? cut(dyTop) : 0, !nS ? cut(dyBot) : 0);
-            if (r > l) F(X + l, Y + y, r - l, 1, typeof col === 'function' ? col(y) : col);
-          }
-        };
-        bed(1, 8, '#3a2418');
-        bed(2, 7, (y) => ((y + ty * 32) % 7 === 0 ? SP.shade(wetC, -0.25) : (y + ty * 32) % 7 === 6 ? SP.shade(wetC, 0.15) : wetC));
-        // little soil fillets where beds meet at an inside corner, so there are no sharp notches
-        for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-          if (!pl(dx, 0) || !pl(0, dy) || pl(dx, dy)) continue;
-          const cx = dx < 0 ? X : X + 31, cy = dy < 0 ? Y : Y + 31;
-          for (let k = 1; k <= 3; k++) for (let j = 1; j <= 4 - k; j++) F(cx + dx * k, cy + dy * j, 1, 1, wetC);
-        }
+        const rim = SP.shade(wetC, -0.45), ridge = SP.shade(wetC, -0.25), hi = SP.shade(wetC, 0.15);
+        for (const [y, a, b] of blobRuns(tx, ty, pl, 3.5, 9, 1, 'p')) F(X + a, Y + y, b - a, 1, rim);
+        for (const [y, a, b] of blobRuns(tx, ty, pl, 3.5, 9, 0, 'p')) { const f = (y + ty * 32) % 7; F(X + a, Y + y, b - a, 1, f === 0 ? ridge : f === 6 ? hi : wetC); }
         if (p.compost) for (let i = 0; i < 6; i++) F(X + 4 + hashN(tx, i, 1) * 24, Y + 4 + hashN(ty, i, 2) * 24, 2, 1, '#2b1a10');
         if (p.weeds) for (let i = 0; i < 3; i++) { const wx2 = X + 4 + Math.floor(hashN(tx, ty, i + 9) * 22), wy = Y + 6 + Math.floor(hashN(ty, tx, i + 9) * 18); F(wx2, wy, 1, 5, '#6aa832'); F(wx2 - 2, wy + 1, 2, 1, '#6aa832'); F(wx2 + 1, wy + 2, 2, 1, '#8bc34a'); }
         if (p.water > 0.6) F(X + 6, Y + 26, 6, 1, '#9fc4ff88');
