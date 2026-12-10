@@ -176,14 +176,15 @@
       const hairPx = hairSet.has(k), skinPx = k === skinKey;
       let amt = 0;
       const lx = lenX[p], rx = runX[p], ly = lenY[p], ry = runY[p];
-      if (lx >= 4) { if (rx === 0) amt += 0.12; else if (rx === lx - 1) amt -= 0.26; else if (rx === lx - 2 && lx >= 7) amt -= 0.12; }
+      if (lx >= 4) { if (rx === 0) amt += 0.14; else if (rx === lx - 1) amt -= 0.32; else if (rx === lx - 2 && lx >= 7) amt -= 0.16; }
       if (ly >= 4) { if (ry === 0) amt += 0.1; else if (ry === ly - 1) amt -= 0.16; }
       // a dark seam under a different large area (hair over the forehead, a top over trousers)
       const up = solid(x, y - 1) ? K[p - W] : -1;
       if (up >= 0 && !similar(up, k) && dist(up, k) > 70 && (count.get(up) || 0) > 10 && (count.get(k) || 0) > 10 && up !== inkKey) amt -= skinPx ? 0.22 : 0.3;
       if (hairPx) {
-        if (ry > 0 && (x + (y >> 2)) % 3 === 0) amt -= 0.2; // strands
-        else if (ry > 0 && (x + (y >> 2)) % 3 === 1 && ry < 5) amt += 0.08;
+        const band = (x + ((y >> 3) & 1)) % 3; // vertical locks
+        if (ry > 0 && band === 0) amt -= 0.26; // chunky locks
+        else if (ry > 0 && band === 1 && ry < 6) amt += 0.14;
         if (ry <= 1 && (x % 5 === 1 || x % 5 === 2)) amt += 0.2; // shine along the top
       }
       if (amt) tone(i, Math.max(-0.5, Math.min(0.32, amt)));
@@ -195,8 +196,8 @@
       let best = -1, bn = 0;
       for (const [dx, dy] of [[0, -1], [-1, 0], [1, 0], [0, 1]]) if (solid(x + dx, y + dy)) { const q = (y + dy) * W + x + dx; const n = count.get(K[q]) || 0; if (n > bn) { bn = n; best = q * 4; } }
       if (best < 0) continue;
-      const f = 0.72;
-      d[i] = src[best] * (1 - f) + 34 * f; d[i + 1] = src[best + 1] * (1 - f) + 16 * f; d[i + 2] = src[best + 2] * (1 - f) + 30 * f; d[i + 3] = 255;
+      const f = 0.84;
+      d[i] = src[best] * (1 - f) + 30 * f; d[i + 1] = src[best + 1] * (1 - f) + 12 * f; d[i + 2] = src[best + 2] * (1 - f) + 18 * f; d[i + 3] = 255;
     }
     ctx.putImageData(img, 0, 0);
   }
@@ -523,38 +524,46 @@
       if (!back) {
         const ey = hTop + 8;
         const brow = gender === 1 ? 3 : 2;
-        const eye = (x, style, outer) => {
-          if (style === 'happy') { px(x, ey + 2, INK); px(x + 1, ey + 1, INK); px(x + 2, ey + 2, INK); return; }
-          if (style === 'sleepy') { span(ey + 2, x, x + 2, INK); px(x + 1, ey + 3, L(eyeC, -0.1)); return; }
-          // big shiny eyes: dark lash line, a white glint, a deep iris that gets lighter at the bottom
-          span(ey, x, x + 2, INK);
-          px(x, ey + 1, '#ffffff'); px(x + 1, ey + 1, L(eyeC, -0.35)); px(x + 2, ey + 1, L(eyeC, -0.35));
-          px(x, ey + 2, eyeC); px(x + 1, ey + 2, L(eyeC, -0.2)); px(x + 2, ey + 2, style === 'sparkle' ? '#ffffff' : eyeC);
-          px(x, ey + 3, L(eyeC, 0.25)); px(x + 1, ey + 3, L(eyeC, 0.35)); px(x + 2, ey + 3, L(eyeC, 0.25));
-          if (gender === 0) px(outer, ey - 1, INK); // lashes
+        // faces in a classic farm-sim pixel style: thick brows, two-pixel eyes (white and iris),
+        // a shaded nose, a small mouth and ears at the sides
+        const eyeD = L(eyeC, -0.45), noseC = L(skin, -0.2), mouthC = MIX(L(skin, -0.42), '#a0384e', 0.45);
+        const eye = (xw, xi, style, lash) => { // xw: white column, xi: iris column
+          if (style === 'happy') { px(xw, ey + 1, INK); px(xi, ey + 1, INK); px(Math.min(xw, xi) - 0, ey + 2, skinD); return; }
+          if (style === 'sleepy') { px(xw, ey + 2, INK); px(xi, ey + 2, INK); px(xi, ey + 1, skinD); px(xw, ey + 1, skinD); return; }
+          px(xw, ey + 1, '#ffffff'); px(xw, ey + 2, '#e8e4f0');
+          px(xi, ey + 1, eyeD); px(xi, ey + 2, eyeC);
+          if (style === 'sparkle') px(xw, ey + 1, '#fff7b0');
+          if (lash) px(lash, ey, INK);
         };
         const freckC = L(skin, -0.32);
         const freck = fc === 'freckles' || fc === 'both';
-        // everyone gets rosy cheeks; the Blush face option makes them stronger
-        const blushC = MIX(skin, '#ff7d96', fc === 'blush' || fc === 'both' ? 0.55 : 0.3), blush = true;
+        const blushC = MIX(skin, '#ff7d96', 0.45), blush = fc === 'blush' || fc === 'both';
         if (side) {
-          span(ey - 2, 16, 15 + brow - 1, hairD);
-          if (es === 'happy' || es === 'sleepy') { px(16, ey + 2, INK); px(17, ey + 2, INK); }
-          else { R(16, ey, 2, 1, INK); px(16, ey + 1, '#ffffff'); px(17, ey + 1, L(eyeC, -0.35)); px(16, ey + 2, eyeC); px(17, ey + 2, L(eyeC, -0.2)); R(16, ey + 3, 2, 1, L(eyeC, 0.3)); if (gender === 0) px(18, ey - 1, INK); }
-          if (blush) R(16, ey + 4, 2, 1, blushC);
-          if (freck) { px(15, ey + 4, freckC); px(17, ey + 5, freckC); }
+          span(ey, 16, 15 + brow, hairD);
+          if (es === 'happy' || es === 'sleepy') { px(17, ey + 2, INK); px(18, ey + 2, INK); }
+          else { px(18, ey + 1, '#ffffff'); px(18, ey + 2, '#e8e4f0'); px(17, ey + 1, eyeD); px(17, ey + 2, eyeC); if (gender === 0) px(19, ey, INK); }
+          px(20, ey + 3, noseC); // nose shadow
+          px(10, ey + 1, skinD); px(10, ey + 2, skinD); px(11, ey + 2, L(skin, -0.3)); // ear
+          if (blush) R(17, ey + 4, 2, 1, blushC);
+          if (freck) { px(16, ey + 4, freckC); px(18, ey + 4, freckC); }
           if (fh === 'beard') { blob(16, hTop + 13, 5, 3.5, hair, 2.2); }
-          if (fh === 'stubble') for (let k = 0; k < 4; k++) px(13 + k * 2, hTop + 13 + (k & 1), L(skin, -0.28));
-          if (fh === 'moustache' || fh === 'beard') R(17, ey + 4, 3, 1, hairD); else px(19, ey + 5, '#c4566a');
+          if (fh === 'stubble') for (let k = 0; k < 4; k++) px(14 + k * 2, hTop + 13 + (k & 1), L(skin, -0.28));
+          if (fh === 'moustache' || fh === 'beard') R(19, ey + 5, 3, 1, hairD); else px(19, ey + 6, mouthC);
         } else {
-          span(ey - 2, 7, 6 + brow, hairD); span(ey - 2, 18 - brow + 1, 18, hairD);
-          eye(7, es === 'wink' ? 'round' : es, 6); eye(16, es === 'wink' ? 'happy' : es, 19);
-          if (blush) { R(5, ey + 4, 3, 1, blushC); R(18, ey + 4, 3, 1, blushC); }
-          if (freck) { px(6, ey + 5, freckC); px(8, ey + 5, freckC); px(17, ey + 5, freckC); px(19, ey + 5, freckC); }
+          // brows sit right on top of the eyes
+          span(ey, 6, 6 + brow, hairD); span(ey, 19 - brow, 19, hairD);
+          eye(7, 8, es === 'wink' ? 'round' : es, gender === 0 ? 6 : 0);
+          eye(18, 17, es === 'wink' ? 'happy' : es, gender === 0 ? 19 : 0);
+          // ears
+          for (const ex of [3, 22]) { px(ex, ey + 1, skin); px(ex, ey + 2, skinD); px(ex, ey + 3, skinD); }
+          // nose: a little shadow down the right side
+          px(14, ey + 2, noseC); px(14, ey + 3, noseC); px(13, ey + 4, L(skin, -0.12));
+          if (blush) { R(5, ey + 4, 2, 1, blushC); R(19, ey + 4, 2, 1, blushC); }
+          if (freck) { px(6, ey + 4, freckC); px(8, ey + 4, freckC); px(17, ey + 4, freckC); px(19, ey + 4, freckC); }
           if (fh === 'beard') { blob(CX, hTop + 13.5, 6.5, 3, hair, 2.2); R(4, ey + 1, 2, 5, hair); R(20, ey + 1, 2, 5, hair); }
           if (fh === 'stubble') for (let k = 0; k < 6; k++) px(8 + k * 2, hTop + 13 + (k & 1), L(skin, -0.28));
-          if (fh === 'moustache' || fh === 'beard') { R(10, ey + 4, 6, 1, hairD); px(10, ey + 5, hairD); px(15, ey + 5, hairD); }
-          else { px(11, ey + 4, '#c4566a'); px(14, ey + 4, '#c4566a'); R(12, ey + 5, 2, 1, '#c4566a'); }
+          if (fh === 'moustache' || fh === 'beard') { R(9, ey + 5, 7, 1, hairD); px(9, ey + 6, hairD); px(15, ey + 6, hairD); }
+          else R(10, ey + 6, 5, 1, mouthC);
         }
         // glasses & face accessories
         const fr = AC.pat === 'two-tone' ? L(ac, -0.3) : ac;
