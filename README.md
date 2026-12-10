@@ -5,6 +5,7 @@ A cute pixel-art idle game about growing a data centre from a garage Mini PC to 
 ![Characters](docs/screenshot-characters.png)
 ![A warehouse full of racks](docs/screenshot-warehouse.png)
 ![The garden and a shed](docs/garden.png)
+![A house from the garden](docs/house-outside.png)
 
 ## Play
 
@@ -58,6 +59,13 @@ F11 toggles fullscreen and F12 opens dev tools in the desktop app.
   (radish to pumpkin), each with its own likes: rain waters plots and fills the water butt, sun and heat
   speed some crops, frost and hail hurt tender ones, snow settles (build a snowman!), wind blows leaves that
   rot into compost and the lawn keeps growing. A tidy garden adds up to +3% pay. Sell the basket in the tab.
+- **Buildings from outside:** step into the garden and the roof appears; walk back in and it fades away.
+  Houses are brick with sash windows, a tiled roof, chimney smoke, skylights and solar panels. Warehouses
+  have steel cladding, roller shutters, a corrugated roof with skylight strips and turbine vents. Offices
+  are glass with rooftop air-con, a stair hut and an atrium skylight. Data centres are concrete with
+  louvres, CCTV and rows of rooftop chillers. Windows light up at night, rain darkens roofs and snow
+  settles on them. Each type also has its own things outside: bins, log piles, dumpsters, pallets, bike
+  racks, chillers, a generator and a tank.
 - **Sheds:** buy a garden shed or workshop shed and place it on the lawn with **F**. Machines and racks can
   go inside; they add to your building's slots, and outside air cools them on cold days (worse when hot).
 - **Prestige (⭐ Move tab):** choose your next building from 3 randomly generated ones (house, warehouse,
@@ -73,6 +81,7 @@ F11 toggles fullscreen and F12 opens dev tools in the desktop app.
 | `src/data.js` | All content tables and generators: industries, tasks, companies, brands, parts, chassis, buildings, upgrades |
 | `src/game.js` | Game state, simulation tick, economy, actions, save/load and offline catch-up |
 | `src/world.js` | Random floor-plan generator (rooms, doors, furniture, garden yard) and tile queries |
+| `src/exterior.js` | Building fronts, roofs and yard props for each building type |
 | `src/garden.js` | Crops, plots, tools, sheds and how the weather affects the garden |
 | `src/people.js` | Character options, clothes catalogue and the character sprite |
 | `src/audio.js` | Synthesised weather, machine and UI sounds |

@@ -63,6 +63,15 @@
     // flower borders along the front of the building
     w.flowers = [];
     if (leafy) for (let x = 0; x < w.W; x++) if (Math.abs(x - fd.x) > 1 && r() < 0.8) w.flowers.push({ x, y: w.H, c: G.pick(r, ['#ff7b9c', '#ffd166', '#9b7bff', '#f4f4f8', '#ff9f43', '#6cc3ff']) });
+    // things that belong outside this kind of building (bins, dumpsters, chillers...)
+    if (G.EXT) G.EXT.yardProps(w, (x, y, kind) => {
+      const k = key(x, y);
+      if (w.yardSolid.has(k) || w.path.has(k) || (w.out && w.out.plots && w.out.plots[k]) || G.world.shedAt(w, x, y)) return false;
+      if (w.yardTrees.some((t) => Math.abs(t.x - x) + Math.abs(t.y - y) < 2)) return false;
+      w.yardTrees.push({ x, y, kind, s: 1, ph: 0, prop: true });
+      w.yardSolid.add(k);
+      return true;
+    });
   };
 
   // a fresh garden for a building (and for older saves)
