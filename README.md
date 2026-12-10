@@ -64,7 +64,11 @@ F11 toggles fullscreen and F12 opens dev tools in the desktop app.
   ordered dithering instead of smooth gradients, with dark leaves (or posts and wires in town) framing the
   view outside and hazy scenery in the distance. Trees, pines and bushes are dithered pixel art lit from the
   top left, woods are dense with layered canopies, grass strands sway in the wind (short when mown), and
-  dark ferns and tall grass frame the bottom of the view. Toggle it, the depth layers and "Big pixels" in Stats.
+  dark ferns and tall grass frame the bottom of the view.
+- **Seasons:** the garden follows today's real date (flipped for the southern hemisphere when your weather
+  location is south of the equator). Spring brings blossom and fresh green, summer is lush with flowers and
+  butterflies, autumn turns the trees orange, red and yellow and leaves drift down to rake, and winter has
+  bare branches, leaf litter and dull grass. The Garden tab says which season it is. Toggle it, the depth layers and "Big pixels" in Stats.
 - **Garden (🌱 tab):** walk out of the front (or back) door into a fenced garden with trees, flower beds, a path,
   bench, lamppost, bird bath and more. Keys **1–4** pick a tool (hands, hoe, watering can, mower) and **Q**
   picks a seed; press **E** to till, plant, water, weed, harvest, rake leaves or add compost. 8 crops

@@ -352,26 +352,34 @@
     if (tr.kind === 'rock') { E(bx, by - 6, 12 * s, 9 * s, '#2b2236'); E(bx, by - 7, 11 * s, 8 * s, '#9a9aa8'); E(bx - 3, by - 10, 5 * s, 3 * s, '#c8c8d0'); return; }
     if (tr.kind === 'planter') { ctx.fillStyle = '#2b2236'; ctx.fillRect(bx - 12, by - 14, 24, 16); ctx.fillStyle = '#a5adb8'; ctx.fillRect(bx - 11, by - 13, 22, 14); ctx.fillStyle = '#c8d0db'; ctx.fillRect(bx - 11, by - 13, 22, 3); E(bx, by - 18, 10, 7, '#3f9b4f'); E(bx - 3, by - 21, 5, 3, '#58c063'); return; }
     const vr = ((tr.x * 7 + tr.y * 13) % 6 + 6) % 6, sc = Math.max(7, Math.min(16, Math.round(s * 10)));
-    const FO = G.FOL;
+    const FO = G.FOL, se = FO.season();
+    // fallen leaves gathered round the base in autumn and winter
+    if (se.litter > 0.05 && (tr.kind === 'tree' || tr.kind === 'bush') && !snowy) {
+      const n = Math.round(se.litter * (tr.kind === 'tree' ? 26 : 12));
+      for (let i = 0; i < n; i++) { const a = hashN(tr.x, i, 51) * 6.283, d = 4 + hashN(tr.y, i, 52) * (tr.kind === 'tree' ? 26 : 16) * s; ctx.fillStyle = FO.leafColour(hashN(i, tr.x + tr.y, 53) * (se.bare > 0.7 ? 0.25 : 1) + (se.bare > 0.7 ? 0.75 : 0)); ctx.fillRect(Math.round(bx + Math.cos(a) * d), Math.round(by - 2 + Math.sin(a) * d * 0.45), 2 + (i % 2), 2); }
+    }
     if (tr.kind === 'bush') {
-      const b = FO.bush(vr, sc, snowy, (tr.x * 7 + tr.y) % 3 === 0 ? '#ff7b9c' : null);
+      const b = FO.bush(vr, sc, snowy, (tr.x * 7 + tr.y) % 3 === 0 ? '#ff7b9c' : null, se);
       ctx.drawImage(b.cv, Math.round(bx - b.w / 2 + sway / 3), by - b.h + 2);
       return;
     }
     if (tr.kind === 'pittree') { ctx.fillStyle = '#5b6372'; ctx.fillRect(bx - 11, by - 7, 22, 10); ctx.fillStyle = '#3d4555'; for (let k = -9; k < 10; k += 3) ctx.fillRect(bx + k, by - 6, 1, 8); }
     if (tr.kind === 'pine') {
-      const pn = FO.pine(vr, sc, snowy);
+      const pn = FO.pine(vr, sc, snowy, se);
       // draw in horizontal slices so the top sways more than the base
       for (let y = 0; y < pn.h; y += 4) { const f = 1 - y / pn.h, off = Math.round(sway * f * 0.8); ctx.drawImage(pn.cv, 0, y, pn.w, Math.min(4, pn.h - y), Math.round(bx - pn.w / 2) + off, by - pn.base + y, pn.w, Math.min(4, pn.h - y)); }
       return;
     }
-    const t = FO.tree(vr, sc, snowy);
+    const t = FO.tree(vr, sc, snowy, se);
+    // leaves drifting down
+    if (se.falling > 0.05 && t.leafy > 0.05 && Math.random() < se.falling * 0.05 * (1 + wind * 3) && particles.length < 260)
+      particles.push({ x: bx + cam.x + (Math.random() - 0.5) * t.cw * 0.8, y: by + cam.y - t.th - t.ch * 0.5 + Math.random() * t.ch * 0.4, vy: 10 + Math.random() * 8, vx: wind * dir * 18, sway: Math.random() * 6, life: 2.5 + Math.random() * 1.5, c: FO.leafColour(Math.random()), leaf: 1 });
     ctx.drawImage(t.trunk, Math.round(bx - t.tw / 2), by - t.th + 1);
     const cx = Math.round(bx - t.cw / 2 + sway), cy = by - t.th - t.ch + Math.round(t.th * 0.55);
     ctx.drawImage(t.canopy, cx, cy);
-    if ((tr.x + tr.y) % 2 === 0 && !snowy && tr.kind === 'tree') for (let k = 0; k < 5; k++) { ctx.fillStyle = '#ff6b6b'; ctx.fillRect(Math.round(cx + t.cw * 0.25 + hashN(tr.x, k, 3) * t.cw * 0.5), Math.round(cy + t.ch * 0.3 + hashN(tr.y, k, 4) * t.ch * 0.45), 2, 2); }
+    if ((tr.x + tr.y) % 2 === 0 && !snowy && tr.kind === 'tree' && se.lush > 0.3 && se.bare < 0.2 && se.autumn < 0.7 && se.blossom < 0.2) for (let k = 0; k < 5; k++) { ctx.fillStyle = '#ff6b6b'; ctx.fillRect(Math.round(cx + t.cw * 0.25 + hashN(tr.x, k, 3) * t.cw * 0.5), Math.round(cy + t.ch * 0.3 + hashN(tr.y, k, 4) * t.ch * 0.45), 2, 2); }
     // grass growing up round the base
-    if (!snowy && tr.kind === 'tree') { const tones = FO.bladeTones(G.EXT.LAWN[G.world.get(G.state()).scene] || G.EXT.LAWN.suburb); for (let i = -2; i <= 2; i++) FO.tuft(ctx, bx + i * 4 + (i > 0 ? 3 : -3), by + 1, 4 + ((i + 5) % 3), sway * 0.4, tones, tr.x * 5 + i + 7); }
+    if (!snowy && tr.kind === 'tree') { const tones = FO.bladeTones(FO.seasonLawn(G.EXT.LAWN[G.world.get(G.state()).scene] || G.EXT.LAWN.suburb, se)); for (let i = -2; i <= 2; i++) FO.tuft(ctx, bx + i * 4 + (i > 0 ? 3 : -3), by + 1, 4 + ((i + 5) % 3), sway * 0.4, tones, tr.x * 5 + i + 7); }
   }
   // things that stand outside each kind of building
   function spin(cx, cy, r, a, col) {
@@ -434,7 +442,7 @@
     const x0 = Math.max(-S.l, Math.floor(cam.x / T) - 1), y0 = Math.max(-S.t, Math.floor(cam.y / T) - 1);
     const x1 = Math.min(w.W + S.r, Math.ceil((cam.x + cv.width) / T) + 1), y1 = Math.min(w.H + S.b, Math.ceil((cam.y + cv.height) / T) + 1);
     const lawn = G.EXT.LAWN[w.scene] || G.EXT.LAWN.suburb, grassy = S.garden && w.scene !== 'moon' && w.scene !== 'arctic';
-    const bladeT = G.FOL.bladeTones(lawn), wn = WX(), windNow = (wn.wind || 0) * (wn.windDir || 1);
+    const se = G.FOL.season(), bladeT = G.FOL.bladeTones(G.FOL.seasonLawn(lawn, se)), wn = WX(), windNow = (wn.wind || 0) * (wn.windDir || 1);
     const F = (x, y, ww, hh, col) => { ctx.fillStyle = col; ctx.fillRect(x, y, ww, hh); };
     for (let ty = y0; ty < y1; ty++) for (let tx = x0; tx < x1; tx++) {
       if (!G.world.inYard(w, tx, ty) || G.world.tile(w, tx, ty) !== G.TILES.GRASS) continue;
@@ -462,6 +470,18 @@
         }
       }
       if (o.leaves.includes(k)) { for (let i = 0; i < 9; i++) F(X + 6 + Math.floor(hashN(tx, i, 7) * 18), Y + 12 + Math.floor(hashN(ty, i, 8) * 12), 3, 2, ['#e07a3f', '#f2c230', '#c0582f', '#a0522d'][i % 4]); F(X + 8, Y + 22, 16, 2, '#00000022'); }
+    }
+    // butterflies on warm, dry summer days
+    if (grassy && se.lush > 0.55 && R.darkness((s.gameTime / 3600) % 24) < 0.2 && !/rain|storm|snow|thunder|drizzle/.test(wn.type || '')) {
+      const nB = Math.round((se.lush - 0.5) * 10);
+      for (let i = 0; i < nB; i++) {
+        const S2 = w.site, ax = (-S2.l + 2 + hashN(i, 1, 61) * (w.W + S2.l + S2.r - 4)) * T, ay = (-S2.t + 2 + hashN(i, 2, 61) * (w.H + S2.t + S2.b - 4)) * T;
+        if (!(ay < 0 || ay > w.H * T || ax < 0 || ax > w.W * T)) continue; // only over the garden, not the roof
+        const bx2 = ax + Math.sin(time * 0.6 + i * 2) * 50 + Math.sin(time * 1.7 + i) * 12 - cam.x, by2 = ay + Math.cos(time * 0.5 + i * 3) * 30 + Math.sin(time * 9 + i) * 3 - cam.y;
+        if (bx2 < -10 || by2 < -10 || bx2 > cv.width + 10 || by2 > cv.height + 10) continue;
+        const col = ['#ffd166', '#ffffff', '#ff9ec7', '#8fd3ff'][i % 4], flap = Math.sin(time * 18 + i) > 0;
+        F(Math.round(bx2), Math.round(by2), 1, 2, '#2b2236'); F(Math.round(bx2) - (flap ? 2 : 1), Math.round(by2) - 1, flap ? 2 : 1, 2, col); F(Math.round(bx2) + 1, Math.round(by2) - 1, flap ? 2 : 1, 2, col);
+      }
     }
     // snow lying on the ground
     const snow = Math.max(o.snow, w.scene === 'arctic' ? 0.5 : 0);
@@ -749,7 +769,7 @@
     ctx.fillStyle = gr[1];
     const ox = ((cam.x % 16) + 16) % 16, oy = ((cam.y % 16) + 16) % 16;
     for (let y = -oy; y < VH; y += 16) for (let x = -ox; x < VW; x += 16) if (hashN(Math.floor((x + cam.x) / 16), Math.floor((y + cam.y) / 16), 7) < 0.3) ctx.fillRect(x + 4, y + 6, 2, 2);
-    if (!w.outCanvas) w.outCanvas = buildOutdoor(w);
+    if (!w.outCanvas || w.outSeason !== G.FOL.season().key) { w.outCanvas = buildOutdoor(w); w.outSeason = G.FOL.season().key; }
     ctx.drawImage(w.outCanvas, -w.outOff[0] * T - cam.x, -w.outOff[1] * T - cam.y);
     drawGarden(s, w, time);
     outsideWeather(w, time, VW, VH, MW, MH, false);
@@ -864,7 +884,7 @@
     if (Math.abs(rTarget - roofA) < 0.01) roofA = rTarget;
     if (roofA > 0.01) drawRoof(s, w, time, hour);
 
-    for (let i = particles.length - 1; i >= 0; i--) { const q = particles[i]; q.y += q.vy * dt; q.life -= dt; if (q.life <= 0) particles.splice(i, 1); else { ctx.fillStyle = q.c; ctx.fillRect(Math.round(q.x - cam.x), Math.round(q.y - cam.y), 2, 2); } }
+    for (let i = particles.length - 1; i >= 0; i--) { const q = particles[i]; q.y += q.vy * dt; if (q.vx || q.leaf) q.x += ((q.vx || 0) + (q.leaf ? Math.sin(time * 3 + q.sway) * 14 : 0)) * dt; q.life -= dt; if (q.life <= 0) particles.splice(i, 1); else { ctx.fillStyle = q.c; ctx.fillRect(Math.round(q.x - cam.x), Math.round(q.y - cam.y), 2, 2); } }
 
     outsideWeather(w, time, VW, VH, MW, MH, true);
     weatherGrade(w, VW, VH, hour, time);
@@ -962,7 +982,8 @@
     if (leafy) {
       // dark ferns and tall grass at the bottom, drooping leafy boughs at the top
       const night = R.darkness(hour) > 0.3;
-      const c0 = night ? '#05090e' : '#0a1a17', c1 = night ? '#0b151c' : '#123128', c2 = night ? '#16242c' : '#1f4a35';
+      const se = G.FOL.season(), dull = Math.max(0, -se.lush) * 0.6, aut = se.autumn * (1 - se.bare) * 0.5;
+      const c0 = night ? '#05090e' : '#0a1a17', c1 = night ? '#0b151c' : SP.mix(SP.mix('#123128', '#2e2a16', dull), '#3a2214', aut), c2 = night ? '#16242c' : SP.mix(SP.mix('#1f4a35', '#4a4224', dull), '#6a3a1a', aut);
       const P = (x, y, col, w2 = 2, h2 = 2) => { ctx.fillStyle = col; ctx.fillRect(Math.round(x), Math.round(y), w2, h2); };
       const frond = (x, y, ang, len, curl, sway, seed) => {
         let a = ang, X = x, Y = y;

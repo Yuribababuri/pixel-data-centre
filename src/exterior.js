@@ -434,8 +434,10 @@
     const P = (tx, ty) => [(tx + ox) * T, (ty + oy) * T]; // tile -> canvas pixels
     const L = -S.l, R = w.W + S.r - 1, Tp = -S.t, B = w.H + S.b - 1;
     const inLot = (x, y) => x >= L && x <= R && y >= Tp && y <= B;
-    const [g0, g1, g2] = LAWN[w.scene] || LAWN.suburb;
     const leafy = w.scene !== 'moon' && w.scene !== 'arctic';
+    const SE = G.FOL.season(); // the real-world season tints the grass and drops leaves
+    const [g0, g1, g2] = leafy ? G.FOL.seasonLawn(LAWN[w.scene] || LAWN.suburb, SE) : LAWN[w.scene] || LAWN.suburb;
+    const flowerP = 0.012 + 0.07 * Math.max(0, Math.max(SE.blossom, SE.lush) * (1 - SE.bare));
     const H = (x, y, k) => hashN(x, y, k);
     // ground materials, tile by tile
     const lawnTile = (tx, ty, a, b2, cc, dark) => {
@@ -447,8 +449,12 @@
         for (let k = 0; k < 10; k++) { const hx = Math.floor(H(tx, ty, k + 60) * 30), hy = 3 + Math.floor(H(ty, tx, k + 61) * 28), hh = 2 + Math.floor(H(tx, k, 62) * 4); if (k % 4 === 0) G.FOL.tuft(c, X + hx, Y + hy, hh + 1, (H(k, ty, 63) - 0.4) * 2, tones, tx * 7 + ty + k); else G.FOL.blade(c, X + hx, Y + hy, hh, (H(k, tx, 64) - 0.4) * 2, tones); }
       } else for (let k = 0; k < 6; k++) { const hx = Math.floor(H(tx, ty, k + 60) * 30), hy = Math.floor(H(ty, tx, k + 61) * 30); F(X + hx, Y + hy, 1, 2, k % 2 ? cc : b2); F(X + hx + 1, Y + hy + 1, 1, 1, b2); }
       const fl = H(tx, ty, 70);
-      if (leafy && fl < 0.06) { const col = ['#ffffff', '#ffd166', '#ff9ec7', '#c9b8ff'][Math.floor(H(tx, ty, 71) * 4)]; const fx = X + 6 + Math.floor(H(tx, ty, 72) * 18), fy = Y + 6 + Math.floor(H(tx, ty, 73) * 18); for (const [dx, dy] of [[0, 0], [3, 1], [1, 3]]) { F(fx + dx, fy + dy, 2, 2, col); F(fx + dx, fy + dy + 2, 1, 1, '#4f9a3a'); } }
-      else if (fl < 0.08) { F(X + 10, Y + 14, 5, 3, '#9a9aa8'); F(X + 10, Y + 14, 5, 1, '#c8c8d0'); }
+      if (leafy && fl < flowerP) { const col = ['#ffffff', '#ffd166', '#ff9ec7', '#c9b8ff'][Math.floor(H(tx, ty, 71) * 4)]; const fx = X + 6 + Math.floor(H(tx, ty, 72) * 18), fy = Y + 6 + Math.floor(H(tx, ty, 73) * 18); for (const [dx, dy] of [[0, 0], [3, 1], [1, 3]]) { F(fx + dx, fy + dy, 2, 2, col); F(fx + dx, fy + dy + 2, 1, 1, '#4f9a3a'); } }
+      else if (fl > 0.92 && fl < 0.94) { F(X + 10, Y + 14, 5, 3, '#9a9aa8'); F(X + 10, Y + 14, 5, 1, '#c8c8d0'); }
+      if (leafy && SE.litter > 0.03 && !inLot(tx, ty)) { // fallen leaves (the garden inside the fence is yours to rake)
+        const nL = Math.round(SE.litter * 9 * (0.4 + H(tx, ty, 75)));
+        for (let k = 0; k < nL; k++) F(X + Math.floor(H(tx, ty, k + 76) * 30), Y + Math.floor(H(ty, tx, k + 77) * 30), 2 + (k % 2), 2, G.FOL.leafColour(SE.bare > 0.7 ? 0.75 + H(k, tx, 78) * 0.25 : H(k, ty, 78)));
+      }
       if (w.scene === 'moon' && H(tx, ty, 74) < 0.05) { c.fillStyle = '#76768a'; c.beginPath(); c.ellipse(X + 16, Y + 16, 9, 5, 0, 0, 7); c.fill(); F(X + 9, Y + 13, 14, 1, '#aaaab8'); }
     };
     const asphalt = (tx, ty, base) => {

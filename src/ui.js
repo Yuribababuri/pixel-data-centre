@@ -329,6 +329,7 @@
     h += `<div class="dim small">${G.TOOLS.find((t) => t.id === g.tool).desc}</div>`;
     // what the weather is doing to the garden right now
     const notes = [];
+    if (G.FOL && !W.moon) { const se = G.FOL.season(); const what = se.blossom > 0.4 ? 'trees in blossom and fresh green leaves' : se.lush > 0.6 ? 'everything lush and in flower' : se.falling > 0.4 ? 'leaves turning and falling: lots to rake' : se.bare > 0.7 ? 'bare branches, leaves on the ground and dull grass' : se.autumn > 0.2 ? 'the leaves are starting to turn' : 'leaves coming back'; notes.push(`${se.icon} <b>${se.name}</b> (today's real date${se.south ? ', southern hemisphere' : ''}): ${what}.`); }
     if (W.moon) notes.push('🌑 No weather on the Moon: crops only grow with watering.');
     if (W.wet) notes.push('🌧️ Rain is watering your plots and filling the water butt.');
     if (W.sunny) notes.push('☀️ Sunshine: tomatoes, chillies and sunflowers grow faster.');

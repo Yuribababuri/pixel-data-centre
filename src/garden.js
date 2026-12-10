@@ -240,8 +240,10 @@
     o.lawnClock += (dt / 5400) * (W.wet ? 2 : 1) * (W.temp < 5 ? 0.2 : 1) * (W.moon ? 0 : 1);
     // wind blows leaves into piles on the lawn
     leafT -= dt;
-    if (W.wind > 0.35 && !W.moon && leafT <= 0 && o.leaves.length < 10 && G.world.get(s).site.garden) {
-      leafT = 25 / W.wind;
+    // (in autumn and early winter leaves come down whatever the wind, and there are more of them)
+    const SE = G.FOL ? G.FOL.season() : { litter: 0, falling: 0 }, fallN = SE.litter * 0.6 + SE.falling * 0.6;
+    if ((W.wind > 0.35 || fallN > 0.15) && !W.moon && leafT <= 0 && o.leaves.length < 10 + Math.round(fallN * 14) && G.world.get(s).site.garden) {
+      leafT = 25 / Math.max(0.2, W.wind + fallN * 1.5);
       const w = G.world.get(s);
       for (let k = 0; k < 20; k++) {
         const S = w.site, x = -S.l + 2 + Math.floor(Math.random() * (w.W + S.l + S.r - 4)), y = -S.t + 2 + Math.floor(Math.random() * (w.H + S.t + S.b - 4));
