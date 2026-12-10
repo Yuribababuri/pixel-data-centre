@@ -261,7 +261,16 @@
 
   function panelGarden() {
     const g = S.garden, o = S.outdoor, GD = G.garden, m = GD.mult(S), W = GD.wx(S);
-    let h = `<h2>Garden</h2><p class="sub">Walk out of the front door to your garden. Pick a tool with <b>1–4</b>, then press <b>E</b> on the ground in front of you.</p>`;
+    const site = G.world.get(S).site;
+    if (!site.garden) {
+      let h = `<h2>Yard</h2><p class="sub">Only houses have gardens. Your vegetable beds, seeds and tools are waiting at your house: travel back from the ⭐ Move tab to tend them. Here you can still put up sheds in the yard for extra machines.</p>`;
+      const items = Object.entries(g.basket), total = items.reduce((a, [id, n]) => a + n * G.cropById[id].sell * m, 0);
+      if (items.length) h += `<h3>Harvest basket</h3><div class="row wrap">${items.map(([id, n]) => `<span class="cropchip">${G.cropById[id].icon} ${n}</span>`).join('')}</div><div class="row end">${btn('sellbasket', `Sell all at the market · ${G.money(total)}`)}</div>`;
+      h += `<h3>Sheds</h3><p class="sub">Machines inside add to this building's power circuit, and the outside air cools them (great on cold days, worse on hot ones). ${o.sheds.length}/${GD.MAX_SHEDS} built.</p>`;
+      for (const sh of G.SHEDS) { const price = GD.shedPrice(S, sh); h += `<div class="card"><div class="row"><b>${sh.icon} ${sh.name}</b><span class="grow"></span><span class="dim small">${sh.w}×${sh.h} · +${sh.slots} machines</span></div><div class="dim small">${sh.desc}</div><div class="row end">${o.sheds.length >= GD.MAX_SHEDS ? '<span class="dim small">No room for more</span>' : costBtn('buyshed', price, `data-id="${sh.id}"`)}</div></div>`; }
+      return h;
+    }
+    let h = `<h2>Garden</h2><p class="sub">Walk out of the ${site.kind === 'street' ? 'back door to your back garden' : 'front door to your garden'}. Pick a tool with <b>1–4</b>, then press <b>E</b> on the ground in front of you.</p>`;
     h += `<div class="row wrap">${G.TOOLS.map((t) => btn('tool', `${t.icon} ${t.key} ${t.name}`, `data-id="${t.id}" title="${t.desc}"`, g.tool === t.id ? 'small' : 'small ghost')).join('')}</div>`;
     h += `<div class="dim small">${G.TOOLS.find((t) => t.id === g.tool).desc}</div>`;
     // what the weather is doing to the garden right now

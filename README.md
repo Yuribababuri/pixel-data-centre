@@ -53,7 +53,13 @@ F11 toggles fullscreen and F12 opens dev tools in the desktop app.
   thunder after each lightning flash, birds by day and crickets on warm nights all follow the real weather's
   severity. Computers hum, spin their fans up when busy or hot, click their drives and chirp data blips,
   louder the closer you stand and panned left/right. Separate volume sliders in ⚙️ Stats; **M** mutes.
-- **Garden (🌱 tab):** walk out of the front door into a fenced garden with trees, flower beds, a path,
+- **Where you live:** only houses have gardens. A house may be detached with a garden all round, a terraced
+  house on a street (small front garden, back garden onto an alley, neighbours either side) or a house by
+  the woods. Warehouses sit in an industrial estate (tarmac, palisade fence, lorries and containers),
+  offices in a business park (paving, car park, railings, trees in planters) and data centres on a fenced
+  campus (gravel, chillers, generators). Shading follows the weather: bright and warm in sunshine, dull
+  when cloudy, darker in the rain, dark with lightning flashes in a storm, and shadows follow the sun.
+- **Garden (🌱 tab):** walk out of the front (or back) door into a fenced garden with trees, flower beds, a path,
   bench, lamppost, bird bath and more. Keys **1–4** pick a tool (hands, hoe, watering can, mower) and **Q**
   picks a seed; press **E** to till, plant, water, weed, harvest, rake leaves or add compost. 8 crops
   (radish to pumpkin), each with its own likes: rain waters plots and fills the water butt, sun and heat

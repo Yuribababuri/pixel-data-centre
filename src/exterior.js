@@ -387,15 +387,234 @@
   EXT.yardProps = function (w, add) {
     const r = G.rng(w.seed ^ 0x2bd9);
     const fd = w.frontDoor || { x: w.W >> 1 };
-    const kinds = { house: ['bins', 'logs', 'bike'], warehouse: ['dumpster', 'pallets', 'pallets', 'bins'], office: ['bikerack', 'bins', 'planter'], datacentre: ['chiller', 'chiller', 'chiller', 'generator', 'tank'] }[w.theme] || ['bins'];
-    const sides = [];
-    for (let y = 1; y < w.H - 1; y++) { sides.push([-1, y]); sides.push([w.W, y]); }
-    for (let x = 1; x < w.W - 1; x++) if (Math.abs(x - fd.x) > 3) sides.push([x, -1]);
-    for (const kind of kinds) {
-      for (let i = 0; i < 20; i++) {
-        const [x, y] = sides[Math.floor(r() * sides.length)];
-        if (add(x, y, kind)) break;
-      }
+    const S = w.site;
+    const kinds = { house: ['bins', 'logs', 'bike'], warehouse: ['dumpster', 'pallets', 'pallets', 'bins', 'container', 'container'], office: ['bikerack', 'bins', 'bikerack'], datacentre: ['chiller', 'chiller', 'chiller', 'generator', 'generator', 'tank'] }[w.theme] || ['bins'];
+    const spots = [];
+    if (S.kind === 'street') { for (let x = 0; x < w.W; x++) if (Math.abs(x - fd.x) > 2) spots.push([x, w.H + 1]); }
+    else {
+      for (let y = 1; y < w.H - 1; y++) { spots.push([-1, y]); spots.push([w.W, y]); }
+      for (let x = 1; x < w.W - 1; x++) if (Math.abs(x - fd.x) > 3) spots.push([x, -1]);
+      if (!S.garden) for (let y = 1; y < w.H - 1; y++) { spots.push([-3, y]); spots.push([w.W + 2, y]); }
     }
+    for (const kind of kinds) for (let i = 0; i < 20; i++) { const [x, y] = spots[Math.floor(r() * spots.length)]; if (add(x, y, kind)) break; }
   };
+
+  // ---------------------------------------------------------------- the ground: the plot and what's around it
+  const EX = (EXT.EX = 8); // tiles of scenery drawn beyond the fence
+  const LAWN = { suburb: ['#7ec850', '#72bb46', '#8fd65a'], park: ['#86cf5a', '#79c14f', '#9ad96a'], mountain: ['#74b04e', '#68a346', '#84c05c'], city: ['#79b85a', '#6dab50', '#89c768'], arctic: ['#e8f1fb', '#dbe7f5', '#f4f8ff'], moon: ['#8f8f9c', '#84848f', '#9c9ca8'] };
+  EXT.LAWN = LAWN;
+  EXT.buildGround = function (w) {
+    const S = w.site, ox = S.l + EX, oy = S.t + EX;
+    const TW = w.W + S.l + S.r + EX * 2, TH = w.H + S.t + S.b + EX * 2;
+    const cv = document.createElement('canvas'); cv.width = TW * T; cv.height = TH * T;
+    const c = cv.getContext('2d');
+    const F = (x, y, ww, hh, col) => { c.fillStyle = col; c.fillRect(x, y, ww, hh); };
+    const P = (tx, ty) => [(tx + ox) * T, (ty + oy) * T]; // tile -> canvas pixels
+    const L = -S.l, R = w.W + S.r - 1, Tp = -S.t, B = w.H + S.b - 1;
+    const inLot = (x, y) => x >= L && x <= R && y >= Tp && y <= B;
+    const [g0, g1, g2] = LAWN[w.scene] || LAWN.suburb;
+    const leafy = w.scene !== 'moon' && w.scene !== 'arctic';
+    const H = (x, y, k) => hashN(x, y, k);
+    // ground materials, tile by tile
+    const lawnTile = (tx, ty, a, b2, cc, dark) => {
+      const [X, Y] = P(tx, ty);
+      F(X, Y, 32, 32, dark ? sh(a, -0.08) : a);
+      for (let k = 0; k < 4; k++) { const v = H(tx, ty, k + 50); if (v < 0.5) F(X + (k % 2) * 16, Y + (k >> 1) * 16, 16, 16, v < 0.25 ? b2 : dark ? sh(a, -0.08) : a); }
+      for (let k = 0; k < 6; k++) { const hx = Math.floor(H(tx, ty, k + 60) * 30), hy = Math.floor(H(ty, tx, k + 61) * 30); F(X + hx, Y + hy, 1, 2, k % 2 ? cc : b2); F(X + hx + 1, Y + hy + 1, 1, 1, b2); }
+      const fl = H(tx, ty, 70);
+      if (leafy && fl < 0.06) { const col = ['#ffffff', '#ffd166', '#ff9ec7', '#c9b8ff'][Math.floor(H(tx, ty, 71) * 4)]; const fx = X + 6 + Math.floor(H(tx, ty, 72) * 18), fy = Y + 6 + Math.floor(H(tx, ty, 73) * 18); for (const [dx, dy] of [[0, 0], [3, 1], [1, 3]]) { F(fx + dx, fy + dy, 2, 2, col); F(fx + dx, fy + dy + 2, 1, 1, '#4f9a3a'); } }
+      else if (fl < 0.08) { F(X + 10, Y + 14, 5, 3, '#9a9aa8'); F(X + 10, Y + 14, 5, 1, '#c8c8d0'); }
+      if (w.scene === 'moon' && H(tx, ty, 74) < 0.05) { c.fillStyle = '#76768a'; c.beginPath(); c.ellipse(X + 16, Y + 16, 9, 5, 0, 0, 7); c.fill(); F(X + 9, Y + 13, 14, 1, '#aaaab8'); }
+    };
+    const asphalt = (tx, ty, base) => {
+      const [X, Y] = P(tx, ty); base = base || '#5d6068';
+      F(X, Y, 32, 32, base);
+      for (let k = 0; k < 14; k++) F(X + Math.floor(H(tx, ty, k + 80) * 31), Y + Math.floor(H(ty, tx, k + 81) * 31), 1, 1, k % 2 ? sh(base, 0.12) : sh(base, -0.12));
+      if (H(tx, ty, 82) < 0.06) { c.fillStyle = 'rgba(20,15,25,0.25)'; c.beginPath(); c.ellipse(X + 16, Y + 18, 9, 5, 0, 0, 7); c.fill(); }
+      if (H(tx, ty, 83) < 0.05) { c.fillStyle = sh(base, -0.25); let cx = X + 4, cy = Y + 10; for (let i = 0; i < 14; i++) { c.fillRect(cx, cy, 1, 1); cx += 2; cy += H(i, tx, 84) < 0.5 ? 1 : -1; } }
+    };
+    const paving = (tx, ty, base) => {
+      const [X, Y] = P(tx, ty); base = base || '#c9c3b6';
+      F(X, Y, 32, 32, base);
+      for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) { const v = H(tx * 2 + i, ty * 2 + j, 85); F(X + i * 16, Y + j * 16, 15, 15, v < 0.3 ? sh(base, -0.05) : v > 0.85 ? sh(base, 0.06) : base); F(X + i * 16, Y + j * 16, 15, 1, sh(base, 0.12)); }
+      F(X + 15, Y, 1, 32, sh(base, -0.18)); F(X, Y + 15, 32, 1, sh(base, -0.18)); F(X + 31, Y, 1, 32, sh(base, -0.18)); F(X, Y + 31, 32, 1, sh(base, -0.18));
+    };
+    const gravel = (tx, ty) => {
+      const [X, Y] = P(tx, ty); F(X, Y, 32, 32, '#aaa59b');
+      for (let k = 0; k < 40; k++) F(X + Math.floor(H(tx, ty, k + 90) * 31), Y + Math.floor(H(ty, tx, k + 91) * 31), 2, 1, ['#8f8a80', '#c4bfb4', '#9c978c', '#d4cfc4'][k % 4]);
+    };
+    const cobble = (tx, ty) => {
+      const [X, Y] = P(tx, ty); F(X, Y, 32, 32, '#6e6a70');
+      for (let j = 0; j < 4; j++) for (let i = -1; i < 4; i++) { const bx = X + i * 8 + (j % 2 ? 4 : 0); const v = H(tx * 4 + i, ty * 4 + j, 92); if (bx < X - 4 || bx > X + 28) continue; F(Math.max(X, bx), Y + j * 8 + 1, Math.min(7, X + 32 - Math.max(X, bx)), 6, v < 0.3 ? '#8a8590' : v < 0.7 ? '#99949f' : '#a7a2ad'); F(Math.max(X, bx), Y + j * 8 + 1, Math.min(7, X + 32 - Math.max(X, bx)), 1, '#b8b3be'); }
+    };
+    // decide the material for every tile
+    const nearSide = (tx, ty) => {
+      // which side of the lot a scenery tile is on
+      if (ty > B) return 'b'; if (ty < Tp) return 't'; if (tx < L) return 'l'; if (tx > R) return 'r'; return null;
+    };
+    const roadRows = S.road ? [B + 2, B + 3, B + 4] : [];
+    const roadY0 = B + 2, roadY1 = B + 4;
+    const forest = new Set(S.forest || []);
+    for (let ty = Tp - EX; ty <= B + EX; ty++) for (let tx = L - EX; tx <= R + EX; tx++) {
+      if (inLot(tx, ty)) {
+        if (S.garden) lawnTile(tx, ty, g0, g1, g2);
+        else if (w.theme === 'warehouse') { asphalt(tx, ty); const [X, Y] = P(tx, ty); if ((tx < -2 || tx > w.W + 1) && ty > 0 && ty < w.H - 1) { if (ty % 2 === 0) F(X, Y, 32, 2, '#e9e6de'); if (tx === -S.l + 1 || tx === w.W + S.r - 2) F(X, Y, 2, 32, '#e9e6de'); } }
+        else if (w.theme === 'office') { if (ty > w.H && ty < B - 1 && (tx < w.frontDoor.x - 1 || tx > w.frontDoor.x + 1)) { asphalt(tx, ty, '#606470'); const [X, Y] = P(tx, ty); if (ty === w.H + 2 || ty === w.H + 4) { F(X, Y, 32, 2, '#e9e6de'); } if (tx % 2 === 0 && ty > w.H + 1 && ty < w.H + 5) F(X, Y, 2, 32, '#e9e6de'); } else paving(tx, ty); }
+        else { const ring = tx >= -1 && ty >= -1 && tx <= w.W && ty <= w.H; if (ring) paving(tx, ty, '#bdbab2'); else gravel(tx, ty); }
+        continue;
+      }
+      const side = nearSide(tx, ty);
+      if (S.road && ty >= B + 1 && ty <= roadY1 + 1) { if (ty === B + 1 || ty === roadY1 + 1) paving(tx, ty, '#b9b4aa'); else asphalt(tx, ty, '#4f525b'); continue; }
+      if (S.garden) {
+        if (S.kind === 'street' && ty < Tp && ty >= Tp - 2) { cobble(tx, ty); continue; }
+        lawnTile(tx, ty, g0, g1, g2, true);
+      } else if (w.theme === 'office') { if ((tx + ty) % 9 === 0 || side === 't') paving(tx, ty); else lawnTile(tx, ty, g0, g1, g2, true); }
+      else if (w.theme === 'warehouse') { if (side === 'l' || side === 'r') { if ((tx - L) % 10 === -2 || (tx - R) % 10 === 2) asphalt(tx, ty, '#4f525b'); else asphalt(tx, ty, '#686b73'); } else asphalt(tx, ty, '#686b73'); }
+      else gravel(tx, ty);
+    }
+    // road markings, kerbs and parked cars
+    if (S.road) {
+      const [, ry] = P(0, roadY0);
+      const X0 = 0, X1 = cv.width;
+      F(X0, ry - 3, X1, 3, '#8d887e'); F(X0, ry - 3, X1, 1, '#d6d1c6');
+      F(X0, (roadY1 + 1 + oy) * T, X1, 3, '#8d887e'); F(X0, (roadY1 + 1 + oy) * T, X1, 1, '#d6d1c6');
+      const mid = ry + 48;
+      for (let x = 8; x < X1; x += 40) F(x, mid - 1, 20, 3, '#f4efe4');
+      const cr = G.rng(w.seed ^ 0x77);
+      for (let x = 2; x < X1 - 80; x += 70 + Math.floor(cr() * 90)) {
+        if (cr() < 0.35) continue;
+        const col = G.pick(cr, ['#e63946', '#3d6fb0', '#f4f4f8', '#2a9d8f', '#ffd166', '#3d3d4a', '#9b7bff']);
+        const vy = cr() < 0.5 ? ry + 6 : ry + 58;
+        car(c, x, vy, col, w.theme === 'warehouse' && cr() < 0.4);
+      }
+      // a few street lamps
+      for (let x = 40; x < X1; x += 260) { const [, py] = P(0, B + 1); F(x, py + 2, 3, 26, '#3d3d4a'); F(x - 4, py, 11, 4, '#3d3d4a'); F(x - 3, py + 3, 9, 2, '#ffe29a'); }
+    }
+    // neighbouring buildings, gardens, alleys and woods
+    const rr = G.rng(w.seed ^ 0x5151);
+    const blockRoof = (X, Y, ww, hh, kind) => {
+      c.fillStyle = 'rgba(20,10,40,0.3)'; c.fillRect(X + 6, Y + 8, ww, hh);
+      if (kind === 'tiles') { const col = G.pick(rr, ['#b9563d', '#5a6382', '#a34a34', '#7a5a4a']); for (let y = Y; y < Y + hh; y += 8) { const back = y < Y + hh / 2; F(X, y, ww, 8, sh(col, back ? -0.16 : 0.04)); F(X, y + 6, ww, 2, sh(col, -0.3)); for (let x = X + ((y >> 3) % 2) * 4; x < X + ww; x += 8) F(x, y, 1, 7, sh(col, -0.25)); } F(X, Y + hh / 2 - 3, ww, 6, sh(col, -0.35)); F(X, Y, ww, 2, '#e9e2d4'); F(X, Y + hh - 3, ww, 3, '#7d8594'); const chx = X + 10 + Math.floor(rr() * Math.max(1, ww - 30)); F(chx, Y + hh / 2 - 22, 12, 18, '#8f412f'); F(chx - 2, Y + hh / 2 - 24, 16, 3, '#8d8577'); }
+      else if (kind === 'steel') { for (let x = X; x < X + ww; x++) { const k = (x - X) % 6; F(x, Y, 1, hh, k < 2 ? '#b4bfcc' : k < 5 ? '#99a5b4' : '#6f7c8c'); } F(X, Y + hh / 2 - 3, ww, 6, '#5c6878'); F(X, Y, ww, 3, '#5c6878'); F(X, Y + hh - 3, ww, 3, '#3e4554'); for (let x = X + 40; x < X + ww - 20; x += 96) F(x, Y + 4, 14, hh - 8, '#cfe6f2'); }
+      else if (kind === 'flat') { F(X, Y, ww, hh, '#9e988e'); for (let k = 0; k < ww * hh / 60; k++) F(X + Math.floor(rr() * ww), Y + Math.floor(rr() * hh), 1, 1, '#857f75'); F(X, Y, ww, 5, '#d4cfc6'); F(X, Y + hh - 5, ww, 5, '#d4cfc6'); F(X, Y, 5, hh, '#d4cfc6'); F(X + ww - 5, Y, 5, hh, '#d4cfc6'); for (let k = 0; k < 3; k++) { const ax = X + 14 + Math.floor(rr() * Math.max(1, ww - 44)), ay = Y + 14 + Math.floor(rr() * Math.max(1, hh - 40)); F(ax, ay, 24, 20, '#d9dde3'); F(ax + 3, ay + 3, 18, 14, '#5b6372'); } }
+      else if (kind === 'glass') { F(X, Y, ww, hh, '#7d8fa6'); for (let x = X + 6; x < X + ww - 6; x += 20) for (let y = Y + 6; y < Y + hh - 6; y += 20) { F(x, y, 18, 18, '#9fb8d0'); F(x, y, 18, 4, '#c4e4f5'); } F(X, Y, ww, 4, '#c5ccdb'); F(X, Y + hh - 4, ww, 4, '#4a546c'); }
+      else if (kind === 'white') { F(X, Y, ww, hh, '#d6dbe2'); F(X, Y, ww, 4, '#8a93a6'); F(X, Y + hh - 4, ww, 4, '#8a93a6'); for (let x = X + 10; x < X + ww - 40; x += 44) { F(x, Y + 14, 36, 24, '#eef1f5'); c.fillStyle = '#2e3340'; c.beginPath(); c.arc(x + 10, Y + 26, 8, 0, 7); c.arc(x + 27, Y + 26, 8, 0, 7); c.fill(); } }
+    };
+    const treeBlob = (X, Y, rad, col) => { c.fillStyle = '#1b1130'; c.beginPath(); c.arc(X, Y, rad + 1, 0, 7); c.fill(); c.fillStyle = col; c.beginPath(); c.arc(X, Y, rad, 0, 7); c.fill(); c.fillStyle = sh(col, 0.15); c.beginPath(); c.arc(X - rad * 0.3, Y - rad * 0.3, rad * 0.5, 0, 7); c.fill(); };
+    const woods = (x0, y0, x1, y1) => { // dense canopy
+      for (let i = 0; i < ((x1 - x0) * (y1 - y0)) / 380; i++) { const X = x0 + rr() * (x1 - x0), Y = y0 + rr() * (y1 - y0); c.fillStyle = 'rgba(20,10,40,0.25)'; c.beginPath(); c.ellipse(X + 4, Y + 10, 16, 8, 0, 0, 7); c.fill(); }
+      for (let i = 0; i < ((x1 - x0) * (y1 - y0)) / 380; i++) { const X = x0 + rr() * (x1 - x0), Y = y0 + rr() * (y1 - y0); const pine = w.scene === 'mountain' || rr() < 0.3; if (pine) { c.fillStyle = '#1b1130'; c.beginPath(); c.moveTo(X, Y - 26); c.lineTo(X - 15, Y + 8); c.lineTo(X + 15, Y + 8); c.fill(); c.fillStyle = rr() < 0.5 ? '#2f6b4f' : '#3f8563'; c.beginPath(); c.moveTo(X, Y - 25); c.lineTo(X - 14, Y + 7); c.lineTo(X + 14, Y + 7); c.fill(); } else treeBlob(X, Y, 12 + rr() * 8, G.pick(rr, ['#3f8f48', '#3a8443', '#4caf50', '#357a3d'])); }
+    };
+    const PX = (tx) => (tx + ox) * T, PY = (ty) => (ty + oy) * T;
+    const wallH = PY(w.H) - PY(0);
+    if (S.garden) {
+      if (S.kind === 'street') {
+        // terraced neighbours either side, their back gardens, and the alley behind
+        for (const sideX of [[PX(L - EX), PX(L)], [PX(R + 1), PX(R + EX + 1)]]) {
+          const [xa, xb] = sideX;
+          blockRoof(xa + 4, PY(0) - 6, xb - xa - 8, wallH + 4, 'tiles');
+          // their front walls
+          for (let x = xa + 4; x < xb - 4; x += 32) { F(x, PY(w.H - 1) + 6, 32, 26, '#b5583f'); for (let y = 0; y < 26; y += 4) F(x, PY(w.H - 1) + 6 + y, 32, 1, '#d8b9a0'); F(x + 8, PY(w.H - 1) + 10, 16, 14, '#f4efe4'); F(x + 10, PY(w.H - 1) + 12, 12, 10, '#8fc6e8'); }
+          // their back gardens (shed, trampoline, washing line)
+          const gy0 = PY(Tp) + 4, gy1 = PY(0) - 10;
+          const gx = xa + 30 + rr() * Math.max(1, xb - xa - 120);
+          if (rr() < 0.6) { F(gx, gy0 + 30, 54, 40, '#7fb27a'); for (let x = gx; x < gx + 54; x += 6) F(x, gy0 + 30, 1, 40, '#5f8f5a'); F(gx - 3, gy0 + 26, 60, 6, '#6b4a35'); }
+          else { c.fillStyle = '#1b1130'; c.beginPath(); c.arc(gx + 30, gy0 + 60, 24, 0, 7); c.fill(); c.fillStyle = '#3d6fb0'; c.beginPath(); c.arc(gx + 30, gy0 + 60, 22, 0, 7); c.fill(); c.fillStyle = '#2b2236'; c.beginPath(); c.arc(gx + 30, gy0 + 60, 17, 0, 7); c.fill(); }
+          F(xa + 10, gy0 + 110, xb - xa - 20, 1, '#f4f4f8'); for (let x = xa + 20; x < xb - 20; x += 18) F(x, gy0 + 111, 8, 10, G.pick(rr, ['#ff7b9c', '#6cc3ff', '#ffd166', '#f4f4f8']));
+          if (rr() < 0.7) treeBlob(xa + (xb - xa) * (0.2 + rr() * 0.6), gy0 + 40 + rr() * 60, 18, '#3f8f48');
+        }
+        // across the alley: other gardens' fences and a few bins
+        const ay = PY(Tp - 2);
+        for (let x = 0; x < cv.width; x += 32) { F(x, ay - 14, 32, 14, '#8a5a35'); for (let k = 0; k < 32; k += 8) F(x + k, ay - 14, 1, 14, '#6b4428'); F(x, ay - 14, 32, 2, '#a8794d'); }
+        for (let x = 30; x < cv.width; x += 140 + rr() * 120) { const col = G.pick(rr, ['#3f8f48', '#3d6fb0', '#3d3d4a']); F(x, ay + 6, 12, 18, col); F(x - 1, ay + 4, 14, 3, sh(col, -0.2)); }
+        woods(0, 0, cv.width, ay - 20);
+      } else {
+        // detached: hedges and fields, woods on the forest sides, the road in front
+        if (!forest.has('t')) { for (let x = 0; x < cv.width; x += 26) treeBlob(x + 13, PY(Tp) - 14, 13, '#2f6b4f'); }
+        if (forest.has('t')) woods(0, 0, cv.width, PY(Tp) - 4);
+        if (forest.has('l')) woods(0, 0, PX(L) - 4, PY(B + 1));
+        if (forest.has('r')) woods(PX(R + 1) + 4, 0, cv.width, PY(B + 1));
+        if (!forest.has('l')) { for (let y = PY(Tp); y < PY(B + 1); y += 26) treeBlob(PX(L) - 14, y + 13, 13, '#2f6b4f'); blockRoof(PX(L - EX) + 10, PY(2), PX(L) - PX(L - EX) - 50, 5 * T, 'tiles'); }
+        if (!forest.has('r')) { for (let y = PY(Tp); y < PY(B + 1); y += 26) treeBlob(PX(R + 1) + 14, y + 13, 13, '#2f6b4f'); blockRoof(PX(R + 1) + 40, PY(3), PX(R + EX + 1) - PX(R + 1) - 50, 5 * T, 'tiles'); }
+        if (S.road) for (let x = 20; x < cv.width; x += 220) blockRoof(x, PY(roadY1 + 2) + 8, 150, 3 * T, 'tiles');
+      }
+    } else {
+      // industrial estate / business park / campus
+      const kindN = w.theme === 'warehouse' ? 'steel' : w.theme === 'office' ? 'glass' : 'white';
+      const big = (X, Y, ww, hh) => blockRoof(X, Y, ww, hh, rr() < 0.7 ? kindN : w.theme === 'office' ? 'flat' : 'steel');
+      big(PX(L - EX) + 12, PY(Tp - EX) + 12, PX(L) - PX(L - EX) - 40, PY(B) - PY(Tp - EX) - 40);
+      big(PX(R + 1) + 28, PY(Tp - EX) + 12, PX(R + EX + 1) - PX(R + 1) - 40, PY(B) - PY(Tp - EX) - 40);
+      big(PX(L) + 20, PY(Tp - EX) + 12, PX(R) - PX(L) - 20, PY(Tp) - PY(Tp - EX) - 44);
+      if (S.road) for (let x = 20; x < cv.width; x += 300) big(x, PY(roadY1 + 2) + 10, 240, 4 * T);
+      if (w.theme === 'warehouse') { for (let i = 0; i < 4; i++) { const X = PX(R + 1) + 10 + rr() * 60, Y = PY(B) - 20 - i * 26; container(c, X, Y, G.pick(rr, ['#c0583a', '#2a7ab0', '#3f8f48', '#d9a030'])); } }
+      if (w.theme === 'office') for (let x = PX(L - EX) + 20; x < PX(R + EX); x += 64) treeBlob(x, PY(B + 1) + 14, 10, '#3f8f48');
+    }
+    // the boundary: fences, walls and gates
+    const fd = w.frontDoor || { x: w.W >> 1 };
+    for (let tx = L; tx <= R; tx++) for (const ty of [Tp, B]) {
+      const [X, Y] = P(tx, ty);
+      const gate = (ty === B && tx === fd.x) || (ty === Tp && w.backGate && tx === w.backGate.x);
+      fence(c, X, Y, w, ty === B ? 'front' : 'back', gate, true);
+    }
+    for (let ty = Tp + 1; ty < B; ty++) for (const tx of [L, R]) { const [X, Y] = P(tx, ty); fence(c, X, Y, w, 'side', false, false); }
+    return { cv, ox, oy };
+  };
+  function car(c, x, y, col, van) {
+    const F = (a, b, ww, hh, cc) => { c.fillStyle = cc; c.fillRect(x + a, y + b, ww, hh); };
+    const len = van ? 64 : 50;
+    F(3, 5, len, 26, 'rgba(20,10,40,0.3)');
+    F(0, 0, len, 26, '#1b1130'); F(1, 1, len - 2, 24, col); F(1, 1, len - 2, 3, sh(col, 0.3)); F(1, 22, len - 2, 3, sh(col, -0.3));
+    if (van) { F(len - 18, 4, 12, 18, '#2e3e52'); F(len - 16, 6, 8, 5, '#86b4d8'); F(6, 4, len - 28, 18, sh(col, 0.08)); }
+    else { F(12, 4, 26, 18, sh(col, -0.12)); F(13, 5, 7, 16, '#2e3e52'); F(30, 5, 7, 16, '#2e3e52'); F(14, 6, 4, 4, '#86b4d8'); F(31, 6, 4, 4, '#86b4d8'); }
+    F(len - 3, 3, 2, 4, '#fff3c4'); F(len - 3, 19, 2, 4, '#fff3c4'); F(1, 3, 2, 4, '#e63946'); F(1, 19, 2, 4, '#e63946');
+  }
+  function container(c, X, Y, col) {
+    c.fillStyle = 'rgba(20,10,40,0.3)'; c.fillRect(X + 5, Y + 6, 90, 26);
+    c.fillStyle = '#1b1130'; c.fillRect(X - 1, Y - 1, 92, 26); c.fillStyle = col; c.fillRect(X, Y, 90, 24);
+    c.fillStyle = sh(col, 0.2); for (let x = X + 3; x < X + 88; x += 5) c.fillRect(x, Y + 1, 2, 22);
+    c.fillStyle = sh(col, -0.3); c.fillRect(X, Y + 21, 90, 3);
+  }
+  EXT.car = car; EXT.container = container;
+  // one tile of boundary
+  function fence(c, X, Y, w, where, gate, horiz) {
+    const F = (a, b, ww, hh, col) => { c.fillStyle = col; c.fillRect(X + a, Y + b, ww, hh); };
+    const th = w.theme, S = w.site;
+    if (S.garden) {
+      const moon = w.scene === 'moon';
+      const picket = where === 'front' || (S.kind === 'detached' && !moon) || S.kind === 'woods';
+      const fc = moon ? '#b8bcc8' : '#f4ead8', fdk = moon ? '#7a7e8c' : '#c9b48f';
+      if (!horiz) {
+        if (picket) { F(12, 0, 8, 32, fdk); F(13, 0, 6, 32, fc); F(13, 0, 1, 32, '#ffffff66'); F(11, 8, 10, 3, fdk); F(11, 22, 10, 3, fdk); }
+        else { F(10, 0, 12, 32, '#6b4428'); F(11, 0, 10, 32, '#8a5a35'); for (let k = 0; k < 32; k += 8) F(11, k, 10, 1, '#6b4428'); F(11, 0, 2, 32, '#a8794d'); }
+        return;
+      }
+      if (gate) {
+        const gc = picket ? fc : '#8a5a35', gd = picket ? fdk : '#6b4428';
+        F(2, 4, 4, 24, gd); F(26, 4, 4, 24, gd); F(6, 12, 20, 3, gc); F(6, 22, 20, 3, gc); F(15, 12, 2, 13, gc); F(2, 1, 28, 4, gc); return;
+      }
+      if (picket) { F(0, 13, 32, 3, fdk); F(0, 22, 32, 3, fdk); for (let i = 0; i < 4; i++) { F(2 + i * 8, 6, 5, 22, fc); F(3 + i * 8, 4, 3, 2, fc); F(6 + i * 8, 7, 1, 21, fdk); } F(0, 28, 32, 3, '#00000022'); }
+      else { F(0, 2, 32, 26, '#8a5a35'); for (let k = 0; k < 32; k += 8) F(k, 2, 1, 26, '#6b4428'); F(0, 2, 32, 2, '#a8794d'); F(0, 26, 32, 2, '#5a3a22'); F(0, 28, 32, 3, '#00000022'); }
+      return;
+    }
+    if (th === 'warehouse') {
+      // steel palisade
+      if (!horiz) { F(13, 0, 6, 32, '#3e4a44'); for (let k = 0; k < 32; k += 5) F(12, k, 8, 3, '#5f7268'); F(14, 0, 1, 32, '#7f9288'); return; }
+      if (gate) { F(0, 10, 32, 14, '#f2c230'); for (let k = 0; k < 32; k += 8) F(k, 10, 4, 14, '#2b2236'); F(0, 10, 32, 2, '#ffe066'); return; }
+      F(0, 12, 32, 2, '#3e4a44'); F(0, 22, 32, 2, '#3e4a44'); for (let k = 1; k < 32; k += 5) { F(k, 4, 3, 24, '#5f7268'); F(k + 1, 2, 1, 2, '#5f7268'); F(k, 4, 1, 24, '#7f9288'); } F(0, 28, 32, 3, '#00000022');
+    } else if (th === 'office') {
+      // low hedge with black railings
+      if (!horiz) { F(9, 0, 14, 32, '#2f6b4f'); F(10, 0, 12, 32, '#3f8f48'); for (let k = 0; k < 32; k += 6) F(12 + (k % 4), k, 4, 3, '#58c063'); return; }
+      if (gate) { F(0, 26, 32, 3, '#c5ccdb'); F(2, 6, 3, 22, '#2b2236'); F(27, 6, 3, 22, '#2b2236'); return; }
+      F(0, 14, 32, 16, '#2f6b4f'); F(0, 14, 32, 14, '#3f8f48'); for (let k = 0; k < 32; k += 6) F(k + 1, 15 + (k % 4), 4, 3, '#58c063');
+      F(0, 6, 32, 2, '#2b2236'); for (let k = 2; k < 32; k += 6) F(k, 6, 2, 10, '#2b2236');
+    } else {
+      // tall mesh security fence with barbed wire
+      if (!horiz) { F(14, 0, 4, 32, '#7d8594'); for (let k = 0; k < 32; k += 4) { F(8, k, 16, 1, '#9aa0aa'); } F(10, 0, 1, 32, '#c8d0db'); return; }
+      if (gate) { F(2, 2, 4, 26, '#3d4555'); F(6, 14, 24, 4, '#f4f4f8'); for (let k = 6; k < 30; k += 8) F(k, 14, 4, 4, '#e63946'); F(1, 0, 6, 4, '#ffd166'); return; }
+      for (let k = 0; k < 32; k += 3) { F(k, 4, 1, 24, '#9aa0aa'); F(0, 4 + (k % 24), 32, 1, '#9aa0aa55'); }
+      F(0, 2, 32, 2, '#7d8594'); for (let k = 0; k < 32; k += 4) { F(k, 0, 2, 1, '#c8d0db'); F(k + 2, 1, 1, 1, '#5b6372'); }
+      if (((X / 32) | 0) % 4 === 0) F(14, 2, 4, 26, '#5b6372');
+      F(0, 28, 32, 3, '#00000022');
+    }
+  }
 })(window.G);

@@ -184,7 +184,26 @@
     const fr = bottomRooms.includes(spawnRoom) ? spawnRoom : bottomRooms[0];
     const frontDoor = fr ? { x: Math.floor((fr.x0 + fr.x1) / 2), y: H - 1 } : null;
     if (frontDoor) tiles[frontDoor.y * W + frontDoor.x] = DOOR;
-    return { b, seed, W, H, tiles, roomOf, rooms, doors, windows, frontDoor, rugs, spawnRoom, theme: B.theme, scene: B.scene, r };
+    // the plot around the building. Houses: a detached house with garden all round, a terraced house on a
+    // street (small front garden, big back garden onto an alley, neighbours either side) or a house by the
+    // woods. Other buildings get a hard-standing yard in an industrial estate, business park or campus.
+    // (its own random stream, so floor plans stay the same)
+    const sr = G.rng(seed ^ 0x3c1a5);
+    let site;
+    if (B.theme === 'house') {
+      const kind = B.scene === 'moon' ? 'detached' : G.pick(sr, ['detached', 'street', 'street', 'woods']);
+      site = kind === 'street' ? { kind, l: 2, r: 2, t: 9, b: 3 } : { kind, l: 8, r: 8, t: 8, b: 8 };
+      site.forest = kind === 'woods' ? G.pick(sr, [['l'], ['r'], ['t'], ['l', 't'], ['r', 't']]) : sr() < 0.3 ? [G.pick(sr, ['l', 'r'])] : [];
+      site.road = kind !== 'woods' || sr() < 0.5;
+    } else site = { kind: B.theme, l: 6, r: 6, t: 5, b: 7, forest: [], road: true };
+    site.garden = B.theme === 'house';
+    // terraced houses also get a back door out to the back garden
+    let backDoor = null;
+    if (site.kind === 'street') {
+      const topRooms = rooms.filter((rm) => rm.y0 === 0).sort((a, c) => (c.x1 - c.x0) - (a.x1 - a.x0));
+      if (topRooms[0]) { const rm = topRooms[0]; let bx = Math.floor((rm.x0 + rm.x1) / 2); if (windows.some((q) => q.x === bx)) bx++; backDoor = { x: bx, y: 0 }; tiles[bx] = DOOR; const wi = windows.findIndex((q) => Math.abs(q.x - bx) <= 0); if (wi >= 0) windows.splice(wi, 1); }
+    }
+    return { b, seed, W, H, tiles, roomOf, rooms, doors, windows, frontDoor, backDoor, rugs, spawnRoom, theme: B.theme, scene: B.scene, r, site };
   }
   const area = (l) => (l.x1 - l.x0 - 1) * (l.y1 - l.y0 - 1);
 
@@ -248,7 +267,8 @@
     },
     tile(w, x, y) {
       if (x >= 0 && y >= 0 && x < w.W && y < w.H) return w.tiles[y * w.W + x];
-      if (x <= -YM || y <= -YM || x >= w.W + YM - 1 || y >= w.H + YM - 1) return x < -YM || y < -YM || x > w.W + YM - 1 || y > w.H + YM - 1 ? VOID : WALL; // fence
+      const S = w.site;
+      if (x <= -S.l || y <= -S.t || x >= w.W + S.r - 1 || y >= w.H + S.b - 1) return x < -S.l || y < -S.t || x > w.W + S.r - 1 || y > w.H + S.b - 1 ? VOID : WALL; // fence
       const out = w.out;
       if (out) {
         for (const sh of out.sheds || []) {
@@ -260,7 +280,7 @@
       if (w.yardSolid && w.yardSolid.has(x + ',' + y)) return WALL;
       return GRASS;
     },
-    inYard: (w, x, y) => !(x >= 0 && y >= 0 && x < w.W && y < w.H) && x > -YM && y > -YM && x < w.W + YM - 1 && y < w.H + YM - 1,
+    inYard: (w, x, y) => !(x >= 0 && y >= 0 && x < w.W && y < w.H) && x > -w.site.l && y > -w.site.t && x < w.W + w.site.r - 1 && y < w.H + w.site.b - 1,
     shedAt(w, x, y) { for (const sh of (w.out && w.out.sheds) || []) if (x >= sh.x && y >= sh.y && x < sh.x + sh.w && y < sh.y + sh.h) return sh; return null; },
     room(w, x, y) { return x < 0 || y < 0 || x >= w.W || y >= w.H ? null : w.rooms[w.roomOf[y * w.W + x]] || null; },
     // what object (machine or furniture) covers tile x,y
@@ -289,6 +309,7 @@
         // keep doorways clear
         for (const d of w.doors) if (Math.abs(d.x - xx) + Math.abs(d.y - yy) <= 1) return false;
         if (w.frontDoor && Math.abs(w.frontDoor.x - xx) <= 1 && Math.abs(w.frontDoor.y - yy) <= 1) return false;
+        if (w.backDoor && Math.abs(w.backDoor.x - xx) <= 1 && Math.abs(w.backDoor.y - yy) <= 1) return false;
         for (const sh of (w.out && w.out.sheds) || []) { const dx = sh.x + (sh.w >> 1), dy = sh.y + sh.h - 1; if (Math.abs(dx - xx) + Math.abs(dy - yy) <= 1) return false; }
       }
       return true;

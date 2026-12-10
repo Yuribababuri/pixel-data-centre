@@ -299,51 +299,34 @@
   }
 
   // ---------------------------------------------------------------- the garden (static ground: lawn, path, fence, flowers)
-  const YM = G.YARD;
-  const LAWN = { suburb: ['#7ec850', '#72bb46', '#8fd65a'], park: ['#86cf5a', '#79c14f', '#9ad96a'], mountain: ['#74b04e', '#68a346', '#84c05c'], city: ['#79b85a', '#6dab50', '#89c768'], arctic: ['#e8f1fb', '#dbe7f5', '#f4f8ff'], moon: ['#8f8f9c', '#84848f', '#9c9ca8'] };
+  const LAWN_OLD = { suburb: ['#7ec850', '#72bb46', '#8fd65a'], park: ['#86cf5a', '#79c14f', '#9ad96a'], mountain: ['#74b04e', '#68a346', '#84c05c'], city: ['#79b85a', '#6dab50', '#89c768'], arctic: ['#e8f1fb', '#dbe7f5', '#f4f8ff'], moon: ['#8f8f9c', '#84848f', '#9c9ca8'] };
   function buildOutdoor(w) {
-    const O = YM * T, cw = (w.W + YM * 2) * T, ch = (w.H + YM * 2) * T;
-    const oc = document.createElement('canvas'); oc.width = cw; oc.height = ch;
-    const c = oc.getContext('2d');
-    const [g0, g1, g2] = LAWN[w.scene] || LAWN.suburb;
+    const gr = G.EXT.buildGround(w);
+    const c = gr.cv.getContext('2d');
     const F = (x, y, ww, hh, col) => { c.fillStyle = col; c.fillRect(x, y, ww, hh); };
-    F(0, 0, cw, ch, g0);
-    const leafy = w.scene !== 'moon' && w.scene !== 'arctic';
-    for (let ty = -YM; ty < w.H + YM; ty++) for (let tx = -YM; tx < w.W + YM; tx++) {
-      const X = (tx + YM) * T, Y = (ty + YM) * T;
-      for (let k = 0; k < 4; k++) { const a = hashN(tx, ty, k + 50); if (a < 0.5) F(X + (k % 2) * 16, Y + (k >> 1) * 16, 16, 16, a < 0.25 ? g1 : g0); }
-      for (let k = 0; k < 6; k++) { const hx = Math.floor(hashN(tx, ty, k + 60) * 30), hy = Math.floor(hashN(ty, tx, k + 61) * 30); F(X + hx, Y + hy, 1, 2, k % 2 ? g2 : g1); F(X + hx + 1, Y + hy + 1, 1, 1, g1); }
-      const fl = hashN(tx, ty, 70);
-      if (leafy && fl < 0.07) { const col = ['#ffffff', '#ffd166', '#ff9ec7', '#c9b8ff'][Math.floor(hashN(tx, ty, 71) * 4)]; const fx = X + 6 + Math.floor(hashN(tx, ty, 72) * 18), fy = Y + 6 + Math.floor(hashN(tx, ty, 73) * 18); for (const [dx, dy] of [[0, 0], [3, 1], [1, 3]]) { F(fx + dx, fy + dy, 2, 2, col); F(fx + dx, fy + dy + 2, 1, 1, '#4f9a3a'); } }
-      else if (fl < 0.1) { F(X + 10, Y + 14, 5, 3, '#9a9aa8'); F(X + 10, Y + 14, 5, 1, '#c8c8d0'); }
-      if (w.scene === 'moon' && hashN(tx, ty, 74) < 0.05) { c.fillStyle = '#76768a'; c.beginPath(); c.ellipse(X + 16, Y + 16, 9, 5, 0, 0, Math.PI * 2); c.fill(); F(X + 9, Y + 13, 14, 1, '#aaaab8'); }
-    }
-    // stepping-stone path from the front door to the gate
+    const P = (tx, ty) => [(tx + gr.ox) * T, (ty + gr.oy) * T];
+    // the path from the door(s) to the gate(s)
     for (const k of w.path) {
-      const [tx, ty] = k.split(',').map(Number), X = (tx + YM) * T, Y = (ty + YM) * T;
-      F(X + 2, Y, 28, 32, '#c9b48f'); for (let i = 0; i < 14; i++) F(X + 2 + Math.floor(hashN(tx, ty, i + 80) * 27), Y + Math.floor(hashN(ty, tx, i + 81) * 31), 1, 1, '#a8916b');
-      for (const [sx, sy] of [[5, 3], [16, 17]]) { F(X + sx, Y + sy + 2, 12, 9, '#6f6a7c'); F(X + sx, Y + sy, 12, 10, '#b4b0c0'); F(X + sx + 1, Y + sy, 10, 2, '#d6d3e0'); }
+      const [tx, ty] = k.split(',').map(Number), [X, Y] = P(tx, ty);
+      if (w.site.garden) {
+        F(X + 2, Y, 28, 32, '#c9b48f'); for (let i = 0; i < 14; i++) F(X + 2 + Math.floor(hashN(tx, ty, i + 80) * 27), Y + Math.floor(hashN(ty, tx, i + 81) * 31), 1, 1, '#a8916b');
+        for (const [sx, sy] of [[5, 3], [16, 17]]) { F(X + sx, Y + sy + 2, 12, 9, '#6f6a7c'); F(X + sx, Y + sy, 12, 10, '#b4b0c0'); F(X + sx + 1, Y + sy, 10, 2, '#d6d3e0'); }
+      } else {
+        F(X, Y, 32, 32, '#d6d1c6'); F(X, Y, 1, 32, '#a8a398'); F(X + 31, Y, 1, 32, '#a8a398'); for (let yy = 0; yy < 32; yy += 8) F(X, Y + yy, 32, 1, '#bcb7ac');
+      }
     }
+    // back door step, mat and boot scraper
+    if (w.backDoor) { const [X, Y] = P(w.backDoor.x, -1); F(X + 2, Y + 18, 28, 14, '#b3ab9c'); F(X + 2, Y + 18, 28, 2, '#d6cfc0'); F(X + 7, Y + 21, 18, 9, '#7a4c27'); for (let k = 0; k < 18; k += 3) F(X + 7 + k, Y + 22, 1, 7, '#5a3519'); F(X + 27, Y + 8, 3, 10, '#3d3d4a'); F(X + 1, Y + 2, 4, 14, '#7a3e3a'); }
     // flower border along the front of the house
     for (const f of w.flowers || []) {
-      const X = (f.x + YM) * T, Y = (f.y + YM) * T;
+      const [X, Y] = P(f.x, f.y);
       F(X, Y, 32, 9, '#6e4a32'); F(X, Y + 8, 32, 1, '#4e3322');
       for (let i = 0; i < 4; i++) { const fx = X + 3 + i * 7 + Math.floor(hashN(f.x, i, 90) * 3); F(fx + 1, Y + 2, 1, 4, '#3f9b4f'); F(fx, Y, 3, 3, i % 2 ? f.c : SP.shade(f.c, 0.3)); F(fx + 1, Y + 1, 1, 1, '#ffd166'); }
     }
-    // picket fence round the edge, with a gate in front of the path
-    const fenceC = w.scene === 'moon' ? '#b8bcc8' : '#f4ead8', fenceD = w.scene === 'moon' ? '#7a7e8c' : '#c9b48f';
-    for (let tx = -YM; tx < w.W + YM; tx++) for (const ty of [-YM, w.H + YM - 1]) {
-      const X = (tx + YM) * T, Y = (ty + YM) * T;
-      if (w.gate && tx === w.gate.x && ty === w.gate.y) { F(X + 2, Y + 4, 4, 24, fenceD); F(X + 26, Y + 4, 4, 24, fenceD); F(X + 6, Y + 12, 20, 3, fenceC); F(X + 6, Y + 22, 20, 3, fenceC); F(X + 15, Y + 12, 2, 13, fenceC); F(X + 2, Y + 1, 28, 4, fenceC); continue; }
-      F(X, Y + 13, 32, 3, fenceD); F(X, Y + 22, 32, 3, fenceD);
-      for (let i = 0; i < 4; i++) { F(X + 2 + i * 8, Y + 6, 5, 22, fenceC); F(X + 3 + i * 8, Y + 4, 3, 2, fenceC); F(X + 6 + i * 8, Y + 7, 1, 21, fenceD); }
-      F(X, Y + 28, 32, 3, '#00000022');
-    }
-    for (let ty = -YM + 1; ty < w.H + YM - 1; ty++) for (const tx of [-YM, w.W + YM - 1]) {
-      const X = (tx + YM) * T, Y = (ty + YM) * T;
-      F(X + 12, Y, 8, 32, fenceD); F(X + 13, Y, 6, 32, fenceC); F(X + 13, Y, 1, 32, '#ffffff66'); F(X + 11, Y + 8, 10, 3, fenceD); F(X + 11, Y + 22, 10, 3, fenceD);
-    }
-    return oc;
+    // loading-bay markings in front of roller shutters
+    if (w.theme === 'warehouse') for (let x = 0; x < w.W; x++) { const rm = G.world.room(w, x, w.H - 2); if (!rm || rm.type !== 'loading') continue; const [X, Y] = P(x, w.H); for (let k = 0; k < 3; k++) { F(X, Y + k * 32, 32, 32, '#5d6068'); for (let j = -32; j < 32; j += 10) { c.fillStyle = '#f2c230'; c.beginPath(); c.moveTo(X + j, Y + k * 32 + 32); c.lineTo(X + j + 4, Y + k * 32 + 32); c.lineTo(X + j + 36, Y + k * 32); c.lineTo(X + j + 32, Y + k * 32); c.fill(); } } }
+    w.outOff = [gr.ox, gr.oy];
+    return gr.cv;
   }
   function drawTree(tr, time, snowy) {
     const n = WX(), wind = n.wind || 0, dir = n.windDir || 1;
@@ -351,7 +334,7 @@
     if (bx < -60 || by < -10 || bx > cv.width + 60 || by > cv.height + 90) return;
     const sway = Math.sin(time * (1.4 + wind * 5) + tr.ph) * (0.6 + wind * 3) + wind * 3 * dir;
     const E = (x, y, rx, ry, col) => { ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(Math.round(x), Math.round(y), rx, ry, 0, 0, Math.PI * 2); ctx.fill(); };
-    E(bx, by + 2, 14 * s, 5 * s, 'rgba(20,10,40,0.25)');
+    if (SUN.a > 0.02) E(bx + SUN.dx * 0.4, by + 2 + SUN.dy * 0.15, 14 * s + Math.abs(SUN.dx) * 0.2, 5 * s, `rgba(20,10,40,${SUN.a * 0.9})`);
     if (tr.prop) return drawProp(tr, bx, by, time, snowy);
     if (tr.kind === 'rock') { E(bx, by - 6, 12 * s, 9 * s, '#2b2236'); E(bx, by - 7, 11 * s, 8 * s, '#9a9aa8'); E(bx - 3, by - 10, 5 * s, 3 * s, '#c8c8d0'); return; }
     if (tr.kind === 'planter') { ctx.fillStyle = '#2b2236'; ctx.fillRect(bx - 12, by - 14, 24, 16); ctx.fillStyle = '#a5adb8'; ctx.fillRect(bx - 11, by - 13, 22, 14); ctx.fillStyle = '#c8d0db'; ctx.fillRect(bx - 11, by - 13, 22, 3); E(bx, by - 18, 10, 7, '#3f9b4f'); E(bx - 3, by - 21, 5, 3, '#58c063'); return; }
@@ -362,6 +345,7 @@
       if (snowy) E(cx, by - 16 * s, 10 * s, 3 * s, '#ffffff');
       return;
     }
+    if (tr.kind === 'pittree') { ctx.fillStyle = '#5b6372'; ctx.fillRect(bx - 11, by - 7, 22, 10); ctx.fillStyle = '#3d4555'; for (let k = -9; k < 10; k += 3) ctx.fillRect(bx + k, by - 6, 1, 8); }
     // trunk with a bit of bark
     ctx.fillStyle = '#1b1130'; ctx.fillRect(bx - 4, by - 22 * s, 8, 22 * s + 1);
     ctx.fillStyle = '#7a4c27'; ctx.fillRect(bx - 3, by - 22 * s, 6, 22 * s); ctx.fillStyle = '#5a3519'; ctx.fillRect(bx + 1, by - 20 * s, 1, 16 * s); ctx.fillStyle = '#9a6a3c'; ctx.fillRect(bx - 2, by - 18 * s, 1, 10 * s);
@@ -407,6 +391,10 @@
     } else if (k === 'planter') {
       F(-12, -14, 24, 16, '#2b2236'); F(-11, -13, 22, 14, '#a5adb8'); F(-11, -13, 22, 3, '#c8d0db');
       ctx.fillStyle = '#3f9b4f'; ctx.beginPath(); ctx.ellipse(bx, by - 18, 10, 7, 0, 0, 7); ctx.fill(); ctx.fillStyle = '#58c063'; ctx.beginPath(); ctx.ellipse(bx - 3, by - 21, 5, 3, 0, 0, 7); ctx.fill();
+    } else if (k === 'container') {
+      const col = ['#c0583a', '#2a7ab0', '#3f8f48', '#d9a030'][(tr.x * 3 + tr.y) & 3];
+      F(-17, -30, 34, 31, '#1b1130'); F(-16, -29, 32, 29, col); for (let i = -14; i < 15; i += 4) F(i, -27, 2, 26, SP.shade(col, 0.2)); F(-16, -29, 32, 3, SP.shade(col, 0.35)); F(-16, -3, 32, 3, SP.shade(col, -0.3)); F(-2, -24, 1, 20, SP.shade(col, -0.35)); F(1, -16, 2, 4, '#d9d4c7');
+      if (snowy) F(-17, -32, 34, 3, '#ffffff');
     } else if (k === 'chiller') {
       F(-15, -26, 30, 26, '#1b1130'); F(-14, -25, 28, 24, '#d9dde3'); F(-14, -25, 28, 3, '#f4f6f9');
       for (let i = -12; i < 12; i += 3) F(i, -12, 2, 10, '#9aa0aa');
@@ -428,9 +416,10 @@
   function drawGarden(s, w, time) {
     const o = s.outdoor;
     if (!o) return;
-    const x0 = Math.max(-YM, Math.floor(cam.x / T) - 1), y0 = Math.max(-YM, Math.floor(cam.y / T) - 1);
-    const x1 = Math.min(w.W + YM, Math.ceil((cam.x + cv.width) / T) + 1), y1 = Math.min(w.H + YM, Math.ceil((cam.y + cv.height) / T) + 1);
-    const lawn = LAWN[w.scene] || LAWN.suburb, grassy = w.scene !== 'moon' && w.scene !== 'arctic';
+    const S = w.site;
+    const x0 = Math.max(-S.l, Math.floor(cam.x / T) - 1), y0 = Math.max(-S.t, Math.floor(cam.y / T) - 1);
+    const x1 = Math.min(w.W + S.r, Math.ceil((cam.x + cv.width) / T) + 1), y1 = Math.min(w.H + S.b, Math.ceil((cam.y + cv.height) / T) + 1);
+    const lawn = G.EXT.LAWN[w.scene] || G.EXT.LAWN.suburb, grassy = S.garden && w.scene !== 'moon' && w.scene !== 'arctic';
     const F = (x, y, ww, hh, col) => { ctx.fillStyle = col; ctx.fillRect(x, y, ww, hh); };
     for (let ty = y0; ty < y1; ty++) for (let tx = x0; tx < x1; tx++) {
       if (!G.world.inYard(w, tx, ty) || G.world.tile(w, tx, ty) !== G.TILES.GRASS) continue;
@@ -454,7 +443,7 @@
     // snow lying on the ground
     const snow = Math.max(o.snow, w.scene === 'arctic' ? 0.5 : 0);
     if (snow > 0.02) {
-      ctx.save(); ctx.beginPath(); ctx.rect(-YM * T - cam.x, -YM * T - cam.y, (w.W + YM * 2) * T, (w.H + YM * 2) * T); ctx.rect(w.W * T - cam.x, -cam.y, -w.W * T, w.H * T); ctx.clip('evenodd');
+      ctx.save(); ctx.beginPath(); ctx.rect(0, 0, cv.width, cv.height); ctx.rect(w.W * T - cam.x, -cam.y, -w.W * T, w.H * T); ctx.clip('evenodd');
       ctx.fillStyle = `rgba(250,252,255,${Math.min(0.85, snow)})`; ctx.fillRect(0, 0, cv.width, cv.height);
       ctx.fillStyle = `rgba(200,215,240,${snow * 0.5})`; for (let i = 0; i < 60; i++) ctx.fillRect(Math.floor(hashN(i, 1, 88) * cv.width), Math.floor(hashN(i, 2, 88) * cv.height), 6, 1);
       ctx.restore();
@@ -721,9 +710,10 @@
     const p = s.player;
     const VW = cv.width, VH = cv.height, MW = w.W * T, MH = w.H * T;
     // the camera can drift up to 3 tiles outside the walls so you can see the yard (and the weather)
-    const YD = YM * T;
-    const tx = MW + YD * 2 <= VW ? (MW - VW) / 2 : G.clamp(p.x - VW / 2, -YD, MW - VW + YD);
-    const ty = MH + YD * 2 <= VH ? (MH - VH) / 2 : G.clamp(p.y - VH / 2, -YD, MH - VH + YD);
+    const S = w.site, EXc = 3 * T;
+    const cx0 = -S.l * T - EXc, cx1 = (w.W + S.r) * T + EXc - VW, cy0 = -S.t * T - EXc, cy1 = (w.H + S.b) * T + EXc - VH;
+    const tx = cx1 <= cx0 ? (cx0 + cx1) / 2 : G.clamp(p.x - VW / 2, cx0, cx1);
+    const ty = cy1 <= cy0 ? (cy0 + cy1) / 2 : G.clamp(p.y - VH / 2, cy0, cy1);
     cam.x += (tx - cam.x) * Math.min(1, dt * 8); cam.y += (ty - cam.y) * Math.min(1, dt * 8);
     if (Math.abs(tx - cam.x) > 300 || Math.abs(ty - cam.y) > 300 || !R._camInit) { cam.x = tx; cam.y = ty; R._camInit = true; }
     cam.x = Math.round(cam.x); cam.y = Math.round(cam.y);
@@ -736,10 +726,16 @@
     const ox = ((cam.x % 16) + 16) % 16, oy = ((cam.y % 16) + 16) % 16;
     for (let y = -oy; y < VH; y += 16) for (let x = -ox; x < VW; x += 16) if (hashN(Math.floor((x + cam.x) / 16), Math.floor((y + cam.y) / 16), 7) < 0.3) ctx.fillRect(x + 4, y + 6, 2, 2);
     if (!w.outCanvas) w.outCanvas = buildOutdoor(w);
-    ctx.drawImage(w.outCanvas, -YD - cam.x, -YD - cam.y);
+    ctx.drawImage(w.outCanvas, -w.outOff[0] * T - cam.x, -w.outOff[1] * T - cam.y);
     drawGarden(s, w, time);
     outsideWeather(w, time, VW, VH, MW, MH, false);
-    ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(-cam.x + 6, -cam.y + 8, MW, MH);
+    // the building's shadow follows the sun (crisp when sunny, soft when it's grey)
+    {
+      const hr = (s.gameTime / 3600) % 24, n = WX(), d = R.darkness(hr);
+      const sunF = n.type === 'clear' ? 1 : n.type === 'cloudy' ? 0.45 - 0.25 * (n.clouds || 0.5) : n.type === 'fog' ? 0.1 : 0.12;
+      SUN.dx = G.clamp((hr - 12) * 4, -26, 26); SUN.dy = 8 + Math.min(14, Math.abs(hr - 12) * 1.6); SUN.a = (0.12 + 0.28 * sunF) * (1 - d * 1.2);
+      if (SUN.a > 0.02) { ctx.fillStyle = `rgba(30,16,50,${SUN.a})`; ctx.fillRect(-cam.x + SUN.dx, -cam.y + SUN.dy, MW, MH); }
+    }
     ctx.drawImage(w.staticCanvas, -cam.x, -cam.y);
     const hour = (s.gameTime / 3600) % 24;
     for (const wn of w.windows) drawWindow(w, wn, hour, time);
@@ -807,7 +803,7 @@
     for (let i = particles.length - 1; i >= 0; i--) { const q = particles[i]; q.y += q.vy * dt; q.life -= dt; if (q.life <= 0) particles.splice(i, 1); else { ctx.fillStyle = q.c; ctx.fillRect(Math.round(q.x - cam.x), Math.round(q.y - cam.y), 2, 2); } }
 
     outsideWeather(w, time, VW, VH, MW, MH, true);
-    if (WX().type === 'storm' && flashOn(time, WX().intensity)) { ctx.fillStyle = 'rgba(255,255,255,0.1)'; ctx.fillRect(0, 0, VW, VH); }
+    weatherGrade(w, VW, VH, hour, time);
 
     // night lighting
     const dark = w.scene === 'moon' ? Math.max(0.25, R.darkness(hour)) : R.darkness(hour);
@@ -850,6 +846,8 @@
       for (const [x, y] of w.sconces || []) warm(x - cam.x, y - cam.y + 6, 34, 0.12);
       ctx.globalCompositeOperation = 'source-over';
     }
+    // lightning lights everything up for a moment, even at night
+    if (WX().type === 'storm' && flashOn(time, WX().intensity)) { ctx.globalCompositeOperation = 'screen'; ctx.fillStyle = `rgba(220,230,255,${0.35 + 0.25 * roofA})`; ctx.fillRect(0, 0, VW, VH); ctx.globalCompositeOperation = 'source-over'; }
     // soft vignette pulls the eye to the middle, like a cosy diorama
     if (!vign || vign.width !== VW || vign.height !== VH) {
       vign = document.createElement('canvas'); vign.width = VW; vign.height = VH;
@@ -860,6 +858,24 @@
   };
   let vign = null;
 
+  const SUN = { dx: 6, dy: 8, a: 0.25 };
+  // colour grading for the weather: bright and warm when sunny, dull when cloudy, darker in the rain,
+  // dark with lightning flashes in a storm. Toned down indoors, where the lamps are on.
+  function weatherGrade(w, VW, VH, hour, time) {
+    if (w.scene === 'moon') return;
+    const n = WX(), I = n.intensity || 0, day = 1 - Math.min(1, R.darkness(hour) / 0.68);
+    const k = 1 - (1 - roofA) * 0.45; // indoors: 55%
+    const layer = (op, col, a) => { if (a <= 0.005) return; ctx.globalCompositeOperation = op; ctx.globalAlpha = Math.min(1, a); ctx.fillStyle = col; ctx.fillRect(0, 0, VW, VH); };
+    const t = n.type;
+    if (t === 'clear') { layer('soft-light', '#ffcf8a', 0.35 * day * k); layer('screen', '#fff4dc', 0.07 * day * k); }
+    else if (t === 'cloudy') { const cl = n.clouds != null ? n.clouds : 0.6; layer('saturation', '#808080', (0.15 + 0.25 * cl) * k); layer('multiply', '#c4c9d6', (0.3 + 0.35 * cl) * k); }
+    else if (t === 'drizzle' || t === 'rain') { layer('saturation', '#808080', (0.3 + 0.2 * I) * k); layer('multiply', '#9aa6bd', (0.45 + 0.35 * I) * k); }
+    else if (t === 'storm') { layer('saturation', '#808080', 0.45 * k); layer('multiply', '#6a7592', (0.65 + 0.3 * I) * k); }
+    else if (t === 'fog') { layer('saturation', '#808080', 0.35 * k); layer('screen', '#c8ccd8', 0.25 * k); }
+    else if (t === 'snow') { layer('saturation', '#808080', 0.2 * k); layer('multiply', '#dde4f0', 0.35 * k); layer('screen', '#ffffff', 0.06 * k); }
+    ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+  }
+  R.SUN = SUN;
   let roofA = 0;
   R.roofAlpha = () => roofA;
   function drawRoof(s, w, time, hour) {

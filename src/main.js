@@ -101,8 +101,8 @@
     else if (ui.gtarget) h = ui.gtarget.act === 'look' ? G.esc(ui.gtarget.label) : `<b>E</b> ${G.esc(ui.gtarget.label)}`;
     const st = G.player.standTile(p), rm = G.world.room(G.world.get(S), st.x, st.y);
     const wld = G.world.get(S), sh = G.world.shedAt(wld, st.x, st.y);
-    const rn = rm ? G.ROOMS[rm.type].name : sh ? G.SHEDS.find((q) => q.id === sh.kind).name : G.world.inYard(wld, st.x, st.y) ? 'Garden' : '';
-    updateToolbar(rn === 'Garden' || !!sh);
+    const rn = rm ? G.ROOMS[rm.type].name : sh ? G.SHEDS.find((q) => q.id === sh.kind).name : G.world.inYard(wld, st.x, st.y) ? (wld.site.garden ? 'Garden' : 'Yard') : '';
+    updateToolbar(wld.site.garden && (rn === 'Garden' || !!sh));
     if (rn && rn !== lastRoom) { controls.innerHTML = `📍 ${rn}<br><span>WASD walk · Shift run · E use · F carry</span>`; lastRoom = rn; }
     if (h !== lastPrompt) { prompt.innerHTML = h; prompt.classList.toggle('hidden', !h); lastPrompt = h; }
   }
