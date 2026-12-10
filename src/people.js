@@ -166,7 +166,7 @@
     }
     const tone = (i, amt) => {
       if (amt > 0) { d[i] += (255 - d[i]) * amt; d[i + 1] += (250 - d[i + 1]) * amt; d[i + 2] += (225 - d[i + 2]) * amt; } // warm light
-      else { const k = -amt; d[i] += (40 - d[i]) * k; d[i + 1] += (18 - d[i + 1]) * k; d[i + 2] += (60 - d[i + 2]) * k; } // cool purple shade
+      else { const k = -amt; d[i] += (74 - d[i]) * k; d[i + 1] += (22 - d[i + 1]) * k; d[i + 2] += (44 - d[i + 2]) * k; } // warm maroon shade
     };
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       const p = y * W + x, i = p * 4;
@@ -182,10 +182,12 @@
       const up = solid(x, y - 1) ? K[p - W] : -1;
       if (up >= 0 && !similar(up, k) && dist(up, k) > 70 && (count.get(up) || 0) > 10 && (count.get(k) || 0) > 10 && up !== inkKey) amt -= skinPx ? 0.22 : 0.3;
       if (hairPx) {
-        const band = (x + ((y >> 3) & 1)) % 3; // vertical locks
-        if (ry > 0 && band === 0) amt -= 0.26; // chunky locks
-        else if (ry > 0 && band === 1 && ry < 6) amt += 0.14;
-        if (ry <= 1 && (x % 5 === 1 || x % 5 === 2)) amt += 0.2; // shine along the top
+        // clumps that curve outward from the parting, each with a dark gap and a light streak
+        const cx = x - W / 2, lean = cx < 0 ? -1 : 1;
+        const band = ((Math.round(x + lean * (y / 3)) % 4) + 4) % 4;
+        if (ry > 1 && band === 0) amt -= 0.28;
+        else if (band === 2 && ry >= 1 && ry < 4) amt += 0.22;
+        if (ry === ly - 1 && ly > 2) amt -= 0.1; // tips sit in shadow
       }
       if (amt) tone(i, Math.max(-0.5, Math.min(0.32, amt)));
     }
@@ -501,7 +503,9 @@
           R(18, hTop + 5, 3, 3, hair);
         } else {
           span(hTop + 5, 5, 20, hair);
-          R(6, hTop + 6, 4, 1, hair); R(12, hTop + 6, 2, 1, hair); R(16, hTop + 6, 3, 1, hair); px(7, hTop + 7, hair);
+          // pointed clumps hanging over the forehead
+          R(5, hTop + 6, 4, 1, hair); R(10, hTop + 6, 3, 1, hair); R(15, hTop + 6, 3, 1, hair); R(19, hTop + 6, 2, 1, hair);
+          px(6, hTop + 7, hair); px(11, hTop + 7, hair); px(16, hTop + 7, hair); px(20, hTop + 7, hair);
         }
         blob(CX - 2, hTop + 2, 4, 2, hairL, 2, hTop, hTop + 1); // shine
         const lock = (x, y0, y1, w) => { for (let y = y0; y <= y1; y++) span(y, x, x + w - 1, y === y1 ? hairD : hair); };
@@ -526,23 +530,24 @@
         const brow = gender === 1 ? 3 : 2;
         // faces in a classic farm-sim pixel style: thick brows, two-pixel eyes (white and iris),
         // a shaded nose, a small mouth and ears at the sides
-        const eyeD = L(eyeC, -0.45), noseC = L(skin, -0.2), mouthC = MIX(L(skin, -0.42), '#a0384e', 0.45);
+        const eyeD = L(eyeC, -0.45), lidC = MIX(INK, hairD, 0.35), noseC = L(skin, -0.2), mouthC = MIX(L(skin, -0.42), '#a0384e', 0.45);
         const eye = (xw, xi, style, lash) => { // xw: white column, xi: iris column
           if (style === 'happy') { px(xw, ey + 1, INK); px(xi, ey + 1, INK); px(Math.min(xw, xi) - 0, ey + 2, skinD); return; }
           if (style === 'sleepy') { px(xw, ey + 2, INK); px(xi, ey + 2, INK); px(xi, ey + 1, skinD); px(xw, ey + 1, skinD); return; }
-          px(xw, ey + 1, '#ffffff'); px(xw, ey + 2, '#e8e4f0');
-          px(xi, ey + 1, eyeD); px(xi, ey + 2, eyeC);
-          if (style === 'sparkle') px(xw, ey + 1, '#fff7b0');
-          if (lash) px(lash, ey, INK);
+          px(xw, ey + 1, lidC); px(xi, ey + 1, lidC);
+          px(xw, ey + 2, '#ffffff'); px(xw, ey + 3, '#e8e4f0');
+          px(xi, ey + 2, eyeD); px(xi, ey + 3, eyeC);
+          if (style === 'sparkle') px(xw, ey + 2, '#fff7b0');
+          if (lash) px(lash, ey + 1, INK);
         };
         const freckC = L(skin, -0.32);
         const freck = fc === 'freckles' || fc === 'both';
         const blushC = MIX(skin, '#ff7d96', 0.45), blush = fc === 'blush' || fc === 'both';
         if (side) {
-          span(ey, 16, 15 + brow, hairD);
+          span(ey - 1, 16, 15 + brow, hairD);
           if (es === 'happy' || es === 'sleepy') { px(17, ey + 2, INK); px(18, ey + 2, INK); }
-          else { px(18, ey + 1, '#ffffff'); px(18, ey + 2, '#e8e4f0'); px(17, ey + 1, eyeD); px(17, ey + 2, eyeC); if (gender === 0) px(19, ey, INK); }
-          px(20, ey + 3, noseC); // nose shadow
+          else { px(17, ey + 1, lidC); px(18, ey + 1, lidC); px(18, ey + 2, '#ffffff'); px(18, ey + 3, '#e8e4f0'); px(17, ey + 2, eyeD); px(17, ey + 3, eyeC); if (gender === 0) px(19, ey + 1, INK); }
+          px(20, ey + 4, noseC); // nose shadow
           px(10, ey + 1, skinD); px(10, ey + 2, skinD); px(11, ey + 2, L(skin, -0.3)); // ear
           if (blush) R(17, ey + 4, 2, 1, blushC);
           if (freck) { px(16, ey + 4, freckC); px(18, ey + 4, freckC); }
@@ -551,14 +556,15 @@
           if (fh === 'moustache' || fh === 'beard') R(19, ey + 5, 3, 1, hairD); else px(19, ey + 6, mouthC);
         } else {
           // brows sit right on top of the eyes
-          span(ey, 6, 6 + brow, hairD); span(ey, 19 - brow, 19, hairD);
+          span(ey - 1, 6, 5 + brow, hairD); span(ey - 1, 20 - brow, 19, hairD);
           eye(7, 8, es === 'wink' ? 'round' : es, gender === 0 ? 6 : 0);
           eye(18, 17, es === 'wink' ? 'happy' : es, gender === 0 ? 19 : 0);
           // ears
           for (const ex of [3, 22]) { px(ex, ey + 1, skin); px(ex, ey + 2, skinD); px(ex, ey + 3, skinD); }
           // nose: a little shadow down the right side
-          px(14, ey + 2, noseC); px(14, ey + 3, noseC); px(13, ey + 4, L(skin, -0.12));
-          if (blush) { R(5, ey + 4, 2, 1, blushC); R(19, ey + 4, 2, 1, blushC); }
+          px(14, ey + 3, noseC); px(14, ey + 4, noseC); px(13, ey + 5, L(skin, -0.12));
+          if (!blush) { px(6, ey + 5, MIX(skin, '#ff7d96', 0.22)); px(19, ey + 5, MIX(skin, '#ff7d96', 0.22)); }
+          if (blush) { R(5, ey + 5, 2, 1, blushC); R(19, ey + 5, 2, 1, blushC); }
           if (freck) { px(6, ey + 4, freckC); px(8, ey + 4, freckC); px(17, ey + 4, freckC); px(19, ey + 4, freckC); }
           if (fh === 'beard') { blob(CX, hTop + 13.5, 6.5, 3, hair, 2.2); R(4, ey + 1, 2, 5, hair); R(20, ey + 1, 2, 5, hair); }
           if (fh === 'stubble') for (let k = 0; k < 6; k++) px(8 + k * 2, hTop + 13 + (k & 1), L(skin, -0.28));
