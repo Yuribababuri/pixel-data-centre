@@ -49,7 +49,9 @@
     w.yardTrees = [];
     const leafy = w.scene !== 'moon' && w.scene !== 'city' && w.scene !== 'arctic';
     const free = (x, y) => x > L && x < R && y > Tp && y < B && !(x >= 0 && y >= 0 && x < w.W && y < w.H) && !w.path.has(key(x, y)) && !w.yardSolid.has(key(x, y)) && !(w.out && w.out.plots && w.out.plots[key(x, y)]) && !G.world.shedAt(w, x, y);
-    const addTree = (x, y, kind, sz) => { if (!free(x, y)) return false; w.yardTrees.push({ x, y, kind, s: sz || 0.85 + r() * 0.35, ph: r() * 6 }); w.yardSolid.add(key(x, y)); return true; };
+    // keep canopies clear of the paths: trees need a wider berth than bushes
+    const nearPath = (x, y, kind) => { const big = kind === 'tree' || kind === 'pine'; for (let dy = big ? -3 : -1; dy <= 1; dy++) for (let dx = big ? -2 : -1; dx <= (big ? 2 : 1); dx++) if (w.path.has(key(x + dx, y + dy))) return true; return false; };
+    const addTree = (x, y, kind, sz) => { if (!free(x, y) || nearPath(x, y, kind)) return false; w.yardTrees.push({ x, y, kind, s: sz || 0.85 + r() * 0.35, ph: r() * 6 }); w.yardSolid.add(key(x, y)); return true; };
     const treeKind = () => (!leafy ? (w.scene === 'moon' ? 'rock' : w.scene === 'arctic' ? 'pine' : 'planter') : r() < 0.55 ? (w.scene === 'mountain' ? 'pine' : 'tree') : 'bush');
     if (S.garden) {
       // trees and bushes along the fences; the side by the woods gets a proper thicket
@@ -172,7 +174,7 @@
     for (const k in o.plots) { const [x, y] = k.split(',').map(Number); if (!w.site.garden || !ok(x, y) || G.world.objectAt(s, x, y)) { lost.push(o.plots[k]); delete o.plots[k]; } }
     if (w.site.garden) { for (const [x, y] of bedSpots(w)) { if (!lost.length) break; if (ok(x, y) && !o.plots[key(x, y)] && !G.world.objectAt(s, x, y)) o.plots[key(x, y)] = lost.shift(); } }
     for (const p of lost) if (p.crop && !p.dead) s.garden.seeds[p.crop] = (s.garden.seeds[p.crop] || 0) + 1;
-    o.leaves = o.leaves.filter((k) => { const [x, y] = k.split(',').map(Number); return w.site.garden && ok(x, y); });
+    o.leaves = o.leaves.filter((k) => { const [x, y] = k.split(',').map(Number); return w.site.garden && ok(x, y) && !w.path.has(k); });
     // furniture and garden things left outside the fence
     for (const d of s.decor) {
       if (d.x == null || (s.player.carry && s.player.carry.id === d.id)) continue;
@@ -247,7 +249,7 @@
       const w = G.world.get(s);
       for (let k = 0; k < 20; k++) {
         const S = w.site, x = -S.l + 2 + Math.floor(Math.random() * (w.W + S.l + S.r - 4)), y = -S.t + 2 + Math.floor(Math.random() * (w.H + S.t + S.b - 4));
-        if (G.world.tile(w, x, y) === G.TILES.GRASS && !o.plots[key(x, y)] && !G.world.objectAt(s, x, y) && !o.leaves.includes(key(x, y))) { o.leaves.push(key(x, y)); break; }
+        if (G.world.tile(w, x, y) === G.TILES.GRASS && !w.path.has(key(x, y)) && !o.plots[key(x, y)] && !G.world.objectAt(s, x, y) && !o.leaves.includes(key(x, y))) { o.leaves.push(key(x, y)); break; }
       }
     }
     // crops

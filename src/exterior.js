@@ -582,8 +582,8 @@
         if (forest.has('t')) woods(0, 0, cv.width, PY(Tp) - 4);
         if (forest.has('l')) woods(0, 0, PX(L) - 4, PY(B + 1));
         if (forest.has('r')) woods(PX(R + 1) + 4, 0, cv.width, PY(B + 1));
-        if (!forest.has('l')) { for (let y = PY(Tp); y < PY(B + 1); y += 26) treeBlob(PX(L) - 14, y + 13, 13, '#2f6b4f'); blockRoof(PX(L - EX) + 10, PY(2), PX(L) - PX(L - EX) - 50, 5 * T, 'tiles'); }
-        if (!forest.has('r')) { for (let y = PY(Tp); y < PY(B + 1); y += 26) treeBlob(PX(R + 1) + 14, y + 13, 13, '#2f6b4f'); blockRoof(PX(R + 1) + 40, PY(3), PX(R + EX + 1) - PX(R + 1) - 50, 5 * T, 'tiles'); }
+        if (!forest.has('l')) { for (let y = PY(Tp); y < PY(B + 1) - 20; y += 26) treeBlob(PX(L) - 14, y + 13, 13, '#2f6b4f'); blockRoof(PX(L - EX) + 10, PY(2), PX(L) - PX(L - EX) - 50, 5 * T, 'tiles'); }
+        if (!forest.has('r')) { for (let y = PY(Tp); y < PY(B + 1) - 20; y += 26) treeBlob(PX(R + 1) + 14, y + 13, 13, '#2f6b4f'); blockRoof(PX(R + 1) + 40, PY(3), PX(R + EX + 1) - PX(R + 1) - 50, 5 * T, 'tiles'); }
         if (S.road) for (let x = 20; x < cv.width; x += 220) blockRoof(x, PY(roadY1 + 2) + 8, 150, 3 * T, 'tiles');
       }
     } else {
@@ -595,16 +595,24 @@
       big(PX(L) + 20, PY(Tp - EX) + 12, PX(R) - PX(L) - 20, PY(Tp) - PY(Tp - EX) - 44);
       if (S.road) for (let x = 20; x < cv.width; x += 300) big(x, PY(roadY1 + 2) + 10, 240, 4 * T);
       if (w.theme === 'warehouse') { for (let i = 0; i < 4; i++) { const X = PX(R + 1) + 10 + rr() * 60, Y = PY(B) - 20 - i * 26; container(c, X, Y, G.pick(rr, ['#c0583a', '#2a7ab0', '#3f8f48', '#d9a030'])); } }
-      if (w.theme === 'office') for (let x = PX(L - EX) + 20; x < PX(R + EX); x += 64) treeBlob(x, PY(B + 1) + 14, 10, '#3f8f48');
     }
     // the boundary: fences, walls and gates
     const fd = w.frontDoor || { x: w.W >> 1 };
+    // sides first (they run into the corner tiles to meet the front and back), then the front and back
+    // runs (stopping at the side line in the corners), then a post over every corner so nothing dangles
+    const clipTo = (X, Y, x0, y0, x1, y1, draw) => { c.save(); c.beginPath(); c.rect(X + x0, Y + y0, x1 - x0, y1 - y0); c.clip(); draw(); c.restore(); };
+    for (const tx of [L, R]) {
+      for (let ty = Tp + 1; ty < B; ty++) { const [X, Y] = P(tx, ty); fence(c, X, Y, w, 'side', false, false); }
+      { const [X, Y] = P(tx, Tp); clipTo(X, Y, 0, 16, 32, 32, () => fence(c, X, Y, w, 'side', false, false)); }
+      { const [X, Y] = P(tx, B); clipTo(X, Y, 0, 0, 32, 16, () => fence(c, X, Y, w, 'side', false, false)); }
+    }
     for (let tx = L; tx <= R; tx++) for (const ty of [Tp, B]) {
       const [X, Y] = P(tx, ty);
       const gate = (ty === B && tx === fd.x) || (ty === Tp && w.backGate && tx === w.backGate.x);
-      fence(c, X, Y, w, ty === B ? 'front' : 'back', gate, true);
+      const draw = () => fence(c, X, Y, w, ty === B ? 'front' : 'back', gate, true);
+      if (tx === L) clipTo(X, Y, 12, 0, 32, 32, draw); else if (tx === R) clipTo(X, Y, 0, 0, 20, 32, draw); else draw();
     }
-    for (let ty = Tp + 1; ty < B; ty++) for (const tx of [L, R]) { const [X, Y] = P(tx, ty); fence(c, X, Y, w, 'side', false, false); }
+    for (const tx of [L, R]) for (const ty of [Tp, B]) { const [X, Y] = P(tx, ty); post(c, X, Y, w); }
     return { cv, ox, oy };
   };
   function car(c, x, y, col, van) {
@@ -623,6 +631,19 @@
     c.fillStyle = sh(col, -0.3); c.fillRect(X, Y + 21, 90, 3);
   }
   EXT.car = car; EXT.container = container;
+  // a corner post, matching the boundary's style
+  function post(c, X, Y, w) {
+    const F = (a, b, ww, hh, col) => { c.fillStyle = col; c.fillRect(X + a, Y + b, ww, hh); };
+    const S = w.site, th = w.theme;
+    F(11, 29, 12, 3, '#00000026'); // shadow at the foot
+    if (S.garden) {
+      const moon = w.scene === 'moon', picket = (S.kind === 'detached' && !moon) || S.kind === 'woods';
+      if (picket) { F(10, 3, 12, 27, moon ? '#7a7e8c' : '#c9b48f'); F(11, 4, 10, 25, moon ? '#b8bcc8' : '#f4ead8'); F(11, 4, 3, 25, '#ffffff55'); F(9, 1, 14, 4, moon ? '#7a7e8c' : '#c9b48f'); F(10, 1, 12, 2, moon ? '#d0d4de' : '#fffaf0'); }
+      else { F(9, 1, 14, 29, '#4e3020'); F(10, 2, 12, 27, '#7a4c2c'); F(10, 2, 3, 27, '#9a6a40'); F(9, 0, 14, 3, '#5a3a22'); }
+    } else if (th === 'warehouse') { F(11, 0, 10, 30, '#2e3833'); F(12, 1, 8, 28, '#5f7268'); F(12, 1, 2, 28, '#7f9288'); }
+    else if (th === 'office') { F(8, 8, 16, 22, '#2f6b4f'); F(9, 9, 14, 20, '#3f8f48'); F(11, 11, 5, 3, '#58c063'); }
+    else { F(12, 0, 8, 30, '#3d4555'); F(13, 1, 6, 28, '#7d8594'); F(13, 1, 2, 28, '#c8d0db'); F(11, 0, 10, 3, '#5b6372'); }
+  }
   // one tile of boundary
   function fence(c, X, Y, w, where, gate, horiz) {
     const F = (a, b, ww, hh, col) => { c.fillStyle = col; c.fillRect(X + a, Y + b, ww, hh); };

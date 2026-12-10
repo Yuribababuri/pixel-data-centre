@@ -356,7 +356,7 @@
     // fallen leaves gathered round the base in autumn and winter
     if (se.litter > 0.05 && (tr.kind === 'tree' || tr.kind === 'bush') && !snowy) {
       const n = Math.round(se.litter * (tr.kind === 'tree' ? 26 : 12));
-      for (let i = 0; i < n; i++) { const a = hashN(tr.x, i, 51) * 6.283, d = 4 + hashN(tr.y, i, 52) * (tr.kind === 'tree' ? 26 : 16) * s; ctx.fillStyle = FO.leafColour(hashN(i, tr.x + tr.y, 53) * (se.bare > 0.7 ? 0.25 : 1) + (se.bare > 0.7 ? 0.75 : 0)); ctx.fillRect(Math.round(bx + Math.cos(a) * d), Math.round(by - 2 + Math.sin(a) * d * 0.45), 2 + (i % 2), 2); }
+      const wP = G.world.get(G.state()).path; for (let i = 0; i < n; i++) { const a = hashN(tr.x, i, 51) * 6.283, d = 4 + hashN(tr.y, i, 52) * (tr.kind === 'tree' ? 26 : 16) * s; if (wP && wP.has(Math.floor((tr.x + 0.5) + Math.cos(a) * d / T) + ',' + Math.floor((tr.y + 1) - 0.2 + Math.sin(a) * d * 0.45 / T))) continue; ctx.fillStyle = FO.leafColour(hashN(i, tr.x + tr.y, 53) * (se.bare > 0.7 ? 0.25 : 1) + (se.bare > 0.7 ? 0.75 : 0)); ctx.fillRect(Math.round(bx + Math.cos(a) * d), Math.round(by - 2 + Math.sin(a) * d * 0.45), 2 + (i % 2), 2); }
     }
     if (tr.kind === 'bush') {
       const b = FO.bush(vr, sc, snowy, (tr.x * 7 + tr.y) % 3 === 0 ? '#ff7b9c' : null, se);
