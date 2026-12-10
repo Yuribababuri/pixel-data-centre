@@ -4,6 +4,7 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const { spawn } = require('child_process');
+const live = require('./live');
 
 // ---------------------------------------------------------------- self-update (Windows portable exe)
 // The game finds a newer release on GitHub and asks for its .exe. We download it next to the exe the
@@ -16,6 +17,13 @@ let swapped = false;
 const canSelfUpdate = () => process.platform === 'win32' && !!TARGET;
 
 ipcMain.handle('upd:can', () => canSelfUpdate());
+ipcMain.handle('app:version', () => app.getVersion());
+ipcMain.handle('live:state', () => Object.assign(live.state(), { auto: live.settings().auto }));
+ipcMain.handle('live:check', () => live.check());
+ipcMain.handle('live:auto', (_e, on) => { live.setAuto(on); return live.settings().auto; });
+ipcMain.handle('live:reset', (e) => { live.reset(); e.sender.loadFile(path.join(live.boot().root, 'index.html')); return true; });
+// switch to the downloaded game files right away (the page saves first)
+ipcMain.handle('live:apply', (e) => { e.sender.loadFile(path.join(live.boot().root, 'index.html')); return true; });
 let readyUrl = null, pending = null, pendingUrl = null;
 ipcMain.handle('upd:download', (e, url, size) => {
   // the page reloads between the menu and the game: reuse a finished or running download of the same file
@@ -99,7 +107,11 @@ function createWindow() {
     webPreferences: { contextIsolation: true, nodeIntegration: false, backgroundThrottling: false, preload: path.join(__dirname, 'preload.js') },
   });
   Menu.setApplicationMenu(null);
-  win.loadFile(path.join(__dirname, '..', 'index.html'));
+  // the game files: the newest ones fetched from GitHub, or the ones packed inside the exe
+  win.loadFile(path.join(live.boot().root, 'index.html'));
+  live.onChange((st) => { if (!win.isDestroyed()) win.webContents.send('live:change', st); });
+  // check for new game files on every start (the switch is in Settings → Updates)
+  if (live.settings().auto) setTimeout(() => live.check(), 1500);
   // links the game opens (the GitHub release page for updates) go to your normal web browser
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https:\/\/github\.com\//.test(url)) shell.openExternal(url);

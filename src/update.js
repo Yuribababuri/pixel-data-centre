@@ -1,28 +1,51 @@
-// Updates: asks GitHub for the newest release and compares its version with this one.
-// In the Windows exe it downloads the new exe in the background and swaps it in when the game closes
-// (or straight away with Restart now). Anywhere else it opens the release page in your browser.
+// Updates.
+// - Game files (desktop app): the exe fetches the newest game files straight from the GitHub repo whenever
+//   G.VERSION below is raised on main (see electron/live.js). They load with Reload now or on next start.
+// - The exe itself: if a GitHub release holds a newer exe than this one, it downloads in the background and
+//   swaps in when the game closes. Only needed when the electron/ window code changes.
+// - In a web browser it just points at the release page.
 (function (G) {
-  G.VERSION = '0.3.0'; // keep in step with package.json
+  G.VERSION = '0.3.0'; // raise this and push to main to send the new game files to every player
   const REPO = 'Yuribababuri/pixel-data-centre';
   const KEY = 'pixel-datacentre-update';
-  const U = (G.update = { status: 'idle', latest: null, url: 'https://github.com/' + REPO + '/releases/latest', error: '', progress: 0, self: false });
+  const U = (G.update = { status: 'idle', kind: 'exe', latest: null, url: 'https://github.com/' + REPO + '/releases/latest', error: '', progress: 0, self: false, live: false, base: G.VERSION, liveVersion: null });
   const D = window.desktop; // only there in the desktop app
   U.ready = (D ? D.canSelfUpdate().catch(() => false) : Promise.resolve(false)).then((v) => { U.self = !!v; return U.self; });
   if (D) D.onProgress((p) => { U.progress = p; if (U.onprogress) U.onprogress(p); });
+  // live game files: the main process does the work and tells us how it's going
+  const changed = () => { if (U.onchange) U.onchange(); };
+  function useLive(st) {
+    if (!st || U.kind === 'exe' && (U.status === 'downloading' || U.status === 'downloaded')) return;
+    U.liveVersion = st.version;
+    if (st.status === 'checking') { if (U.status !== 'downloaded') U.status = 'checking'; }
+    else if (st.status === 'downloading') { U.kind = 'files'; U.status = 'downloading'; U.progress = st.progress || 0; if (U.onprogress) U.onprogress(U.progress); }
+    else if (st.status === 'downloaded') { U.kind = 'files'; U.status = 'downloaded'; }
+    else if (st.status === 'current') { if (U.kind === 'files' || U.status === 'checking') { U.kind = 'exe'; U.status = 'current'; } }
+    else if (st.status === 'error') { U.kind = 'exe'; U.status = 'error'; U.error = st.error; }
+  }
+  U.liveReady = D && D.liveState
+    ? Promise.all([D.appVersion(), D.liveState()]).then(([shell, st]) => {
+        U.live = true; U.base = shell; if (st.auto === false) U.setAuto(false);
+        if (st.status !== 'idle') { useLive(st); changed(); }
+        D.onLive((x) => { const prev = U.status; useLive(x); if (x.status === 'downloading' && prev === 'downloading') return; changed(); if (x.status === 'downloaded' && U.onready) U.onready(); });
+        return true;
+      }).catch(() => false)
+    : Promise.resolve(false);
 
   // "v0.3.1", "PixelGame-0.3.1.0" or "Release 0.3" -> [0,3,1]
   const parse = (s) => { const m = String(s || '').match(/(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:\.(\d+))?/); return m ? m.slice(1).map((x) => +x || 0) : null; };
   U.newer = function (a, b) { const A = parse(a), B = parse(b); if (!A || !B) return false; for (let i = 0; i < 4; i++) if (A[i] !== B[i]) return A[i] > B[i]; return false; };
   U.auto = () => { try { return JSON.parse(localStorage.getItem(KEY) || '{}').auto !== false; } catch (e) { return true; } };
-  U.setAuto = (on) => { const c = cache(); c.auto = !!on; try { localStorage.setItem(KEY, JSON.stringify(c)); } catch (e) {} };
+  U.setAuto = (on) => { const c = cache(); c.auto = !!on; try { localStorage.setItem(KEY, JSON.stringify(c)); } catch (e) {} if (U.live) D.liveAuto(on); };
   function cache() { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { return {}; } }
   function use(rel) {
     U.latest = rel;
     if (rel && rel.url) U.url = rel.url;
     if (U.status === 'downloading' || U.status === 'downloaded') return;
-    U.status = rel && U.newer(rel.version, G.VERSION) ? 'available' : 'current';
+    U.kind = 'exe';
+    U.status = rel && U.newer(rel.version, U.base) ? 'available' : 'current';
   }
-  U.canDownload = () => U.self && U.latest && U.latest.asset && U.newer(U.latest.version, G.VERSION);
+  U.canDownload = () => U.self && U.kind === 'exe' && U.latest && U.latest.asset && U.newer(U.latest.version, U.base);
   // download the new exe in the background (desktop app only)
   U.download = async function () {
     if (!U.canDownload() || U.status === 'downloading' || U.status === 'downloaded') return U.status;
@@ -39,11 +62,30 @@
     return U.status;
   };
   // close the game, swap in the new exe and start it again
-  U.install = () => { if (U.status === 'downloaded' && D) { if (G.state && G.state() && G.save) try { G.save(G.state()); } catch (e) {} D.install(true); } };
+  U.install = () => {
+    if (U.status !== 'downloaded' || !D) return;
+    if (G.state && G.state() && G.save) try { G.save(G.state()); } catch (e) {}
+    if (U.kind === 'files') {
+      // reload into the new files and carry on with the same save
+      if (G.booted && G.currentSlot) try { sessionStorage.setItem('pixel-datacentre-boot', JSON.stringify({ slot: G.currentSlot })); } catch (e) {}
+      G.wiping = true;
+      D.liveApply();
+    } else D.install(true);
+  };
+  // the version that's ready to load (new game files or a new exe)
+  U.nextVersion = () => (U.kind === 'files' ? U.liveVersion : U.latest && U.latest.version) || '';
   // force: skip the 3 hour cache (the Check now button)
   U.check = async function (force) {
     const c = cache();
     if (U.status === 'checking' || U.status === 'downloading' || U.status === 'downloaded') return U.status;
+    // desktop app: new game files from the repo come first; the exe itself only if they're up to date
+    if (await U.liveReady) {
+      U.status = 'checking'; U.kind = 'files'; changed();
+      useLive(await D.liveCheck());
+      changed();
+      if (U.status === 'downloading' || U.status === 'downloaded' || U.status === 'error') return U.status;
+      U.status = 'idle';
+    }
     if (!force && c.at && Date.now() - c.at < 3 * 3600e3 && c.rel && (c.rel.asset !== undefined)) { use(c.rel); return autoGet(); }
     U.status = 'checking'; U.error = '';
     if (U.onchange) U.onchange();

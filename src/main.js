@@ -47,7 +47,7 @@
   G.weather.start(S);
   G.audio.start(S);
   if (G.update.auto() && params.get('menu') !== '0') G.update.check(false).then((st) => {
-    if (st === 'downloaded') G.toast(`⬆️ Version ${G.esc(G.update.latest.version)} is downloaded. It installs when you close the game, or restart now from ☰ → Main menu.`, 'tip');
+    if (st === 'downloaded') G.toast(G.update.kind === 'files' ? `⬆️ Version ${G.esc(G.update.nextVersion())} is downloaded. It loads next time you start, or load it now from ☰ → Main menu.` : `⬆️ Version ${G.esc(G.update.nextVersion())} is downloaded. It installs when you close the game, or restart now from ☰ → Main menu.`, 'tip');
     else if (st === 'available') G.toast(`⬆️ Version ${G.esc(G.update.latest.version)} of Pixel Data Centre is out. Get it from ☰ → Main menu.`, 'tip');
   });
   document.getElementById('tWeatherBox').addEventListener('click', () => { ui.tab = 'stats'; ui.dirty = true; });

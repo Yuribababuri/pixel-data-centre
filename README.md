@@ -40,10 +40,11 @@ F11 toggles fullscreen and F12 opens dev tools in the desktop app.
 - **Characters** are drawn in a shaded pixel-art style: slimmer heads, longer legs, light from the top left,
   hair strands and outlines in a deep shade of each colour.
 - **Updates:** on start the game checks the GitHub releases page for a newer version (Settings → Updates has
-  Check now and an on/off switch). The Windows exe updates itself: it downloads the new exe in the background
-  (from v0.3.0 on), then swaps it in when you close the game, or straight away with **Restart now**. In a web
-  browser the banner opens the release page instead. Saves are kept by Windows per app, so a new exe picks
-  them straight up.
+  Check now and an on/off switch). From v0.3.0 the Windows exe keeps itself up to date: it downloads the newest
+  game files straight from this repo in the background and loads them next start (or at once with **Load it
+  now**). The exe itself stays the same. Settings → Updates → **Undo** goes back to the files inside the exe if
+  an update ever breaks something. In a web browser the banner opens the release page instead. Saves are kept
+  by Windows per app, so they carry across updates.
 
 - **You:** create your own character (skin, hair style and colour, clothes, glasses/headphones/bow) and walk
   around your building. Every building is randomly generated with enterable rooms: kitchens, bedrooms and
@@ -155,7 +156,7 @@ F11 toggles fullscreen and F12 opens dev tools in the desktop app.
 | `src/ui.js` | Side panel tabs, machine inspector, toasts and dialogs |
 | `src/mouse.js` | Mouse controls: click, right-click menu and dragging things |
 | `src/pets.js` | Cats: breeds, shop, behaviour, sprites and the Pets tab |
-| `src/update.js` | Version number, the GitHub release check and the self-updater (with `electron/preload.js`) |
+| `src/update.js` | Version number and the update screens (the work happens in `electron/live.js` and `electron/main.js`) |
 | `src/menu.js` | Start menu, save slots list, settings and the live data-centre scene behind it |
 | `src/main.js` | Boot, main loop and mouse input |
 | `electron/main.js` | Desktop window wrapper |
@@ -168,9 +169,14 @@ and go straight into the last save.
 
 ## Packaging
 
-Releasing an update: bump `version` in `package.json` and `G.VERSION` in `src/update.js`, build, then make a
-GitHub release whose tag holds the version (for example `v0.4.0`) and attach the portable `.exe`. Players on
-v0.3.0 or later download and install it automatically; older versions are told about it.
+Shipping a game update: raise `G.VERSION` in `src/update.js` (for example to `0.3.1`) and push to `main`.
+Every player's exe (v0.3.0 or later) notices the higher version, downloads that commit's `index.html`, `css/`,
+`src/` and `fonts/`, checks each file against GitHub's checksum, and loads them. Pushes that don't raise the
+version aren't sent out, so you decide when an update goes live. No new exe or release is needed.
+
+A new exe is only needed when `electron/` (the window code) changes: bump `version` in `package.json`, build,
+and make a GitHub release whose tag holds that version with the portable `.exe` attached. The game downloads it
+in the background and swaps it in when it closes.
 
 `npm run dist:win` builds a Windows zip and portable exe into `dist/`.
 

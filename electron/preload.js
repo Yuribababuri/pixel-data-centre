@@ -5,4 +5,12 @@ contextBridge.exposeInMainWorld('desktop', {
   download: (url, size) => ipcRenderer.invoke('upd:download', url, size),
   install: (relaunch) => ipcRenderer.invoke('upd:install', !!relaunch),
   onProgress: (fn) => ipcRenderer.on('upd:progress', (_e, p) => fn(p)),
+  appVersion: () => ipcRenderer.invoke('app:version'),
+  // live game-file updates from the GitHub repo
+  liveState: () => ipcRenderer.invoke('live:state'),
+  liveCheck: () => ipcRenderer.invoke('live:check'),
+  liveAuto: (on) => ipcRenderer.invoke('live:auto', !!on),
+  liveApply: () => ipcRenderer.invoke('live:apply'),
+  liveReset: () => ipcRenderer.invoke('live:reset'),
+  onLive: (fn) => ipcRenderer.on('live:change', (_e, st) => fn(st)),
 });
