@@ -182,7 +182,7 @@
       const d = Math.hypot(cx - px, cy - py);
       const w = 1 / (1 + (d / 160) * (d / 160));
       const st = stats.get(m.id);
-      const busy = m.job || (parent && parent.cluster && parent.job) ? 1 : 0;
+      const busy = m.job || (parent && m.grp && G.leadOf(s, m).job) ? 1 : 0;
       const size = m.rack ? 0.6 : { mini: 0.5, tower: 0.8, work: 1, pod: 1.4 }[m.type] || 1;
       near += w * size; busyNear += w * size * busy; panSum += w * size * Math.max(-1, Math.min(1, (cx - px) / 300));
       if (st && st.cool) heat += w * Math.min(2, st.heat / st.cool);

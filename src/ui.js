@@ -151,7 +151,7 @@
       const st = stats.get(m.id);
       const ch = G.chassisById[m.type];
       const roleTag = m.role === 'manager' ? ' <span class="warn small">👑 Manager</span>' : m.mgr ? ' <span class="dim small">· team</span>' : '';
-      const status = m.bays ? `<span class="dim small">${m.bays.filter(Boolean).length}/${m.bays.length} units${m.cluster ? ' · 🔗' : ''}</span>` : !st ? '' : st.status !== 'ok' ? `<span class="bad">${st.status}</span>` : m.job ? '<span class="good">Working</span>' : '<span class="warn">Idle</span>';
+      const status = m.bays ? `<span class="dim small">${m.bays.filter(Boolean).length}/${m.bays.length} bays${G.rackUnits(S, m).some((u) => u.grp) ? ' · 🔗' : ''}</span>` : !st ? '' : st.status !== 'ok' ? `<span class="bad">${st.status}</span>` : m.job ? '<span class="good">Working</span>' : '<span class="warn">Idle</span>';
       const rm = m.carried ? null : G.world.room(G.world.get(S), m.x, m.y);
       h += `<div class="line click" data-act="select" data-id="${m.id}"><span class="chip" style="background:${ch.color}"></span>${ch.name}${roleTag} <span class="dim small">${m.carried ? 'in your hands' : rm ? G.ROOMS[rm.type].name : ''}</span><span class="grow"></span>${status}</div>`;
     }
@@ -194,7 +194,7 @@
       h += `<h3>🗄️ Spare server units (${S.spareUnits.length})</h3><p class="sub">Insert them from a rack's panel.</p>`;
       for (const u of S.spareUnits) {
         const st = G.machineStats(S, u);
-        h += `<div class="part"><div class="row"><span class="chip" style="background:${u.color || G.chassisById.unit.color}"></span>Server Unit <span class="dim small">${G.fmt(st.cpu + st.gpu)} TF raw · ${G.fmt(st.gb, 0)}GB</span><span class="grow"></span>${btn('sellunit', 'Sell', `data-id="${u.id}"`, 'ghost')}</div></div>`;
+        h += `<div class="part"><div class="row"><span class="chip" style="background:${u.color || G.chassisById[u.type].color}"></span>${G.esc(G.chassisById[u.type].name)} <span class="dim small">${G.fmt(st.cpu + st.gpu)} TF raw · ${G.fmt(st.gb, 0)}GB</span><span class="grow"></span>${btn('sellunit', 'Sell', `data-id="${u.id}"`, 'ghost')}</div></div>`;
       }
     }
     if (!ids.length) return h + `<div class="note">Empty! Buy parts in the 🛒 tab, or pull parts out of a machine.</div>`;
@@ -426,10 +426,11 @@
     if (m.bays) { el.innerHTML = rackPanel(m); return; }
     const st = G.machineStats(S, m);
     const parent = m.rack ? G.parentOf(S, m) : null;
-    const job = (parent && parent.cluster ? parent.job && S.queue.find((j) => j.id === parent.job) : null) || (m.job && S.queue.find((j) => j.id === m.job));
+    const lead = parent && m.grp ? G.leadOf(S, m) : m;
+    const job = lead.job && S.queue.find((j) => j.id === lead.job);
     const M = G.mults(S);
     const statusTxt = st.status !== 'ok' ? `<span class="bad">⚠ ${st.status}</span>` : job ? `<span class="good">● Working</span>` : `<span class="warn">● Idle</span>`;
-    let h = `${parent ? `<div class="row">${btn('select', '◀ Back to rack', `data-id="${parent.id}"`, 'ghost small')}<span class="dim small">Bay ${m.bay + 1}${parent.cluster ? ' · 🔗 in a cluster' : ''}</span></div>` : ''}
+    let h = `${parent ? `<div class="row">${btn('select', '◀ Back to rack', `data-id="${parent.id}"`, 'ghost small')}<span class="dim small">Bay ${m.bay + 1}${m.grp ? ` · 🔗 in cluster ${G.GROUP_NAMES[m.grp]}` : ''}</span></div>` : ''}
       <div class="row"><span class="chip" style="background:${m.color || ch.color}"></span><b>${ch.name}</b><span class="grow"></span>${btn('close', '✕', '', 'ghost small')}</div>
       ${paintRow(m)}
       <div class="small">${statusTxt}${st.throttle < 0.99 && st.status === 'ok' ? ` <span class="warn">🔥 throttled to ${Math.round(st.throttle * 100)}%</span>` : ''}</div>
@@ -466,7 +467,7 @@
 
   // worker / manager role, the team, and which manager a worker reports to
   function roleCard(m, st) {
-    const inCluster = m.rack && G.parentOf(S, m) && G.parentOf(S, m).cluster;
+    const inCluster = m.rack && m.grp;
     if (inCluster) return '';
     const isM = m.role === 'manager';
     let h = `<div class="card"><div class="row"><b>${isM ? '👑 Manager PC' : '🧑‍💻 Worker PC'}</b><span class="grow"></span>${btn('role', 'Worker', 'data-r="worker"', isM ? 'small ghost' : 'small')}${btn('role', 'Manager', 'data-r="manager"', isM ? 'small' : 'small ghost')}</div>`;
@@ -475,9 +476,9 @@
       h += `<div class="dim small">Doesn't take jobs itself. Picks up jobs for its team automatically${lvl >= 3 ? ', best pay first' : ''}, and makes them ${Math.round(G.mgrBonus(m) * 100)}% faster. More CPU and RAM = a bigger team and quicker decisions.</div>
         <div class="grid2 small"><span>Level</span><b>${lvl} / ${G.MGR_MAX}</b><span>Team</span><b>${team.length} / ${cap}${st.status !== 'ok' ? ' <span class="bad">(needs to be working)</span>' : ''}</b></div>
         <div class="row wrap">${btn('mgrauto', m.auto ? 'Auto-accept: on' : 'Auto-accept: off', '', m.auto ? 'small' : 'small ghost')}${lvl < G.MGR_MAX ? costBtn('mgrup', G.mgrUpPrice(S, m), '', `Level up · ${G.money(G.mgrUpPrice(S, m))}`) : '<span class="dim small">Max level</span>'}</div>`;
-      if (team.length) h += `<div class="small">${team.map((x) => `<div class="line">${G.esc(G.chassisById[x.type].name)}${x.bays ? ' (rack)' : ''}<span class="grow"></span>${btn('unassign', '✕', `data-id="${x.id}" title="Remove from team"`, 'tiny ghost')}</div>`).join('')}</div>`;
+      if (team.length) h += `<div class="small">${team.map((x) => `<div class="line">${G.esc(G.chassisById[x.type].name)}${x.grp ? ` (cluster ${G.GROUP_NAMES[x.grp]})` : ''}<span class="grow"></span>${btn('unassign', '✕', `data-id="${x.id}" title="Remove from team"`, 'tiny ghost')}</div>`).join('')}</div>`;
       const free = (G._workers || []).map((w) => w.obj).filter((x) => !x.mgr && x.role !== 'manager' && x !== m);
-      if (team.length < cap && free.length) h += `<div class="dim small">Add to team:</div><div class="row wrap">${free.slice(0, 12).map((x) => btn('assign', `+ ${G.esc(G.chassisById[x.type].name)}${x.bays ? ' rack' : ''}`, `data-id="${x.id}" data-m="${m.id}"`, 'tiny')).join('')}${free.length > 1 ? btn('assignall', 'Add all', `data-m="${m.id}"`, 'tiny') : ''}</div>`;
+      if (team.length < cap && free.length) h += `<div class="dim small">Add to team:</div><div class="row wrap">${free.slice(0, 12).map((x) => btn('assign', `+ ${G.esc(G.chassisById[x.type].name)}${x.grp ? ` cluster ${G.GROUP_NAMES[x.grp]}` : ''}`, `data-id="${x.id}" data-m="${m.id}"`, 'tiny')).join('')}${free.length > 1 ? btn('assignall', 'Add all', `data-m="${m.id}"`, 'tiny') : ''}</div>`;
     } else {
       const boss = m.mgr && S.machines.find((x) => x.id === m.mgr);
       const mgrs = G.managers(S);
@@ -491,33 +492,48 @@
   function rackPanel(m) {
     const ch = G.chassisById[m.type], M = G.mults(S);
     const stats = G._stats || new Map();
-    const filled = m.bays.filter(Boolean).length;
-    const w = (G._workers || []).find((x) => x.id === m.id);
-    const job = m.cluster && m.job && S.queue.find((j) => j.id === m.job);
-    const uPrice = G.chassisPrice(S, G.chassisById.unit, M);
+    const units = G.rackUnits(S, m);
+    const used = m.bays.filter(Boolean).length;
     const full = G.machineCount(S) >= G.slotCap(S);
-    let h = `<div class="row"><span class="chip" style="background:${m.color || ch.color}"></span><b>${ch.name}</b><span class="dim small">${filled}/${m.bays.length} units</span><span class="grow"></span>${btn('close', '✕', '', 'ghost small')}</div>
+    const uPrice = G.chassisPrice(S, G.chassisById.unit, M), gPrice = G.chassisPrice(S, G.chassisById.gpuunit, M);
+    const gpuLocked = G.chassisById.gpuunit.unlock > G.maxTier(S);
+    const groups = [...new Set(units.map((u) => u.grp).filter(Boolean))].sort();
+    let h = `<div class="row"><span class="chip" style="background:${m.color || ch.color}"></span><b>${ch.name}</b><span class="dim small">${used}/${m.bays.length} bays · ${units.length} unit${units.length === 1 ? '' : 's'}</span><span class="grow"></span>${btn('close', '✕', '', 'ghost small')}</div>
       <div class="dim small">Frame colour</div>${paintRow(m)}
-      <div class="card"><div class="row"><b>🔗 Cluster</b><span class="grow"></span>${btn('cluster', m.cluster ? 'Unlink units' : 'Link units', '', m.cluster ? 'on' : '')}</div>
-      <div class="dim small">${m.cluster ? 'All units in this rack work together on one job. Their speed, RAM and storage add up, so it can take on big jobs no single unit could.' : 'Linked units team up on one job: speeds, RAM and storage add up. Unlinked, each unit takes its own job.'}</div>
-      ${m.cluster && w ? `<div class="grid2 small"><span>CPU</span><b>${G.fmt(w.st.cpuRate)} TF/s</b><span>GPU</span><b>${G.fmt(w.st.gpuRate)} TF/s</b><span>RAM</span><b>${G.fmt(w.st.gb, 0)} GB</b><span>Disk</span><b>${G.fmt(w.st.tb)} TB</b></div>` : ''}
-      ${job ? `<div class="small">📋 ${G.esc(job.task)} · ${G.esc(G.companies[job.company].name)}</div><div class="bar"><i data-prog="${job.id}" style="width:${(job.done / job.units) * 100}%"></i></div>` : ''}
-      ${m.cluster && G.managers(S).length ? `<div class="dim small">Manager:</div><div class="row wrap">${G.managers(S).map((x, i) => btn('assign', `👑 ${i + 1}: ${G.esc(G.chassisById[x.type].name)}`, `data-id="${m.id}" data-m="${x.id}"`, x.id === m.mgr ? 'tiny' : 'tiny ghost')).join('')}${m.mgr ? btn('unassign', 'Leave team', `data-id="${m.id}"`, 'tiny ghost') : ''}</div>` : ''}</div>
-      <div class="slots">`;
+      <div class="card"><div class="row"><b>🔗 Clusters</b><span class="dim small">${groups.length}/${G.MAX_GROUPS}</span></div>
+      <div class="dim small">Put units in cluster A to D and each cluster works on one job together: speeds, RAM and storage add up. Solo units take their own jobs. A rack can hold up to ${G.MAX_GROUPS} clusters, so GPU and CPU units can each have their own.</div>`;
+    for (const g of groups) {
+      const lead = units.find((u) => u.grp === g), n = units.filter((u) => u.grp === g).length;
+      const w = (G._workers || []).find((x) => x.id === lead.id);
+      const job = lead.job && S.queue.find((j) => j.id === lead.job);
+      h += `<div class="card"><div class="row"><span class="chip" style="background:${G.GROUP_COLS[g]}"></span><b>Cluster ${G.GROUP_NAMES[g]}</b><span class="dim small">${n} unit${n > 1 ? 's' : ''}</span><span class="grow"></span>${job ? '<span class="good small">Working</span>' : w && w.st.status !== 'ok' ? `<span class="bad small">${w.st.status}</span>` : '<span class="warn small">Idle</span>'}</div>
+        ${w ? `<div class="grid2 small"><span>CPU</span><b>${G.fmt(w.st.cpuRate)} TF/s</b><span>GPU</span><b>${G.fmt(w.st.gpuRate)} TF/s</b><span>RAM</span><b>${G.fmt(w.st.gb, 0)} GB</b><span>Disk</span><b>${G.fmt(w.st.tb)} TB</b></div>` : ''}
+        ${job ? `<div class="small">📋 ${G.esc(job.task)} · ${G.esc(G.companies[job.company].name)}</div><div class="bar"><i data-prog="${job.id}" style="width:${(job.done / job.units) * 100}%"></i></div>` : ''}
+        ${G.managers(S).length ? `<div class="dim small">Manager:</div><div class="row wrap">${G.managers(S).map((x, i) => btn('assign', `👑 ${i + 1}: ${G.esc(G.chassisById[x.type].name)}`, `data-id="${lead.id}" data-m="${x.id}"`, x.id === lead.mgr ? 'tiny' : 'tiny ghost')).join('')}${lead.mgr ? btn('unassign', 'Leave team', `data-id="${lead.id}"`, 'tiny ghost') : ''}</div>` : ''}</div>`;
+    }
+    h += `</div><div class="slots">`;
     m.bays.forEach((uid, i) => {
+      if (uid === G.FILL) return;
       const u = uid && S.machines.find((x) => x.id === uid);
       if (u) {
+        const uch = G.chassisById[u.type], size = G.unitSize(u);
         const st = stats.get(u.id) || G.machineStats(S, u);
-        const uj = !m.cluster && u.job && S.queue.find((j) => j.id === u.job);
-        const stTxt = st.status !== 'ok' ? `<span class="bad">${st.status}</span>` : m.cluster ? (m.job ? '<span class="good">Cluster job</span>' : '<span class="warn">Idle</span>') : uj ? '<span class="good">Working</span>' : '<span class="warn">Idle</span>';
-        h += `<div class="slot"><span class="chip" style="background:${u.color || G.chassisById.unit.color}"></span><span class="sn">Bay ${i + 1} · ${stTxt}<br><span class="dim">${G.fmt(st.cpuRate)} CPU · ${G.fmt(st.gpuRate)} GPU TF/s</span>${uj ? `<div class="bar"><i data-prog="${uj.id}" style="width:${(uj.done / uj.units) * 100}%"></i></div>` : ''}</span>
+        const lead = u.grp ? G.leadOf(S, u) : u;
+        const uj = lead.job && S.queue.find((j) => j.id === lead.job);
+        const stTxt = st.status !== 'ok' ? `<span class="bad">${st.status}</span>` : uj ? `<span class="good">${u.grp ? 'Cluster job' : 'Working'}</span>` : '<span class="warn">Idle</span>';
+        const grpBtns = [0, 1, 2, 3, 4].map((g) => btn('grp', G.GROUP_NAMES[g], `data-id="${u.id}" data-g="${g}"`, (u.grp || 0) === g ? 'tiny' : 'tiny ghost')).join('');
+        h += `<div class="slot"><span class="chip" style="background:${u.color || uch.color}"></span><span class="sn">${size > 1 ? `Bays ${i + 1}-${i + size}` : `Bay ${i + 1}`} · ${size > 1 ? 'GPU 2U' : 'Server 1U'} · ${stTxt}<br><span class="dim">${G.fmt(st.cpuRate)} CPU · ${G.fmt(st.gpuRate)} GPU TF/s</span>${uj && !u.grp ? `<div class="bar"><i data-prog="${uj.id}" style="width:${(uj.done / uj.units) * 100}%"></i></div>` : ''}
+          <div class="row wrap"><span class="dim">🔗</span>${grpBtns}</div></span>
           ${btn('select', 'Open', `data-id="${u.id}"`, 'tiny')}${btn('ejectbay', '⏏', `data-id="${u.id}" title="Pull out to the shelf"`, 'tiny ghost')}</div>`;
       } else {
-        h += `<div class="slot empty"><span class="sn dim">Bay ${i + 1} · empty</span>${full ? '<span class="dim small">circuit full</span>' : costBtn('buyunit', uPrice, `data-i="${i}"`, 'Buy unit ' + G.money(uPrice))}
-          ${S.spareUnits.length && !full ? btn('insert', `Insert spare (${S.spareUnits.length})`, `data-i="${i}"`, 'tiny') : ''}</div>`;
+        const fits2 = G.bayFits(m, i, 2);
+        const spare = S.spareUnits.find((x) => G.bayFits(m, i, G.unitSize(x)));
+        h += `<div class="slot empty"><span class="sn dim">Bay ${i + 1} · empty</span>${full ? '<span class="dim small">circuit full</span>' : costBtn('buyunit', uPrice, `data-i="${i}"`, '1U ' + G.money(uPrice)) + (fits2 && !gpuLocked ? costBtn('buyunit', gPrice, `data-i="${i}" data-type="gpuunit"`, 'GPU 2U ' + G.money(gPrice)) : '')}
+          ${spare && !full ? btn('insert', `Insert spare (${S.spareUnits.length})`, `data-i="${i}" data-id="${spare.id}"`, 'tiny') : ''}</div>`;
       }
     });
-    h += `</div><div class="row wrap">${filled < m.bays.length && !full ? btn('fillrack', 'Fill empty bays') : ''}${btn('sellm', 'Sell rack ' + G.money(G.chassisPrice(S, ch, M) * M.sell), '', 'ghost')}</div>
+    h += `</div><div class="dim small">GPU units are 2U: they fit on bays 1, 3, 5 and 7 (and 9, 11, 13, 15 on a Mega Rack) when the bay below is free.</div>
+      <div class="row wrap">${m.bays.some((b) => !b) && !full ? btn('fillrack', 'Fill empty bays (1U)') : ''}${btn('sellm', 'Sell rack ' + G.money(G.chassisPrice(S, ch, M) * M.sell), '', 'ghost')}</div>
       <p class="sub">Selling a rack puts its units on the shelf (🗄️ Storage tab).</p>`;
     return h;
   }
@@ -560,10 +576,10 @@
       case 'paint': if (m) m.color = d.c; break;
       case 'wxmode': S.weatherCfg.mode = d.m; if (d.m === 'auto') delete S.weatherCfg.lat; if (d.m !== 'town') G.weather.refresh(S, true); else if (S.weatherCfg.town) G.weather.refresh(S, true); break;
       case 'wxset': { const v = ($('#wxTown') || {}).value || ''; if (v.trim()) { S.weatherCfg.town = v.trim(); G.weather.now.updated = 0; G.weather.refresh(S, true); } break; }
-      case 'cluster': if (m) { m.cluster = !m.cluster; G.toast(m.cluster ? '🔗 Units linked: they now share jobs as one cluster.' : 'Units unlinked: each takes its own jobs.'); } break;
-      case 'buyunit': if (m && G.buyUnit(S, m, +d.i)) G.toast('🗄️ Server unit slotted in. Open it to fit parts!'); break;
+      case 'grp': { const u = S.machines.find((x) => x.id === d.id); if (u && G.setGroup(S, u, +d.g)) G.toast(+d.g ? `🔗 Unit joined cluster ${G.GROUP_NAMES[+d.g]}.` : 'Unit now works solo.'); break; }
+      case 'buyunit': if (m && G.buyUnit(S, m, +d.i, d.type)) G.toast(d.type === 'gpuunit' ? '🎮 GPU unit slotted in across two bays. Open it to fit GPUs!' : '🗄️ Server unit slotted in. Open it to fit parts!'); else if (m) G.toast('Not enough cash, or that bay does not fit it', 'bad'); break;
       case 'fillrack': { if (!m) break; let n = 0; m.bays.forEach((b, i) => { if (!b && G.buyUnit(S, m, i)) n++; }); G.toast(n ? `Bought ${n} server unit${n > 1 ? 's' : ''}` : 'Not enough cash or circuit space', n ? '' : 'bad'); break; }
-      case 'insert': if (m && S.spareUnits.length) G.insertUnit(S, m, +d.i, S.spareUnits[0].id); break;
+      case 'insert': if (m && S.spareUnits.length) G.insertUnit(S, m, +d.i, d.id || S.spareUnits[0].id); break;
       case 'ejectbay': { const u = S.machines.find((x) => x.id === d.id); if (u) G.ejectUnit(S, u); break; }
       case 'eject': if (m && m.rack) { const r = m.rack; G.ejectUnit(S, m); ui.selected = r; G.toast('Unit moved to the shelf (🗄️ Storage tab).'); } break;
       case 'sellunit': G.sellSpareUnit(S, d.id); break;

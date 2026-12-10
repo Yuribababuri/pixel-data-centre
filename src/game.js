@@ -73,6 +73,36 @@
   };
 
   G.isFrame = (m) => !!G.chassisById[m.type].bays;
+  // ---- rack bays: a 1U server unit takes one bay, a 2U GPU unit takes two, starting on an odd bay (1, 3, 5, 7...)
+  G.FILL = '^'; // marks the second bay a 2U unit covers
+  G.unitSize = (u) => G.chassisById[u.type].size || 1;
+  G.bayFits = function (rack, bay, size) {
+    if (bay < 0 || bay + size > rack.bays.length || (size === 2 && bay % 2)) return false;
+    for (let k = 0; k < size; k++) if (rack.bays[bay + k]) return false;
+    return true;
+  };
+  const setBays = (rack, u, v) => { for (let k = 0; k < G.unitSize(u); k++) if (u.bay + k < rack.bays.length) rack.bays[u.bay + k] = v && k ? G.FILL : v; };
+  G.rackUnits = (s, rack, byId) => rack.bays.map((id) => id && id !== G.FILL && (byId ? byId.get(id) : s.machines.find((x) => x.id === id))).filter(Boolean);
+  // ---- clusters: units in one rack with the same group (1-4) work as one machine. The unit in the
+  // lowest bay leads the group: it holds the group's job and its place in a manager's team.
+  G.MAX_GROUPS = 4;
+  G.GROUP_NAMES = ['Solo', 'A', 'B', 'C', 'D'];
+  G.GROUP_COLS = [null, '#5ee6c8', '#ffd166', '#ff7b9c', '#6cc3ff'];
+  G.groupUnits = function (s, u, byId) {
+    const r = u.grp && G.parentOf(s, u, byId);
+    return r ? G.rackUnits(s, r, byId).filter((x) => x.grp === u.grp) : [u];
+  };
+  G.leadOf = (s, u, byId) => G.groupUnits(s, u, byId)[0] || u;
+  G.setGroup = function (s, u, g) {
+    g = Math.max(0, Math.min(G.MAX_GROUPS, g | 0));
+    if (!u.rack || (u.grp || 0) === g) return false;
+    // the old and new groups get a new shape (and maybe a new lead), so their jobs go back in the queue
+    const touched = [...G.groupUnits(s, u)];
+    if (g) { const r = G.parentOf(s, u); if (r) touched.push(...G.rackUnits(s, r).filter((x) => x.grp === g)); }
+    for (const x of touched) { unassign(s, x); delete x.mgr; }
+    if (g) { if (u.role === 'manager') G.setRole(s, u, 'worker'); u.grp = g; } else delete u.grp;
+    return true;
+  };
   G.parentOf = (s, m, byId) => (m.rack ? (byId ? byId.get(m.rack) : s.machines.find((x) => x.id === m.rack)) : null);
   G.machineCount = (s) => s.machines.filter((m) => !G.isFrame(m)).length;
   G.machineStats = function (s, m, M, byId) {
@@ -121,18 +151,19 @@
     const out = [];
     const byId = new Map(s.machines.map((m) => [m.id, m]));
     for (const m of s.machines) {
-      if (G.isFrame(m)) {
-        if (!m.cluster) continue;
-        const units = (m.bays || []).map((id) => byId.get(id)).filter(Boolean).map((u) => stats.get(u.id)).filter((st) => st && st.status === 'ok');
-        const st = { status: units.length ? 'ok' : 'No working units', cpuRate: 0, gpuRate: 0, mixRate: 0, gpu: 0, gb: 0, tb: 0, throttle: 1 };
+      if (G.isFrame(m)) continue;
+      if (m.rack && m.grp) {
+        const grp = G.groupUnits(s, m, byId);
+        if (grp[0] !== m) continue; // only the lead unit stands for the group
+        const units = grp.map((u) => stats.get(u.id)).filter((st) => st && st.status === 'ok');
+        const st = { status: units.length ? 'ok' : 'No working units', cpuRate: 0, gpuRate: 0, mixRate: 0, gpu: 0, gb: 0, tb: 0, throttle: 1, units: grp.length };
         for (const u of units) { st.cpuRate += u.cpuRate; st.gpuRate += u.gpuRate; st.mixRate += u.mixRate; st.gpu += u.gpu; st.gb += u.gb; st.tb += u.tb; st.throttle = Math.min(st.throttle, u.throttle); }
-        if (m.carried) st.status = 'Being carried';
+        const parent = byId.get(m.rack);
+        if (parent && parent.carried) st.status = 'Being carried';
         if (st.status !== 'ok') st.cpuRate = st.gpuRate = st.mixRate = 0;
         out.push({ id: m.id, obj: m, st, cluster: true });
         continue;
       }
-      const parent = m.rack ? byId.get(m.rack) : null;
-      if (parent && parent.cluster) continue;
       if (m.role === 'manager') continue; // managers run a team instead of taking jobs
       out.push({ id: m.id, obj: m, st: stats.get(m.id) });
     }
@@ -163,7 +194,7 @@
   G.mgrUpPrice = (s, m) => 400 * Math.pow(2.6, m.mlv || 1) * G.mults(s).price;
   G.team = (s, m) => s.machines.filter((x) => x.mgr === m.id);
   G.setRole = function (s, m, role) {
-    if (G.isFrame(m) || (m.rack && G.parentOf(s, m) && G.parentOf(s, m).cluster)) return false;
+    if (G.isFrame(m) || (m.rack && m.grp && role === 'manager')) return false;
     if (role === 'manager') { m.role = 'manager'; m.mlv = m.mlv || 1; if (m.auto == null) m.auto = true; m.job = null; delete m.mgr; for (const x of s.machines) if (x.mgr === m.id && x === m) delete x.mgr; }
     else { delete m.role; for (const x of s.machines) if (x.mgr === m.id) delete x.mgr; }
     return true;
@@ -361,7 +392,7 @@
 
     // Electricity: idle machines still sip 30% power
     let watts = 0;
-    const busyOf = (m) => { const parent = m.rack ? mById.get(m.rack) : null; if (m.role === 'manager') { const mg = mgrById.get(m.id); return !!(mg && mg.team.some((w) => w.obj.job)); } return !!(m.job || (parent && parent.cluster && parent.job)); };
+    const busyOf = (m) => { const parent = m.rack ? mById.get(m.rack) : null; if (m.role === 'manager') { const mg = mgrById.get(m.id); return !!(mg && mg.team.some((w) => w.obj.job)); } return !!(m.job || (parent && m.grp && G.leadOf(s, m, mById).job)); };
     for (const m of s.machines) {
       const st = stats.get(m.id);
       watts += st.power * (busyOf(m) ? 1 : 0.3);
@@ -398,7 +429,7 @@
   G.sellMachine = function (s, m) {
     for (const x of s.machines) if (x.mgr === m.id) delete x.mgr;
     if (m.bays) for (let i = 0; i < m.bays.length; i++) if (m.bays[i]) { const u = s.machines.find((x) => x.id === m.bays[i]); if (u) G.ejectUnit(s, u); }
-    if (m.rack) { const r = G.parentOf(s, m); if (r) r.bays[m.bay] = null; }
+    if (m.rack) { const r = G.parentOf(s, m); if (r) setBays(r, m, null); }
     for (const c of G.CAT_ORDER) m.parts[c].forEach((inst, i) => { if (inst) G.uninstall(s, m, c, i); });
     unassign(s, m);
     s.money += G.chassisPrice(s, G.chassisById[m.type]) * G.mults(s).sell;
@@ -412,32 +443,34 @@
     m.job = null;
   }
   // ---------------------------------------------------------------- server units and racks
-  G.buyUnit = function (s, rack, bay) {
-    const ch = G.chassisById.unit;
+  G.buyUnit = function (s, rack, bay, type) {
+    type = type || 'unit';
+    const ch = G.chassisById[type];
     const price = G.chassisPrice(s, ch);
-    if (s.money < price || rack.bays[bay] || G.machineCount(s) >= G.slotCap(s)) return null;
+    if (!ch || !ch.inRack || s.money < price || !G.bayFits(rack, bay, ch.size || 1) || G.machineCount(s) >= G.slotCap(s)) return null;
     s.money -= price;
-    const u = makeMachine('unit', -1, -1);
+    const u = makeMachine(type, -1, -1);
     u.rack = rack.id; u.bay = bay;
-    rack.bays[bay] = u.id;
+    setBays(rack, u, u.id);
     s.machines.push(u);
     return u;
   };
   // Pull a unit out of its rack into the spare-units shelf (parts stay inside it)
   G.ejectUnit = function (s, u) {
     const r = G.parentOf(s, u);
-    if (r) r.bays[u.bay] = null;
+    if (r) setBays(r, u, null);
+    if (u.grp) for (const x of G.groupUnits(s, u)) unassign(s, x); // the group loses a member, so it starts its job over
     unassign(s, u);
-    delete u.rack; delete u.bay;
+    delete u.rack; delete u.bay; delete u.grp; delete u.mgr;
     s.machines = s.machines.filter((x) => x !== u);
     s.spareUnits.push(u);
   };
   G.insertUnit = function (s, rack, bay, uid) {
     const i = s.spareUnits.findIndex((u) => u.id === uid);
-    if (i < 0 || rack.bays[bay] || G.machineCount(s) >= G.slotCap(s)) return false;
+    if (i < 0 || !G.bayFits(rack, bay, G.unitSize(s.spareUnits[i])) || G.machineCount(s) >= G.slotCap(s)) return false;
     const [u] = s.spareUnits.splice(i, 1);
     u.rack = rack.id; u.bay = bay; u.job = null;
-    rack.bays[bay] = u.id;
+    setBays(rack, u, u.id);
     s.machines.push(u);
     return true;
   };
@@ -446,7 +479,7 @@
     if (i < 0) return;
     const [u] = s.spareUnits.splice(i, 1);
     for (const c of G.CAT_ORDER) u.parts[c].forEach((inst) => { if (inst) s.inventory[inst.pid] = (s.inventory[inst.pid] || 0) + 1; });
-    s.money += G.chassisPrice(s, G.chassisById.unit) * G.mults(s).sell;
+    s.money += G.chassisPrice(s, G.chassisById[u.type] || G.chassisById.unit) * G.mults(s).sell;
   };
 
   G.buyPart = function (s, pid, qty) {
@@ -684,6 +717,13 @@
         for (const j of s.queue) { j.state = 'queued'; j.machine = null; }
         for (const m of s.machines) m.job = null;
         s.v = Math.max(s.v, 3);
+      }
+      // racks used to link all their units into one cluster; that is now cluster A
+      for (const m of s.machines) if (m.bays && m.cluster) {
+        for (const u of G.rackUnits(s, m)) u.grp = 1;
+        const lead = G.rackUnits(s, m)[0];
+        if (lead && m.mgr) lead.mgr = m.mgr;
+        delete m.cluster; delete m.mgr; m.job = null;
       }
       if (s.player.carry && s.player.carry.t !== 'shed' && !(s.player.carry.t === 'm' ? s.machines : s.decor).some((o) => o.id === s.player.carry.id)) s.player.carry = null;
       return s;

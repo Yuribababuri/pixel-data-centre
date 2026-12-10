@@ -739,21 +739,28 @@
   function drawBays(s, rack, sp, pos, stats, time) {
     const byId = G._mById || new Map(s.machines.map((m) => [m.id, m]));
     const jobs = G._jobById || new Map(s.queue.map((j) => [j.id, j]));
-    const rackJob = rack.cluster && rack.job ? jobs.get(rack.job) : null;
-    let first = -1, last = -1;
+    const links = {}; // group -> [first bay, last bay]
     rack.bays.forEach((uid, i) => {
       const b = sp.bays[i];
-      if (!b || !uid) return;
+      if (!b || !uid || uid === G.FILL) return;
       const u = byId.get(uid);
       if (!u) return;
-      const x = pos.x + 1 + b[0], y = pos.y + 1 + b[1], w = b[2], h = b[3];
-      const col = u.color || G.chassisById.unit.color;
+      const size = G.unitSize(u), bl = sp.bays[Math.min(sp.bays.length - 1, i + size - 1)];
+      const x = pos.x + 1 + b[0], y = pos.y + 1 + b[1], w = b[2], h = bl[1] + bl[3] - b[1];
+      const col = u.color || G.chassisById[u.type].color;
       const st = stats.get(u.id) || { status: 'ok', throttle: 1 };
-      const job = rackJob || (u.job && jobs.get(u.job));
+      const lead = u.grp ? G.leadOf(s, u, byId) : u;
+      const job = lead.job && jobs.get(lead.job);
       const state = st.status !== 'ok' ? 'err' : job ? (st.throttle < 0.95 ? 'hot' : 'run') : 'idle';
       ctx.fillStyle = col; ctx.fillRect(x, y, w, h - 1);
       ctx.fillStyle = SP.shade(col, 0.4); ctx.fillRect(x, y, w, 1);
       ctx.fillStyle = SP.shade(col, -0.35); ctx.fillRect(x, y + h - 2, w, 1);
+      if (size > 1) { // GPU sled: a vented grille with two fans
+        ctx.fillStyle = SP.shade(col, -0.45);
+        for (let k = 0; k < w - 8; k += 2) ctx.fillRect(x + 2 + k, y + 6, 1, h - 9);
+        const spin = Math.floor(time * (job ? 12 : 3)) % 2;
+        for (const fx of [x + 3, x + w - 9]) { ctx.fillStyle = '#10121a'; ctx.fillRect(fx, y + 5, 5, 5); ctx.fillStyle = SP.shade(col, 0.2); ctx.fillRect(fx + 2, y + 5 + spin * 2, 1, 1 + (1 - spin) * 2); ctx.fillRect(fx + 1 + spin * 2, y + 7, 1 + (1 - spin) * 2, 1); }
+      }
       // activity bar
       const bx = x + 2, bw = w - 8;
       ctx.fillStyle = '#10121a'; ctx.fillRect(bx, y + 2, bw, 2);
@@ -766,17 +773,18 @@
       const lc = state === 'run' ? ((Math.floor(time * 8 + i * 3) % 4) ? '#3cff8a' : '#13803f') : bc;
       ctx.fillStyle = lc; ctx.fillRect(x + w - 4, y + 2, 2, 2);
       glows.push([x + w - 3, y + 3, lc, 7]);
-      if (first < 0) first = i; last = i;
+      if (u.grp) { const L = links[u.grp] || (links[u.grp] = { first: i, last: i, bays: [] }); L.last = i; L.bays.push(i); }
     });
-    // cluster link: a glowing cable down the side joining the units
-    if (rack.cluster && first >= 0) {
-      const b0 = sp.bays[first], b1 = sp.bays[last];
-      const x = pos.x + 1 + b0[0] - 1, y0 = pos.y + 1 + b0[1] + 2, y1 = pos.y + 1 + b1[1] + 3;
-      ctx.fillStyle = '#5ee6c8'; ctx.fillRect(x, y0, 1, y1 - y0 + 1);
-      for (let i = first; i <= last; i++) if (rack.bays[i]) { ctx.fillRect(x, pos.y + 1 + sp.bays[i][1] + 2, 2, 1); }
-      const py = y0 + ((Math.floor(time * 30)) % Math.max(1, y1 - y0 + 1));
+    // cluster links: a glowing cable per cluster joining its units (A and B on the left, C and D on the right)
+    for (const g in links) {
+      const L = links[g], col = G.GROUP_COLS[g], b0 = sp.bays[L.first], b1 = sp.bays[L.last];
+      const left = g <= 2, x = pos.x + 1 + (left ? b0[0] - g : b0[0] + b0[2] + (g - 3));
+      const y0 = pos.y + 1 + b0[1] + 2, y1 = pos.y + 1 + b1[1] + 3;
+      ctx.fillStyle = col; ctx.fillRect(x, y0, 1, y1 - y0 + 1);
+      for (const i of L.bays) ctx.fillRect(left ? x : x - 1, pos.y + 1 + sp.bays[i][1] + 2, 2, 1);
+      const py = y0 + ((Math.floor(time * 30) + g * 5) % Math.max(1, y1 - y0 + 1));
       ctx.fillStyle = '#ffffff'; ctx.fillRect(x, py, 1, 2);
-      glows.push([x, (y0 + y1) / 2, '#5ee6c8', 22]);
+      glows.push([x, (y0 + y1) / 2, col, 18]);
     }
   }
 

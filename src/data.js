@@ -181,6 +181,8 @@
     { id: 'pod', name: 'GPU Pod', w: 2, h: 1, price: 4e6, base: 200, slots: { cpu: 4, gpu: 10, ram: 12, ssd: 4, cool: 8, psu: 6 }, unlock: 9, color: '#e1c6ff' },
     { id: 'mega', name: 'Mega Rack', w: 2, h: 1, price: 3e7, base: 40, slots: { cpu: 0, gpu: 0, ram: 0, ssd: 0, cool: 0, psu: 0 }, bays: 16, unlock: 13, color: '#2c3242' },
     { id: 'unit', name: 'Server Unit (1U)', w: 0, h: 0, price: 6000, base: 15, slots: { cpu: 2, gpu: 1, ram: 4, ssd: 2, cool: 1, psu: 1 }, unlock: 5, color: '#ffd166', inRack: true },
+    // a double-height GPU sled: takes two bays, starting on bay 1, 3, 5 or 7, so GPUs and CPUs share one rack
+    { id: 'gpuunit', name: 'GPU Unit (2U)', w: 0, h: 0, price: 22000, base: 30, slots: { cpu: 1, gpu: 4, ram: 4, ssd: 1, cool: 3, psu: 2 }, unlock: 5, color: '#9b7bff', inRack: true, size: 2 },
   ];
   G.chassisById = Object.fromEntries(G.CHASSIS.map((c) => [c.id, c]));
   // colours the player can paint machines, racks and server units
