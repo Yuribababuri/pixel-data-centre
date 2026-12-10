@@ -237,7 +237,8 @@
       // SQ: the head, hair and hats are drawn one pixel narrower on each side, so heads sit in proportion
       // with the body (the old chibi heads were much wider than the shoulders)
       let SQ = false;
-      const sq = (x) => (x <= 12 ? x + 1 : x - 1);
+      const HK = 0.8; // heads are 80% as wide as they are drawn, so they read narrow and tall, not round
+      const sq = (x) => (x <= 12 ? Math.round(12 - (12 - x) * HK) : Math.round(13 + (x - 13) * HK));
       const px = (x, y, col) => { if (!col) return; if (SQ) x = sq(x); c.fillStyle = col; c.fillRect(x, y, 1, 1); };
       const R = (x, y, w, h, col) => {
         if (!col || w <= 0 || h <= 0) return;
@@ -460,8 +461,8 @@
 
       // ---------------- head
       SQ = true;
-      const jawN = gender === 1 ? 3.2 : gender === 0 ? 2.2 : 2.6;
-      blob(CX, hTop + 8, 8, 8, skin, 2.9, hTop, hTop + 7);
+      const jawN = gender === 1 ? 2.6 : gender === 0 ? 1.7 : 2.1;
+      blob(CX, hTop + 8, 8, 8, skin, 3.4, hTop, hTop + 7);
       blob(CX, hTop + 7.5, 8, 8, skin, jawN, hTop + 8, hTop + 15);
       span(hTop + 15, 8, 17, skinD); // soft chin shadow
       if (side) { blob(CX, hTop + 8, 8, 8, skin, 2.9, hTop, hTop + 7); }
