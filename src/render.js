@@ -830,6 +830,17 @@
     if (ui.gtarget && !p.carry) bracket(ui.gtarget.x * T + 2, ui.gtarget.y * T + 2, T - 4, T - 4, ui.gtarget.act === 'look' ? '#ffffff88' : '#7dff9b', time);
     if (p.carry && ui.ghost) {
       const g = ui.ghost;
+      if (g.fine) { // faint half-tile grid around the spot, so you can see where it will snap
+        const H2 = T / 2, cx = Math.floor(g.x * 2), cy = Math.floor(g.y * 2);
+        for (let j = -3; j <= g.h * 2 + 3; j++) for (let i = -3; i <= g.w * 2 + 3; i++) {
+          const gx = (cx + i) * H2, gy = (cy + j) * H2, tt = G.world.tile(w, gx / T, gy / T);
+          if (tt !== G.TILES.FLOOR && tt !== G.TILES.GRASS) continue;
+          const a = 0.45 - 0.09 * Math.max(0, -i, i - g.w * 2, -j, j - g.h * 2);
+          if (a <= 0) continue;
+          ctx.fillStyle = `rgba(255,255,255,${a.toFixed(2)})`;
+          ctx.fillRect(Math.round(gx - cam.x) - 1, Math.round(gy - cam.y) - 1, 2, 2);
+        }
+      }
       ctx.fillStyle = g.ok ? 'rgba(60,255,138,0.25)' : 'rgba(255,59,59,0.25)';
       ctx.fillRect(g.x * T - cam.x, g.y * T - cam.y, g.w * T, g.h * T);
       bracket(g.x * T, g.y * T, g.w * T, g.h * T, g.ok ? '#3cff8a' : '#ff3b3b', time);

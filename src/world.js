@@ -267,6 +267,7 @@
       return w;
     },
     tile(w, x, y) {
+      x = Math.floor(x); y = Math.floor(y);
       if (x >= 0 && y >= 0 && x < w.W && y < w.H) return w.tiles[y * w.W + x];
       const S = w.site;
       if (x <= -S.l || y <= -S.t || x >= w.W + S.r - 1 || y >= w.H + S.b - 1) return x < -S.l || y < -S.t || x > w.W + S.r - 1 || y > w.H + S.b - 1 ? VOID : WALL; // fence
@@ -283,30 +284,35 @@
     },
     inYard: (w, x, y) => !(x >= 0 && y >= 0 && x < w.W && y < w.H) && x > -w.site.l && y > -w.site.t && x < w.W + w.site.r - 1 && y < w.H + w.site.b - 1,
     shedAt(w, x, y) { for (const sh of (w.out && w.out.sheds) || []) if (x >= sh.x && y >= sh.y && x < sh.x + sh.w && y < sh.y + sh.h) return sh; return null; },
-    room(w, x, y) { return x < 0 || y < 0 || x >= w.W || y >= w.H ? null : w.rooms[w.roomOf[y * w.W + x]] || null; },
+    room(w, x, y) { x = Math.floor(x); y = Math.floor(y); return x < 0 || y < 0 || x >= w.W || y >= w.H ? null : w.rooms[w.roomOf[y * w.W + x]] || null; },
     // what object (machine or furniture) covers tile x,y
-    objectAt(s, x, y, ignore) {
+    // what object (machine or furniture) overlaps the box at x,y (a tile by default). Objects can sit on
+    // half tiles, so one tile can touch two of them: the first one found wins.
+    objectAt(s, x, y, ignore, bw = 1, bh = 1) {
       for (const m of s.machines) {
-        if (m.carried || m === ignore) continue;
+        if (m.carried || m === ignore || m.x == null) continue;
         const c = G.chassisById[m.type];
-        if (x >= m.x && x < m.x + c.w && y >= m.y && y < m.y + c.h) return { t: 'm', o: m };
+        if (x < m.x + c.w && x + bw > m.x && y < m.y + c.h && y + bh > m.y) return { t: 'm', o: m };
       }
       for (const d of s.decor) {
-        if (d === ignore || d.carried) continue;
+        if (d === ignore || d.carried || d.x == null) continue;
         const D = G.DECOR[d.kind];
-        if (x >= d.x && x < d.x + D.w && y >= d.y && y < d.y + D.h) return { t: 'd', o: d };
+        if (x < d.x + D.w && x + bw > d.x && y < d.y + D.h && y + bh > d.y) return { t: 'd', o: d };
       }
       return null;
     },
+    // what object covers an exact point (in tiles, fractions allowed)
+    objectAtPt(s, fx, fy) { return G.world.objectAt(s, fx, fy, null, 1e-6, 1e-6); },
     canPlace(s, fw, fh, x, y, ignore) {
       const w = G.world.get(s);
       const D = ignore && ignore.kind ? G.DECOR[ignore.kind] : null;
-      for (let yy = y; yy < y + fh; yy++) for (let xx = x; xx < x + fw; xx++) {
+      if (G.world.objectAt(s, x, y, ignore, fw, fh)) return false;
+      // every tile the footprint touches (positions can be on half tiles)
+      for (let yy = Math.floor(y); yy < Math.ceil(y + fh - 1e-6); yy++) for (let xx = Math.floor(x); xx < Math.ceil(x + fw - 1e-6); xx++) {
         const t = G.world.tile(w, xx, yy);
         // machines go indoors (house or shed); furniture can also go out on the lawn; garden things stay outside
         if (D && D.outdoor ? t !== GRASS : D && !D.indoor ? t !== FLOOR && t !== GRASS : t !== FLOOR) return false;
         if (t === GRASS && G.garden && G.garden.blocksPlacing(s, w, xx, yy)) return false;
-        if (G.world.objectAt(s, xx, yy, ignore)) return false;
         // keep doorways clear
         for (const d of w.doors) if (Math.abs(d.x - xx) + Math.abs(d.y - yy) <= 1) return false;
         if (w.frontDoor && Math.abs(w.frontDoor.x - xx) <= 1 && Math.abs(w.frontDoor.y - yy) <= 1) return false;
@@ -336,7 +342,7 @@
       const tx = Math.floor(px / T), ty = Math.floor(py / T);
       const t = G.world.tile(w, tx, ty);
       if (t === WALL || t === VOID) return true;
-      return !!G.world.objectAt(s, tx, ty);
+      return !!G.world.objectAtPt(s, px / T, py / T);
     },
   };
 })(window.G);

@@ -75,7 +75,9 @@
     }
     // what is in front of us
     const f = frontTile(p);
-    ui.target = p.carry ? null : G.world.objectAt(s, f.x, f.y);
+    // aim at what's just in front of your feet (objects can sit on half tiles)
+    const dd = DIRS[p.dir], ax = p.x / T + dd[0] * 0.6, ay = (p.y - 4) / T + dd[1] * 0.6;
+    ui.target = p.carry ? null : G.world.objectAt(s, ax - 0.25, ay - 0.25, null, 0.5, 0.5) || G.world.objectAt(s, f.x, f.y);
     ui.gtarget = !p.carry && !ui.target && G.garden ? G.garden.targetAt(s, f.x, f.y) : null;
     if (G.garden) G.garden.mowUnder(s);
     if (p.carry && p.carry.t === 'shed') {
@@ -90,14 +92,17 @@
       const o = carriedObj(s);
       if (!o) { p.carry = null; ui.ghost = null; return; }
       const z = size(p.carry.t, o);
-      let x = f.x, y = f.y;
-      if (p.dir === 'down' || p.dir === 'up') x -= Math.floor((z.w - 1) / 2);
-      if (p.dir === 'up') y -= z.h - 1;
-      if (p.dir === 'left') x -= z.w - 1;
-      if (p.dir === 'left' || p.dir === 'right') y -= Math.floor((z.h - 1) / 2);
-      const st = P.standTile(p);
-      const hitsMe = st.x >= x && st.x < x + z.w && st.y >= y && st.y < y + z.h;
-      ui.ghost = { x, y, w: z.w, h: z.h, ok: !hitsMe && G.world.canPlace(s, z.w, z.h, x, y, o) };
+      // placement snaps to a half-tile grid, just in front of your feet
+      const sx = p.x / T, sy = (p.y - 4) / T, gap = 0.3;
+      const hr = (v) => Math.round(v * 2) / 2, hf = (v) => Math.floor(v * 2) / 2, hc = (v) => Math.ceil(v * 2) / 2;
+      let x, y;
+      if (p.dir === 'down') { x = hr(sx - z.w / 2); y = hc(sy + gap); }
+      else if (p.dir === 'up') { x = hr(sx - z.w / 2); y = hf(sy - gap) - z.h; }
+      else if (p.dir === 'right') { x = hc(sx + gap); y = hr(sy - z.h / 2); }
+      else { x = hf(sx - gap) - z.w; y = hr(sy - z.h / 2); }
+      const fx0 = (p.x - HW) / T, fx1 = (p.x + HW) / T, fy0 = (p.y - 6) / T, fy1 = (p.y - 1) / T;
+      const hitsMe = fx0 < x + z.w && fx1 > x && fy0 < y + z.h && fy1 > y;
+      ui.ghost = { x, y, w: z.w, h: z.h, ok: !hitsMe && G.world.canPlace(s, z.w, z.h, x, y, o), fine: true };
     } else ui.ghost = null;
   };
 

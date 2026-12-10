@@ -66,7 +66,7 @@
   const ui = G.ui;
   cv.addEventListener('pointerdown', (e) => {
     const p = G.render.toWorld(e.clientX, e.clientY);
-    const hit = G.world.objectAt(S, Math.floor(p.x / G.TILE), Math.floor(p.y / G.TILE));
+    const hit = G.world.objectAtPt(S, p.x / G.TILE, p.y / G.TILE);
     if (hit && hit.t === 'm') { ui.selected = hit.o.id; ui.picker = null; }
     else { ui.selected = null; ui.picker = null; }
     ui.inspDirty = true;
