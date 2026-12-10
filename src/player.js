@@ -92,9 +92,9 @@
       const o = carriedObj(s);
       if (!o) { p.carry = null; ui.ghost = null; return; }
       const z = size(p.carry.t, o);
-      // placement snaps to a half-tile grid, just in front of your feet
-      const sx = p.x / T, sy = (p.y - 4) / T, gap = 0.3;
-      const hr = (v) => Math.round(v * 2) / 2, hf = (v) => Math.floor(v * 2) / 2, hc = (v) => Math.ceil(v * 2) / 2;
+      // placement snaps to a quarter-tile grid (G.SNAP steps per tile), just in front of your feet
+      const sx = p.x / T, sy = (p.y - 4) / T, gap = 0.3, N = G.SNAP;
+      const hr = (v) => Math.round(v * N) / N, hf = (v) => Math.floor(v * N + 1e-6) / N, hc = (v) => Math.ceil(v * N - 1e-6) / N;
       let x, y;
       if (p.dir === 'down') { x = hr(sx - z.w / 2); y = hc(sy + gap); }
       else if (p.dir === 'up') { x = hr(sx - z.w / 2); y = hf(sy - gap) - z.h; }

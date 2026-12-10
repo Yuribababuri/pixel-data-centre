@@ -4,6 +4,7 @@
 // only furniture positions are saved because the player can move furniture around.
 (function (G) {
   const T = (G.TILE = 32);
+  G.SNAP = 4; // machines and furniture snap to quarter tiles
   const VOID = 0, WALL = 1, FLOOR = 2, DOOR = 3, GRASS = 4;
   G.TILES = { VOID, WALL, FLOOR, DOOR, GRASS };
   const YM = (G.YARD = 8); // the garden reaches this many tiles out from the building on every side (fence on the edge)

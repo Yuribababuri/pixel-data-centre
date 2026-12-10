@@ -25,7 +25,7 @@ F11 toggles fullscreen and F12 opens dev tools in the desktop app.
   around your building. Every building is randomly generated with enterable rooms: kitchens, bedrooms and
   garages in houses; loading bays and break rooms in warehouses; server halls, cooling plants and control
   rooms in data centres. Furniture can be picked up and moved too. Machines and furniture snap to a
-  half-tile grid (faint dots show it while you carry something), so you can line PCs up neatly or pack them in.
+  quarter-tile grid (faint dots show it while you carry something), so you can line PCs up neatly or pack them in.
 - **Racks:** Server Racks (8 bays) and Mega Racks (16 bays) are empty frames. Buy 1U Server Units from a
   rack's panel and slot them in; each unit has its own parts and a live activity bar on the rack. Link a
   rack's units into a cluster to work on one job together (speed, RAM and storage add up), or pull units
