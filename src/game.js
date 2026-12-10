@@ -133,6 +133,7 @@
     st.cool *= G.heat ? G.heat.factor(st.roomT) : 1;
     st.status = 'ok';
     if (m.carried || (parent && parent.carried)) st.status = 'Being carried';
+    else if (ch.store) { if (!st.count.ssd) st.status = 'Needs storage'; else if (!st.count.psu) st.status = 'Needs a PSU'; else if (st.power > st.watts) st.status = 'PSU overloaded'; }
     else if (!st.count.cpu) st.status = 'Needs a CPU';
     else if (!st.count.ram) st.status = 'Needs RAM';
     else if (!st.count.ssd) st.status = 'Needs storage';
@@ -151,7 +152,7 @@
     const out = [];
     const byId = new Map(s.machines.map((m) => [m.id, m]));
     for (const m of s.machines) {
-      if (G.isFrame(m)) continue;
+      if (G.isFrame(m) || G.chassisById[m.type].store) continue; // storage units rent out space instead
       if (m.rack && m.grp) {
         const grp = G.groupUnits(s, m, byId);
         if (grp[0] !== m) continue; // only the lead unit stands for the group
@@ -344,6 +345,8 @@
       }
     }
     for (const j of s.queue) if (j.mgr && !mgrById.has(j.mgr)) delete j.mgr;
+    // long-running service contracts claim their workers first
+    if (G.cloud) G.cloud.bind(s, workers, wById);
     // Assign queued jobs to idle workers (fastest suitable first)
     for (const j of s.queue) {
       if (j.state !== 'queued') continue;
@@ -369,12 +372,14 @@
         j.done += G.rateFor(w.st, j.kind) * dt;
         if (j.done >= j.units) {
           const cash = j.reward * payMult;
-          earned += cash;
           w.obj.job = null;
+          // the results upload back to the company, and it pays once they arrive (Cloud tab)
+          if (G.cloud) G.cloud.finishJob(s, j, j.reward);
+          else earned += cash;
           s.rep[j.company] = (s.rep[j.company] || 0) + 1;
           s.fame += (1 + G.companies[j.company].size * 0.5) * M.fame;
           s.stats.jobsDone++;
-          if (!offline) G.events.push({ type: 'cash', machine: w.id, amount: cash });
+          if (!offline && !G.cloud) G.events.push({ type: 'cash', machine: w.id, amount: cash });
           continue;
         }
       }
@@ -389,6 +394,7 @@
       keep.push(j);
     }
     s.queue = keep;
+    if (G.cloud) earned += G.cloud.tick(s, dt, { M, offline, payMult, stats, wById, best: () => fleetBest(s, M) });
 
     // Electricity: idle machines still sip 30% power
     let watts = 0;
@@ -690,6 +696,7 @@
       }
       if (!s.spareUnits) s.spareUnits = [];
       if (G.pets) G.pets.ensure(s);
+      if (G.cloud) G.cloud.ensure(s);
       if (!saved.outdoor) s.outdoor = null;
       if (!saved.garden) s.garden = null;
       if (G.garden) G.garden.ensure(s);

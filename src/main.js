@@ -12,6 +12,7 @@
   if (!S) S = G.newState();
   G.prefs.apply(S);
   G.pets.ensure(S);
+  G.cloud.ensure(S);
   G.state = () => S;
   document.body.classList.add('playing');
 
@@ -147,6 +148,7 @@
       if (ev.type === 'cash') { const nb = G.audio.near(S, (byId.get(ev.machine) && byId.get(ev.machine).rack) ? byId.get(byId.get(ev.machine).rack) : byId.get(ev.machine)); G.audio.sfx('cash', nb); }
       if (ev.type === 'fail') G.audio.sfx('fail');
       if (ev.type === 'cash') { let m = byId.get(ev.machine); if (m && m.rack) m = byId.get(m.rack); if (m && !m.carried) G.render.spawnFloater(m, '+' + G.money(ev.amount, 0), '#7dff9b'); }
+      if (ev.type === 'cloudlost') G.toast(`☁️ ${G.esc(G.companies[ev.company].name)} lost faith after failed jobs and moved their data elsewhere.`, 'bad');
       if (ev.type === 'fail') G.toast(`⏰ Missed a deadline for ${G.esc(G.companies[ev.job.company].name)} (−loyalty)`, 'bad');
       if (ev.type === 'hot') G.toast(`🔥 The ${G.esc(ev.name)} is getting hot (${Math.round(ev.T)}°C) and machines are slowing down. Add a fan or air con from 🛠️ Build → Cooling.`, 'bad');
       if (['contracts', 'build', 'stats'].includes(ui.tab)) ui.dirty = true;

@@ -58,6 +58,13 @@ F11 toggles fullscreen and F12 opens dev tools in the desktop app.
   rack) and each cluster works on one job together (speed, RAM and storage add up); solo units take their
   own jobs. Pull units out to the shelf and move them between racks. Racks, units and machines can be
   painted any colour.
+- **Cloud (☁️ tab):** **Storage Units (2U)** hold 8 SSDs and slot into racks like GPU units. Rent their space
+  to companies: storage deals never expire and pay every second, until a company's loyalty drops too low
+  (failed jobs cost loyalty, and so does running out of room). Your storage customers then offer **service
+  contracts** (AI APIs, game servers, websites, streaming...) that take over a worker or cluster fast enough
+  and pay for as long as you keep them. Your **internet line** sets the bandwidth: services share it, and every
+  finished job now uploads its results to the company before it pays. Upgrade the line in the Cloud tab, and
+  research Network Tuning and Peering Deals.
 - **Machines:** Mini PC, Tower PC, Workstation and GPU Pod. Each has slots for
   CPU, GPU, RAM, storage, coolers and PSUs. Parts can be swapped at any time, and CPU/GPU/RAM can be
   overclocked (OC0 to OC5) for more speed at the cost of power and heat. Too much heat throttles the
@@ -156,6 +163,7 @@ F11 toggles fullscreen and F12 opens dev tools in the desktop app.
 | `src/ui.js` | Side panel tabs, machine inspector, toasts and dialogs |
 | `src/mouse.js` | Mouse controls: click, right-click menu and dragging things |
 | `src/pets.js` | Cats: breeds, shop, behaviour, sprites and the Pets tab |
+| `src/cloud.js` | Storage units, cloud storage and service contracts, the internet line and job uploads |
 | `src/update.js` | Version number and the update screens (the work happens in `electron/live.js` and `electron/main.js`) |
 | `src/menu.js` | Start menu, save slots list, settings and the live data-centre scene behind it |
 | `src/main.js` | Boot, main loop and mouse input |

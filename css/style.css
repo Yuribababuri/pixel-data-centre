@@ -33,7 +33,7 @@ p { margin: 6px 0; line-height: 1.5; }
 #cv { image-rendering: pixelated; image-rendering: crisp-edges; display: block; }
 
 #side { width: 400px; display: flex; flex-direction: column; background: var(--panel); border-left: 4px solid var(--deep); }
-#tabs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; padding: 6px; background: var(--deep2); }
+#tabs { display: grid; grid-template-columns: repeat(6, 1fr); gap: 3px; padding: 6px; background: var(--deep2); }
 .tab { background: var(--panel2); color: var(--dim); border: 0; border-bottom: 3px solid var(--deep); padding: 6px 2px; font-size: 7px; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 4px; border-radius: 3px; }
 .tab .ti { font-size: 15px; }
 .tab:hover { color: var(--text); background: var(--line); }

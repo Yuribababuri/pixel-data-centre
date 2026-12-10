@@ -183,6 +183,8 @@
     { id: 'unit', name: 'Server Unit (1U)', w: 0, h: 0, price: 6000, base: 15, slots: { cpu: 2, gpu: 1, ram: 4, ssd: 2, cool: 1, psu: 1 }, unlock: 5, color: '#ffd166', inRack: true },
     // a double-height GPU sled: takes two bays, starting on bay 1, 3, 5 or 7, so GPUs and CPUs share one rack
     { id: 'gpuunit', name: 'GPU Unit (2U)', w: 0, h: 0, price: 22000, base: 30, slots: { cpu: 1, gpu: 4, ram: 4, ssd: 1, cool: 3, psu: 2 }, unlock: 5, color: '#9b7bff', inRack: true, size: 2 },
+    // cloud storage: no compute, just a shelf of SSDs you rent out to companies (Cloud tab)
+    { id: 'storunit', name: 'Storage Unit (2U)', w: 0, h: 0, price: 18000, base: 20, slots: { cpu: 0, gpu: 0, ram: 1, ssd: 8, cool: 1, psu: 1 }, unlock: 5, color: '#5ee6c8', inRack: true, size: 2, store: true },
   ];
   G.chassisById = Object.fromEntries(G.CHASSIS.map((c) => [c.id, c]));
   // colours the player can paint machines, racks and server units
@@ -256,6 +258,8 @@
     ['gpuopt', 'CUDA-ish Kernels', '+5% GPU compute', 20, 1500, 2.3, 0.05],
     ['scheduler', 'Smart Scheduler', '+3% compute for mixed jobs', 15, 1200, 2.3, 0.03],
     ['offline', 'Night Watch Crew', '+5% offline earnings (base 50%)', 10, 1000, 2.5, 0.05],
+    ['netopt', 'Network Tuning', '+10% internet bandwidth', 20, 2000, 2.3, 0.1],
+    ['peering', 'Peering Deals', '+5% pay from cloud storage and services', 20, 3000, 2.3, 0.05],
   ];
   G.research = RESEARCH.map(([id, name, desc, max, cost, growth, eff]) => ({ id, name, desc, max, cost, growth, eff }));
   G.researchById = Object.fromEntries(G.research.map((r) => [r.id, r]));
