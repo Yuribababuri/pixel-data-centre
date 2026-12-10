@@ -67,7 +67,9 @@ F11 toggles fullscreen and F12 opens dev tools in the desktop app.
 - **Jobs (📋 tab):** **Short-term jobs** are one-off work with a deadline; your sales intern and manager PCs
   take these on by themselves. **Long-term contracts** (AI APIs, game servers, websites, streaming...) must be
   picked by you. Each one takes over a machine or cluster that meets its specs and pays every second with no
-  end date. If no machine meets its specs for 2 minutes, it fails and costs loyalty. Storage customers offer
+  end date. Their users (and pay) grow over time and peak in the evening: each running contract shows
+  load bars (CPU/GPU, RAM, disk, internet) and how long until it outgrows its machine. An overloaded machine
+  pays less and costs loyalty; if no machine meets its specs for 2 minutes, the contract fails. Storage customers offer
   better-paying ones.
 - **Part specs:** CPUs have real cores, threads and clock speeds, GPUs have shader cores, clocks and VRAM, and
   SSDs have read speeds. More cores and higher clocks mean more compute, more VRAM speeds up GPU jobs, and fast

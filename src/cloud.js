@@ -175,13 +175,33 @@
 
   // ---------------------------------------------------------------- every tick (from G.tick)
   // bind services to idle workers that are fast enough (the slowest one that fits, keeping big machines free)
-  C.meets = (st, sv) => st.status === 'ok' && G.rateFor(st, sv.kind) >= sv.need && st.gb >= (sv.minGb || 0) && st.tb >= (sv.minTb || 0);
+  C.meets = (st, sv, slack) => st.status === 'ok' && G.rateFor(st, sv.kind) * (slack || 1) >= sv.need && st.gb >= (sv.minGb || 0) && st.tb >= (sv.minTb || 0);
+  // Contracts grow: their users (and their pay) go up by about half every two hours of running, up to 4x,
+  // and swing ±12% over the day (busiest in the evening). A machine can run up to OVERLOAD of its speed for
+  // a while (paying less and costing loyalty); past that the contract looks for a faster machine.
+  C.GROW = Math.log(1.5) / 7200; C.GROW_MAX = 4; C.OVERLOAD = 1.25;
+  C.cycle = (s) => 1 + 0.12 * Math.sin((((s.gameTime || 0) / 3600 - 14) / 24) * Math.PI * 2);
+  C.demand = function (s, sv, dt) {
+    if (sv.base == null) { sv.base = sv.need; sv.rate0 = sv.rate; sv.mbps0 = sv.mbps; sv.grow = 1; }
+    if (dt && sv.machine) sv.grow = Math.min(C.GROW_MAX, sv.grow * Math.exp(C.GROW * dt));
+    const k = sv.grow * C.cycle(s);
+    sv.need = sv.base * k; sv.mbps = sv.mbps0 * k; sv.rate = sv.rate0 * sv.grow;
+  };
+  // how hard a contract works its machine: compute, RAM and disk as fractions (1 = flat out), and an
+  // estimate of the seconds until its compute outgrows the machine at the evening peak
+  C.util = function (s, sv, st) {
+    if (!st) return null;
+    const r = G.rateFor(st, sv.kind) || 1e-9;
+    const cpu = sv.need / r, peak = (sv.base * sv.grow * 1.12) / r;
+    const eta = peak >= 1 ? 0 : sv.base * C.GROW_MAX * 1.12 <= r ? Infinity : Math.log(1 / peak) / C.GROW;
+    return { cpu, ram: sv.minGb ? sv.minGb / Math.max(1e-9, st.gb) : 0, disk: sv.minTb ? sv.minTb / Math.max(1e-9, st.tb) : 0, eta };
+  };
   C.bind = function (s, workers, wById) {
     const c = C.ensure(s);
     for (const sv of c.services) {
       if (sv.machine) {
         const w = wById.get(sv.machine);
-        if (w && w.obj.job === sv.id && C.meets(w.st, sv)) continue;
+        if (w && w.obj.job === sv.id && C.meets(w.st, sv, C.OVERLOAD)) continue;
         if (w && w.obj.job === sv.id) w.obj.job = null;
         sv.machine = null;
       }
@@ -219,14 +239,20 @@
       else x.bad += dt;
     }
     // services: pay while running, slowed down when they ask for more bandwidth than you have
+    for (const sv of c.services) {
+      C.demand(s, sv, dt);
+      const w = sv.machine && wById && wById.get(sv.machine);
+      sv.load = w ? sv.need / Math.max(1e-9, G.rateFor(w.st, sv.kind)) : 0;
+    }
     const bw = C.bandwidth(s);
     const running = c.services.filter((sv) => sv.machine);
     const demand = running.reduce((a, sv) => a + sv.mbps, 0);
     const share = demand > bw ? bw / demand : 1;
     c.throttle = share;
     for (const sv of [...c.services]) {
-      sv.state = sv.machine ? (share < 1 ? 'slow' : 'running') : 'waiting';
-      if (sv.machine) { const cash = sv.rate * share * pm * dt; earned += cash; sv.earned += cash; sv.down = 0; if (share > 0.5) sv.good += dt; else sv.bad += dt * 0.5; }
+      const over = sv.machine && sv.load > 1;
+      sv.state = sv.machine ? (over ? 'over' : share < 1 ? 'slow' : 'running') : 'waiting';
+      if (sv.machine) { const sp = share * (over ? 1 / sv.load : 1), cash = sv.rate * sp * pm * dt; earned += cash; sv.earned += cash; sv.down = 0; if (over) sv.bad += dt * 0.5; else if (share > 0.5) sv.good += dt; else sv.bad += dt * 0.5; }
       else {
         sv.bad += dt; sv.down = (sv.down || 0) + dt;
         // nothing has met its specs for too long: the contract fails

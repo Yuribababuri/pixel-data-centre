@@ -78,7 +78,8 @@ textarea { height: 120px; font-size: 10px; word-break: break-all; }
 .k-cpu { background: var(--blue); } .k-gpu { background: #b78cff; } .k-mix { background: var(--orange); }
 .bar { height: 8px; background: var(--deep); border: 2px solid var(--deep); margin: 4px 0; border-radius: 2px; overflow: hidden; }
 .bar i { display: block; height: 100%; background: repeating-linear-gradient(90deg, #7dff9b 0 6px, #5ee6c8 6px 8px); transition: width 0.1s linear; }
-.bar.cool i { background: var(--blue); } .bar.red i { background: var(--red); }
+.bar.cool i { background: var(--blue); } .bar.red i { background: var(--red); } .bar.warn i { background: repeating-linear-gradient(90deg, #ffd166 0 6px, #ff9f43 6px 8px); }
+.ubar { display: grid; grid-template-columns: 74px 1fr 44px; gap: 6px; align-items: center; } .ubar .bar { margin: 2px 0; }
 .bar.big { height: 14px; }
 .grid2 { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 6px 0; }
 .grid2 b { text-align: right; }

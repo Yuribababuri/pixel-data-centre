@@ -233,14 +233,27 @@
     const workers = G._workers || [];
     const canRun = (x) => workers.some((w) => !C.isStore(w.obj) && C.meets(w.st, x));
     const byId = new Map(S.machines.map((m) => [m.id, m]));
-    let h = `<h3>📜 Long-term contracts (${c.services.length})</h3><div class="dim small">You pick these yourself; the sales intern never does. Each one takes over a machine (or cluster) that meets its specs and pays every second, with no end date. If no machine meets the specs for ${Math.round(C.FAIL_AFTER / 60)} minutes, the contract fails (−loyalty).</div>`;
+    const wSt = new Map(workers.map((w) => [w.id, w.st]));
+    // utilisation: how much of its machine a contract uses, so you can see when to upgrade
+    const ubar = (label, f, txt) => { const pct = Math.round(f * 100), cls = f > 1 ? 'red' : f > 0.85 ? 'warn' : ''; return `<div class="ubar small"><span class="dim">${label}</span><div class="bar ${cls}"><i style="width:${Math.min(100, pct)}%"></i></div><span class="${f > 1 ? 'bad' : f > 0.85 ? 'warn' : 'dim'}">${pct}%</span></div>`; };
+    const usage = (sv, m) => {
+      const u = m && C.util(S, sv, wSt.get(m.id));
+      if (!u) return '';
+      const net = C.bandwidth(S) > 0 ? sv.mbps / C.bandwidth(S) : 0;
+      let h2 = ubar(sv.kind === 'g' ? 'GPU load' : sv.kind === 'c' ? 'CPU load' : 'Load', u.cpu) + (u.ram ? ubar('RAM', u.ram) : '') + (u.disk ? ubar('Disk', u.disk) : '') + ubar('Internet', net);
+      const grow = `<span class="dim">Users ×${G.fmt(sv.grow || 1)}${(sv.grow || 1) < C.GROW_MAX ? ' and growing' : ' (full size)'}</span>`;
+      const when = u.eta === 0 ? '<span class="bad">Too slow at the evening peak: upgrade now</span>' : u.eta === Infinity ? '<span class="good">This machine can handle it at full size</span>' : `<span class="${u.eta < 3600 ? 'warn' : 'dim'}">Upgrade needed in about ${G.dur(u.eta)}</span>`;
+      return h2 + `<div class="row small">${grow}<span class="grow"></span>${when}</div>`;
+    };
+    let h = `<h3>📜 Long-term contracts (${c.services.length})</h3><div class="dim small">You pick these yourself; the sales intern never does. Each one takes over a machine (or cluster) that meets its specs and pays every second, with no end date. Their users (and pay) grow over time and peak in the evening, so watch the load bars and upgrade before a contract outgrows its machine. If no machine meets the specs for ${Math.round(C.FAIL_AFTER / 60)} minutes, the contract fails (−loyalty).</div>`;
     for (const sv of c.services) {
       const m = sv.machine && byId.get(sv.machine), where = m ? (m.rack ? `${G.chassisById[m.type].name}${m.grp ? ' · cluster ' + G.GROUP_NAMES[m.grp] : ''}` : G.chassisById[m.type].name) : '';
       const left = Math.max(0, C.FAIL_AFTER - (sv.down || 0));
       h += `<div class="job"><div class="row">${kindTag(sv.kind)}<b>${G.esc(sv.name)}</b>${sv.special ? ' <span class="small">⭐</span>' : ''}<span class="grow"></span><span class="good">${perMin(sv.rate)}</span></div>
         <div class="row small"><span>${coName(sv.company)}</span><span class="grow"></span>${loyal(sv.company)}</div>
         <div class="small dim">Needs ${specs(sv)} · earned ${G.money(sv.earned, 0)}</div>
-        <div class="row small">${sv.state === 'waiting' ? `<span class="bad">⚠ No free machine meets the specs: fails in ${G.dur(left)}</span>` : sv.state === 'slow' ? `<span class="warn">● Running on ${G.esc(where)}, slowed by bandwidth</span>` : `<span class="good">● Running on ${G.esc(where)}</span>`}<span class="grow"></span>${btn('cendsvc', 'End', `data-id="${sv.id}"`, 'tiny ghost')}</div></div>`;
+        ${usage(sv, m)}
+        <div class="row small">${sv.state === 'waiting' ? `<span class="bad">⚠ No free machine meets the specs: fails in ${G.dur(left)}</span>` : sv.state === 'over' ? `<span class="bad">● Overloading ${G.esc(where)}: paying less and losing loyalty. Upgrade it or end the contract.</span>` : sv.state === 'slow' ? `<span class="warn">● Running on ${G.esc(where)}, slowed by bandwidth</span>` : `<span class="good">● Running on ${G.esc(where)}</span>`}<span class="grow"></span>${btn('cendsvc', 'End', `data-id="${sv.id}"`, 'tiny ghost')}</div></div>`;
     }
     for (const o of c.svcOffers) {
       const ok = canRun(o);
