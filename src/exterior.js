@@ -661,7 +661,8 @@
     for (let x = E.x0 + 1; x <= E.x1 - 1; x++) if (Math.abs(x - E.door.x) > 1) spots.push(x);
     const left = spots.filter((x) => x < E.door.x), right = spots.filter((x) => x > E.door.x);
     const wallWins = [];
-    for (const side of [left, right]) { if (!side.length) continue; const ord = side[0] < E.door.x ? side.slice().reverse() : side; wallWins.push(ord[0]); if (ord.length > 3 && r() < 0.5) wallWins.push(ord[2]); }
+    // a window every few tiles along the front, so a big house doesn't have bare walls
+    for (const side of [left, right]) { if (!side.length) continue; const ord = side[0] < E.door.x ? side.slice().reverse() : side; for (let k = 0; k < ord.length; k += 3) wallWins.push(ord[k]); }
     const win = (cx, y, ww, hh, shutters, box) => {
       const x = cx - ww / 2;
       F(x - 2, y - 2, ww + 4, hh + 4, trim); F(x, y, ww, hh, '#5a7fa8'); F(x, y, ww, hh / 2, '#8fc6e8'); F(x + 1, y + 1, 3, 3, '#e6f6ff');

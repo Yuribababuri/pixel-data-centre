@@ -139,12 +139,26 @@
             const price = Math.pow(1.85, t) * Math.pow(q, 1.6) * pm;
             const jitter = 0.95 + r() * 0.1;
             switch (cat) {
-              case 'cpu':
+              case 'cpu': {
+                // real-ish specs: compute = cores x clock x work per clock (newer generations do more per clock)
                 p.name = `${brand} ${line}-${model}${G.pick(r, MODEL_SUF)}`;
-                p.compute = 10 * g * q * jitter; p.power = 45 * pw * eff; p.heat = p.power; p.price = 30 * price; break;
-              case 'gpu':
+                p.cores = Math.max(2, 2 * Math.round(Math.pow(1.32, t) * q * (0.9 + r() * 0.2)));
+                p.threads = p.cores * (t >= 2 || q > 1.1 ? 2 : 1);
+                p.ghz = Math.round(Math.min(6.4, (2.6 + 0.09 * t) * (0.9 + q * 0.12) * jitter) * 10) / 10;
+                p.ipc = (10 * g * q * jitter) / (p.cores * p.ghz * (p.threads > p.cores ? 1.25 : 1));
+                p.compute = p.cores * p.ghz * p.ipc * (p.threads > p.cores ? 1.25 : 1);
+                p.power = 45 * pw * eff; p.heat = p.power; p.price = 30 * price; break;
+              }
+              case 'gpu': {
+                // shader cores x boost clock, plus video memory that lets it chew through bigger batches
                 p.name = `${brand} ${line} ${model}${G.pick(r, MODEL_SUF)}`;
-                p.compute = 26 * g * q * jitter; p.power = 110 * pw * eff; p.heat = p.power; p.price = 90 * price; break;
+                p.shaders = Math.max(128, 64 * Math.round(Math.pow(1.42, t) * 6 * q * (0.9 + r() * 0.2)));
+                p.ghz = Math.round(Math.min(3.6, (1.1 + 0.06 * t) * (0.9 + q * 0.1)) * 100) / 100;
+                p.vram = Math.pow(2, 1 + Math.floor(t / 3)) * (q > 1.1 ? 2 : 1);
+                p.ipc = (26 * g * q * jitter) / (p.shaders * p.ghz);
+                p.compute = p.shaders * p.ghz * p.ipc;
+                p.power = 110 * pw * eff; p.heat = p.power; p.price = 90 * price; break;
+              }
               case 'ram': {
                 const gb = Math.pow(2, 2 + Math.floor(t / 2)) * (q > 1.1 ? 2 : 1);
                 p.name = `${brand} ${line} ${gb >= 1024 ? gb / 1024 + 'TB' : gb + 'GB'} DDR${Math.min(9, 3 + Math.floor(t / 5))}-${3200 + t * 400}`;
@@ -153,7 +167,8 @@
               case 'ssd': {
                 const tb = Math.round(0.25 * Math.pow(1.6, t) * q * 100) / 100;
                 p.name = `${brand} ${line} ${tb < 1 ? Math.round(tb * 1000) + 'GB' : G.fmt(tb, 1) + 'TB'}`;
-                p.tb = tb; p.power = 4 * Math.pow(1.12, t) * eff; p.heat = p.power * 0.5; p.price = 15 * price; break;
+                p.tb = tb; p.mbs = Math.round((500 + 260 * t) * q * jitter / 10) * 10; // read speed, MB/s
+                p.power = 4 * Math.pow(1.12, t) * eff; p.heat = p.power * 0.5; p.price = 15 * price; break;
               }
               case 'cool':
                 p.name = `${brand} ${line} ${model}${G.pick(r, ['', 'S', ' Plus', ' Turbo', ' Chromax', ' Silent'])}`;

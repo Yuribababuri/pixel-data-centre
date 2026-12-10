@@ -188,6 +188,9 @@
       if (st && st.cool) heat += w * Math.min(2, st.heat / st.cool);
       total++;
     }
+    // outside, the walls muffle the machines to a faint hum
+    const mf = A.outside(s) ? 0.1 : 1;
+    near *= mf; busyNear *= mf;
     const loud = 1 - Math.exp(-near * 0.6), busyL = 1 - Math.exp(-busyNear * 0.6);
     const hot = near ? heat / near : 0;
     A.mix = { loud, busyL, hot, near };
@@ -213,8 +216,15 @@
   };
 
   // how near a machine is, for job-complete chimes
+  // is the player outside the building? (in the garden of a house, or in the yard round any other building)
+  A.outside = function (s) {
+    const w = G.world.get(s), p = s.player;
+    if (w.cottage) return p.where === 'out';
+    return !G.world.inFootprint(w, Math.floor(p.x / 32), Math.floor((p.y - 4) / 32));
+  };
   A.near = function (s, m) {
     if (!m) return { vol: 0.3, pan: 0 };
+    if (A.outside(s)) return { vol: 0.08, pan: 0 };
     const D = G.chassisById[m.type] || {};
     const dx = (m.x + (D.w || 1) / 2) * 32 - s.player.x, dy = (m.y + (D.h || 1) / 2) * 32 - s.player.y;
     const d = Math.hypot(dx, dy);

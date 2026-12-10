@@ -254,11 +254,9 @@
     const r = G.rng(w.seed ^ 0xc0773), fd = w.frontDoor || { x: w.W >> 1, y: w.H - 1 };
     const xs = [fd.x].concat(w.backDoor ? [w.backDoor.x] : []);
     const lo = Math.min(...xs), hi = Math.max(...xs);
-    let ew = Math.max(7 + Math.floor(r() * 3) * 2, hi - lo + 5); ew = Math.min(ew, w.W);
-    const eh = Math.min(w.H - 1, 5);
-    let x0 = Math.round((lo + hi) / 2 - ew / 2);
-    x0 = Math.max(0, Math.min(w.W - ew, x0));
-    if (x0 > lo - 1) x0 = Math.max(0, lo - 1); if (x0 + ew - 1 < hi + 1) x0 = Math.min(w.W - ew, hi + 1 - ew + 1);
+    // the house outside is as big as it is inside, so the garden is in proportion with it
+    r(); const ew = w.W, eh = w.H;
+    const x0 = 0; void lo; void hi;
     const y0 = w.H - eh;
     const pick = (a) => a[Math.floor(r() * a.length)];
     const style = {

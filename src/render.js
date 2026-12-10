@@ -1001,8 +1001,10 @@
       for (const rm of OUT ? [] : w.rooms) {
         const cx = ((rm.x0 + rm.x1 + 1) / 2) * T - cam.x, cy = ((rm.y0 + rm.y1 + 1) / 2) * T - cam.y;
         const rr = Math.min(rm.x1 - rm.x0, rm.y1 - rm.y0) * 15 + 30;
-        if (cx > -rr && cy > -rr && cx < VW + rr && cy < VH + rr) hole(cx, cy, rr, 0.32 * (1 - roofA * 0.8));
+        if (roofA < 0.95 && cx > -rr && cy > -rr && cx < VW + rr && cy < VH + rr) hole(cx, cy, rr, 0.32 * (1 - roofA));
       }
+      // with the roof on (you're outside), lights inside the building don't shine through it: only its windows glow
+      if (roofA > 0.3) { const X0 = -cam.x, Y0 = -cam.y; for (let i = glows.length - 1; i >= 0; i--) { const [x, y] = glows[i]; if (x >= X0 && y >= Y0 && x < X0 + MW && y < Y0 + MH) glows.splice(i, 1); } }
       // lit windows on the front wall, the porch light and skylights
       const glowCols = new Set();
       const cPic = OUT ? G.EXT.cottage(w, snowy) : null;
@@ -1010,16 +1012,16 @@
       const winList = (OUT ? [] : w.facadeWins || []).concat(w.roof && roofA > 0.05 ? w.roof.wins.map(([x, y, ww, hh]) => [x - G.EXT.PAD, y - G.EXT.PAD, ww, hh]) : []);
       for (const [x, y, ww, hh] of winList) { if (hashN(x, y, 5) > 0.72) continue; const X = x - cam.x, Y = y - cam.y; if (X < -40 || Y < -40 || X > VW + 40 || Y > VH + 40) continue; hole(X + ww / 2, Y + hh / 2, Math.max(ww, hh) + 4, 0.8); const col = Math.floor(x / (T * 2)) + ',' + Math.floor(y / T); if (!glowCols.has(col)) { glowCols.add(col); glows.push([X + ww / 2, Y + hh + 6, '#ffd27a', 24]); } }
       if (w.porch && !cot) glows.push([w.porch[0] - cam.x, w.porch[1] - cam.y, '#ffd27a', 46]);
-      if (w.roof && roofA > 0.05) for (const [x, y, r] of w.roof.lights) { hole(x - G.EXT.PAD - cam.x, y - G.EXT.PAD - cam.y, r + 6, 0.8 * roofA); }
+      if (w.roof && roofA > 0.05) for (const [x, y, r] of w.roof.lights) { hole(x - G.EXT.PAD - cam.x, y - G.EXT.PAD - cam.y, r * 0.6, 0.55 * roofA); }
       for (const sh of (!IN && s.outdoor && s.outdoor.sheds) || []) hole((sh.x + sh.w / 2) * T - cam.x, (sh.y + sh.h / 2) * T - cam.y, sh.w * 14, 0.3);
-      for (const [x, y] of w.sconces || []) { glows.push([x - cam.x, y - cam.y, '#ffd27a', 40]); }
+      for (const [x, y] of OUT ? [] : w.sconces || []) { glows.push([x - cam.x, y - cam.y, '#ffd27a', 40]); } // wall lights are indoors
       for (const [x, y, , r] of glows) hole(x, y, r, 0.85);
       hole(p.x - cam.x, p.y - 14 - cam.y, 50, 0.55);
       ctx.fillStyle = `rgba(255,205,120,${Math.min(0.85, dark * 1.3)})`;
       for (const [x, y, ww, hh] of OUT ? [] : w.facadeWins || []) if (hashN(x, y, 5) <= 0.72) ctx.fillRect(x - cam.x, y - cam.y, ww, hh);
       if (cPic) for (const [x, y, ww, hh] of cPic.wins) if (hashN(x, y, 5) <= 0.8) ctx.fillRect(Math.round(x - cam.x), Math.round(y - cam.y), ww, hh);
       if (w.roof && roofA > 0.05) { ctx.globalAlpha = roofA; for (const [x, y, ww, hh] of w.roof.wins) if (hashN(x - G.EXT.PAD, y - G.EXT.PAD, 5) <= 0.72) ctx.fillRect(x - G.EXT.PAD - cam.x, y - G.EXT.PAD - cam.y, ww, hh); ctx.globalAlpha = 1; }
-      if (w.roof && roofA > 0.05) { ctx.globalAlpha = roofA * Math.min(1, dark * 1.4); for (const [x, y, r] of w.roof.lights) { const X = x - G.EXT.PAD - cam.x, Y = y - G.EXT.PAD - cam.y, g = ctx.createRadialGradient(X, Y, 1, X, Y, r); g.addColorStop(0, 'rgba(255,214,140,0.7)'); g.addColorStop(1, 'rgba(255,214,140,0)'); ctx.fillStyle = g; ctx.fillRect(X - r, Y - r, r * 2, r * 2); } ctx.globalAlpha = 1; }
+      if (w.roof && roofA > 0.05) { ctx.globalAlpha = roofA * Math.min(1, dark * 1.4); for (const [x, y, r0] of w.roof.lights) { const r = r0 * 0.7, X = x - G.EXT.PAD - cam.x, Y = y - G.EXT.PAD - cam.y, g = ctx.createRadialGradient(X, Y, 1, X, Y, r); g.addColorStop(0, 'rgba(255,214,140,0.45)'); g.addColorStop(1, 'rgba(255,214,140,0)'); ctx.fillStyle = g; ctx.fillRect(X - r, Y - r, r * 2, r * 2); } ctx.globalAlpha = 1; }
       ctx.drawImage(light, 0, 0);
       ctx.globalCompositeOperation = 'lighter';
       for (const [x, y, c, r] of glows) { if (r < 20) continue; const g = ctx.createRadialGradient(x, y, 1, x, y, r); g.addColorStop(0, c + (r < 30 ? '26' : '40')); g.addColorStop(1, c + '00'); ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2); }

@@ -109,7 +109,7 @@
     M = M || G.mults(s);
     const ch = G.chassisById[m.type];
     if (ch.bays) return { cpu: 0, gpu: 0, ramB: 0, gb: 0, tb: 0, power: ch.base, heat: 0, cool: 0, watts: 0, count: {}, status: 'Rack frame', throttle: 1, cpuRate: 0, gpuRate: 0, mixRate: 0 };
-    const st = { cpu: 0, gpu: 0, ramB: 0, gb: 0, tb: 0, power: ch.base, heat: 0, cool: 0, watts: 0, count: {} };
+    const st = { cpu: 0, gpu: 0, ramB: 0, gb: 0, tb: 0, power: ch.base, heat: 0, cool: 0, watts: 0, count: {}, cores: 0, threads: 0, shaders: 0, vram: 0, mbs: 0 };
     for (const c of G.CAT_ORDER) {
       st.count[c] = 0;
       for (const inst of m.parts[c]) {
@@ -119,10 +119,10 @@
         st.count[c]++;
         const oc = inst.oc || 0;
         const ocC = 1 + 0.15 * oc, ocP = 1 + 0.2 * oc, ocH = 1 + 0.3 * oc * M.ocHeat;
-        if (c === 'cpu') { st.cpu += p.compute * ocC; st.power += p.power * ocP; st.heat += p.heat * ocH; }
-        else if (c === 'gpu') { st.gpu += p.compute * ocC; st.power += p.power * ocP; st.heat += p.heat * ocH; }
+        if (c === 'cpu') { st.cpu += p.compute * ocC; st.cores += p.cores || 0; st.threads += p.threads || 0; st.power += p.power * ocP; st.heat += p.heat * ocH; }
+        else if (c === 'gpu') { st.gpu += p.compute * ocC; st.shaders += p.shaders || 0; st.vram += p.vram || 0; st.power += p.power * ocP; st.heat += p.heat * ocH; }
         else if (c === 'ram') { st.ramB += p.bonus * (1 + 0.1 * oc) * M.ram; st.gb += p.gb; st.power += p.power * ocP; st.heat += p.heat * ocH; }
-        else if (c === 'ssd') { st.tb += p.tb; st.power += p.power; st.heat += p.heat; }
+        else if (c === 'ssd') { st.tb += p.tb; st.mbs += p.mbs || 0; st.power += p.power; st.heat += p.heat; }
         else if (c === 'cool') { st.cool += p.cooling * M.cool; st.power += p.power; }
         else if (c === 'psu') { st.watts += p.watts; }
       }
@@ -142,7 +142,11 @@
     st.throttle = st.heat <= 0 ? 1 : st.cool <= 0 ? 0.2 : G.clamp(st.cool / st.heat, 0.2, 1);
     const ok = st.status === 'ok' ? 1 : 0;
     st.cpuRate = ok * st.cpu * (1 + st.ramB) * st.throttle * M.compute;
-    st.gpuRate = ok * st.gpu * st.throttle * M.compute * M.gpu;
+    // video memory: every doubling lets the GPUs work on bigger batches, +6% each
+    st.vramB = st.vram > 0 ? 0.06 * Math.log2(1 + st.vram / 2) : 0;
+    st.gpuRate = ok * st.gpu * (1 + st.vramB) * st.throttle * M.compute * M.gpu;
+    // fast disks speed up jobs that read lots of data (the ones that need storage)
+    st.diskB = st.mbs > 0 ? Math.min(0.6, 0.12 * Math.log2(1 + st.mbs / 500)) : 0;
     st.mixRate = ok * (st.cpuRate + st.gpuRate) * M.mixed;
     return st;
   };
@@ -157,8 +161,9 @@
         const grp = G.groupUnits(s, m, byId);
         if (grp[0] !== m) continue; // only the lead unit stands for the group
         const units = grp.map((u) => stats.get(u.id)).filter((st) => st && st.status === 'ok');
-        const st = { status: units.length ? 'ok' : 'No working units', cpuRate: 0, gpuRate: 0, mixRate: 0, gpu: 0, gb: 0, tb: 0, throttle: 1, units: grp.length };
-        for (const u of units) { st.cpuRate += u.cpuRate; st.gpuRate += u.gpuRate; st.mixRate += u.mixRate; st.gpu += u.gpu; st.gb += u.gb; st.tb += u.tb; st.throttle = Math.min(st.throttle, u.throttle); }
+        const st = { status: units.length ? 'ok' : 'No working units', cpuRate: 0, gpuRate: 0, mixRate: 0, gpu: 0, gb: 0, tb: 0, cores: 0, threads: 0, shaders: 0, vram: 0, mbs: 0, throttle: 1, units: grp.length };
+        for (const u of units) { st.cpuRate += u.cpuRate; st.gpuRate += u.gpuRate; st.mixRate += u.mixRate; st.gpu += u.gpu; st.gb += u.gb; st.tb += u.tb; st.cores += u.cores; st.threads += u.threads; st.shaders += u.shaders; st.vram += u.vram; st.mbs += u.mbs; st.throttle = Math.min(st.throttle, u.throttle); }
+        st.diskB = st.mbs > 0 ? Math.min(0.6, 0.12 * Math.log2(1 + st.mbs / 500)) : 0;
         const parent = byId.get(m.rack);
         if (parent && parent.carried) st.status = 'Being carried';
         if (st.status !== 'ok') st.cpuRate = st.gpuRate = st.mixRate = 0;
@@ -369,7 +374,7 @@
       j.deadline -= dt;
       if (j.state === 'running') {
         const w = wById.get(j.machine);
-        j.done += G.rateFor(w.st, j.kind) * dt;
+        j.done += G.rateFor(w.st, j.kind) * (j.minTb > 0 ? 1 + (w.st.diskB || 0) : 1) * dt;
         if (j.done >= j.units) {
           const cash = j.reward * payMult;
           w.obj.job = null;

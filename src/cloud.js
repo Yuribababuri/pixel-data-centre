@@ -3,9 +3,10 @@
 // - Storage Units (2U) slot into racks like GPU units. Their SSDs add up to your cloud capacity.
 // - Storage contracts rent some of that capacity to a company. They never expire: they pay every second
 //   until the company's loyalty drops too low (failed jobs cost loyalty), or you end them.
-// - Companies that store data with you offer service contracts: run their AI API, game servers, website and
-//   so on for as long as you like. A service takes over one worker (or cluster) that's fast enough, and
-//   needs some of your internet bandwidth.
+// - Long-term contracts (Jobs tab): run a company's AI API, game servers, website and so on for as long as
+//   you like. You pick them yourself (they're never auto-accepted). Each takes over one worker (or cluster)
+//   that meets its specs and needs some internet bandwidth. They never run out, but if no machine can meet
+//   the specs for two minutes the contract fails and ends. Storage customers offer better-paying ones.
 // - The internet line (Cloud tab) sets your bandwidth. Services share it, and finished jobs now upload their
 //   results back to the company before they pay, so a faster line also means faster pay.
 (function (G) {
@@ -28,7 +29,8 @@
     m: ['Video streaming CDN', 'Analytics pipeline', 'Live translation service', 'Smart home hub', 'Map tiles server', 'Fraud check API'],
   };
   const PAY = { c: 0.04, g: 0.018, m: 0.024 }; // same as one-off jobs, per unit of compute
-  const LOYALTY_MIN = -3; // below this a company walks away from its storage and services
+  const LOYALTY_MIN = -3;
+  C.FAIL_AFTER = 120; // seconds a contract can go without a machine that meets its specs // below this a company walks away from its storage and services
   const MAX_STORE = 12, MAX_SVC = 16;
 
   C.ensure = function (s) {
@@ -88,12 +90,15 @@
     const rate = tb * rentPerTb(s) * ind.pay * G.SIZES[co.size].pay * (0.85 + Math.random() * 0.3);
     return { id: G.uid(), company: co.id, tb, rate, expires: 240 };
   };
-  // service contracts come from your storage customers, sized to what your fleet can already run
+  // long-term contracts, sized to what your fleet can already run. Storage customers offer the better ones.
   C.makeSvcOffer = function (s, best) {
     const c = C.ensure(s);
-    const custs = c.stores.filter((x) => loyal(s, x.company) && c.svcOffers.filter((o) => o.company === x.company).length < 1);
-    if (!custs.length) return null;
-    const co = G.companies[custs[Math.floor(Math.random() * custs.length)].company];
+    const busy = new Set([...c.svcOffers.map((o) => o.company), ...c.services.map((o) => o.company)]);
+    const custs = c.stores.filter((x) => loyal(s, x.company) && !busy.has(x.company));
+    let co = null, special = false;
+    if (custs.length && Math.random() < 0.6) { co = G.companies[custs[Math.floor(Math.random() * custs.length)].company]; special = true; }
+    else co = pickCompany(s, (x) => !busy.has(x.id) && loyal(s, x.id));
+    if (!co) return null;
     const ind = G.industries[co.industry];
     let kinds = ['c', 'g', 'm'].filter((k) => best[k] > 0);
     if (!kinds.length) kinds = ['c'];
@@ -102,8 +107,11 @@
     const need = ref * (0.25 + Math.random() * 0.6);
     const mbps = C.bandwidth(s) * (0.05 + Math.random() * 0.25);
     const names = SERVICES[kind];
-    const rate = need * PAY[kind] * ind.pay * G.SIZES[co.size].pay * 1.15 * (0.9 + Math.random() * 0.2);
-    return { id: G.uid(), company: co.id, name: names[Math.floor(Math.random() * names.length)], kind, need, mbps, rate, expires: 300 };
+    let minGb = 0, minTb = 0;
+    if (Math.random() < 0.35 && best.gb) minGb = Math.max(2, Math.round(best.gb * (0.3 + Math.random() * 0.5)));
+    if (Math.random() < 0.35 && best.tb) minTb = Math.max(0.05, Math.round(best.tb * (0.3 + Math.random() * 0.5) * 100) / 100);
+    const rate = need * PAY[kind] * ind.pay * G.SIZES[co.size].pay * (special ? 1.4 : 1.1) * (1 + (minGb ? 0.15 : 0) + (minTb ? 0.15 : 0)) * G.repMult(s, co.id) * (0.9 + Math.random() * 0.2);
+    return { id: G.uid(), company: co.id, name: names[Math.floor(Math.random() * names.length)], kind, need, minGb, minTb, mbps, rate, special, expires: 300 };
   };
 
   C.acceptStore = function (s, id, stats) {
@@ -167,20 +175,21 @@
 
   // ---------------------------------------------------------------- every tick (from G.tick)
   // bind services to idle workers that are fast enough (the slowest one that fits, keeping big machines free)
+  C.meets = (st, sv) => st.status === 'ok' && G.rateFor(st, sv.kind) >= sv.need && st.gb >= (sv.minGb || 0) && st.tb >= (sv.minTb || 0);
   C.bind = function (s, workers, wById) {
     const c = C.ensure(s);
     for (const sv of c.services) {
       if (sv.machine) {
         const w = wById.get(sv.machine);
-        if (w && w.obj.job === sv.id && w.st.status === 'ok' && G.rateFor(w.st, sv.kind) >= sv.need) continue;
+        if (w && w.obj.job === sv.id && C.meets(w.st, sv)) continue;
         if (w && w.obj.job === sv.id) w.obj.job = null;
         sv.machine = null;
       }
       let pick = null, pr = Infinity;
       for (const w of workers) {
-        if (w.obj.job || w.st.status !== 'ok' || C.isStore(w.obj)) continue;
+        if (w.obj.job || C.isStore(w.obj) || !C.meets(w.st, sv)) continue;
         const r = G.rateFor(w.st, sv.kind);
-        if (r >= sv.need && r < pr) { pr = r; pick = w; }
+        if (r < pr) { pr = r; pick = w; }
       }
       if (pick) { sv.machine = pick.id; pick.obj.job = sv.id; }
     }
@@ -200,7 +209,7 @@
       c.nextStore = (c.nextStore == null ? 5 : c.nextStore) - dt;
       if (c.nextStore <= 0 && c.storeOffers.length < 3 && G.maxTier(s) >= 5) { const o = C.makeStoreOffer(s); if (o) c.storeOffers.push(o); c.nextStore = 40 + Math.random() * 40; }
       c.nextSvc = (c.nextSvc == null ? 20 : c.nextSvc) - dt;
-      if (c.nextSvc <= 0 && c.svcOffers.length < 3 && c.stores.length) { const o = C.makeSvcOffer(s, ctx.best ? ctx.best() : { c: 10 }); if (o) c.svcOffers.push(o); c.nextSvc = 60 + Math.random() * 60; }
+      if (c.nextSvc <= 0 && c.svcOffers.length < 3) { const o = C.makeSvcOffer(s, ctx.best ? ctx.best() : { c: 10 }); if (o) c.svcOffers.push(o); c.nextSvc = 60 + Math.random() * 60; }
     }
     // storage: filled oldest first; whatever no longer fits doesn't pay and costs loyalty
     let room = C.capacity(s, stats);
@@ -215,10 +224,19 @@
     const demand = running.reduce((a, sv) => a + sv.mbps, 0);
     const share = demand > bw ? bw / demand : 1;
     c.throttle = share;
-    for (const sv of c.services) {
+    for (const sv of [...c.services]) {
       sv.state = sv.machine ? (share < 1 ? 'slow' : 'running') : 'waiting';
-      if (sv.machine) { const cash = sv.rate * share * pm * dt; earned += cash; sv.earned += cash; if (share > 0.5) sv.good += dt; else sv.bad += dt * 0.5; }
-      else sv.bad += dt;
+      if (sv.machine) { const cash = sv.rate * share * pm * dt; earned += cash; sv.earned += cash; sv.down = 0; if (share > 0.5) sv.good += dt; else sv.bad += dt * 0.5; }
+      else {
+        sv.bad += dt; sv.down = (sv.down || 0) + dt;
+        // nothing has met its specs for too long: the contract fails
+        if (sv.down >= C.FAIL_AFTER) {
+          c.services = c.services.filter((q) => q !== sv);
+          s.rep[sv.company] = (s.rep[sv.company] || 0) - 3;
+          s.stats.contractsFailed = (s.stats.contractsFailed || 0) + 1;
+          if (!offline) G.events.push({ type: 'contractfail', name: sv.name, company: sv.company });
+        }
+      }
     }
     // uploads share what bandwidth the services leave (never less than a fifth of the line)
     const free = Math.max(bw * 0.2, bw - Math.min(bw, demand));

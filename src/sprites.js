@@ -227,9 +227,19 @@
       case 'reception': return make(key, 64, 40, (c, R) => { box(R, 0, 6, 64, 34, 8, '#f2e6d6'); R(0, 14, 64, 4, '#bfae96'); R(6, 20, 52, 14, '#e3d5c0'); R(8, 0, 22, 8, '#2d2d3a'); R(10, 1, 18, 5, '#28406a'); R(46, 2, 6, 5, '#ffd166'); return { screens: [[10, 1, 18, 5]] }; });
       case 'toolbox': return make(key, 26, 26, (c, R) => { box(R, 0, 6, 26, 20, 6, '#e63946'); R(8, 0, 10, 3, '#3d3d4a'); R(7, 0, 2, 7, '#3d3d4a'); R(17, 0, 2, 7, '#3d3d4a'); R(2, 16, 22, 2, '#a12634'); });
       case 'car': return make(key, 92, 60, (c, R) => {
-        R(4, 20, 84, 30, '#6cc3ff'); R(4, 20, 84, 4, '#a3dcff'); R(18, 4, 52, 20, '#5aaee8'); R(22, 7, 20, 13, '#d4f1ff'); R(46, 7, 20, 13, '#d4f1ff'); R(23, 8, 6, 4, '#ffffff');
-        R(0, 30, 6, 8, '#ffd166'); R(86, 30, 6, 8, '#ff6b6b'); R(4, 38, 84, 4, '#4a90c8');
-        R(12, 46, 16, 14, '#22222c'); R(64, 46, 16, 14, '#22222c'); R(16, 50, 8, 6, '#8a8a9a'); R(68, 50, 8, 6, '#8a8a9a');
+        // a little hatchback seen from the front and above, like the rest of the furniture
+        const B = '#4f9fe0', Bl = L(B, 0.25), Bd = L(B, -0.25), Bdd = L(B, -0.45), glass = '#2e4a6a', glassL = '#8fd3ff';
+        R(10, 52, 18, 8, '#22222c'); R(64, 52, 18, 8, '#22222c'); R(12, 53, 14, 2, '#3d3d4a'); R(66, 53, 14, 2, '#3d3d4a'); // tyres
+        R(4, 30, 84, 24, B); R(4, 30, 84, 3, Bl); R(4, 50, 84, 4, Bd); // body front
+        R(2, 34, 2, 14, Bd); R(88, 34, 2, 14, Bd); // wheel arches / sides
+        R(8, 22, 76, 10, Bl); R(8, 22, 76, 2, L(B, 0.4)); R(40, 24, 12, 1, L(B, 0.5)); // bonnet
+        R(16, 4, 60, 4, Bl); R(14, 8, 64, 3, B); // roof
+        R(14, 11, 64, 11, glass); R(16, 12, 12, 3, glassL); R(30, 12, 4, 3, '#c4ecff'); R(14, 21, 64, 1, Bdd); // windscreen
+        R(10, 14, 4, 4, Bd); R(78, 14, 4, 4, Bd); // mirrors
+        R(8, 36, 14, 6, '#fff3c4'); R(9, 37, 6, 2, '#ffffff'); R(70, 36, 14, 6, '#fff3c4'); R(77, 37, 6, 2, '#ffffff'); // headlights
+        R(30, 38, 32, 8, Bdd); for (let k = 0; k < 4; k++) R(32, 39 + k * 2, 28, 1, '#1b1130'); // grille
+        R(4, 46, 84, 5, '#b8bcc8'); R(4, 46, 84, 1, '#e4e6ee'); R(38, 47, 16, 4, '#f4f4f8'); R(40, 48, 12, 2, '#3d3d4a'); // bumper and plate
+        R(6, 44, 6, 2, '#ff9f43'); R(80, 44, 6, 2, '#ff9f43'); // indicators
       });
     }
     const D = G.DECOR[kind] || { w: 1, h: 1 };

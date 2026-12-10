@@ -95,9 +95,10 @@
   // ---------------------------------------------------------------- formatting helpers
   const partStat = (p) => {
     switch (p.cat) {
-      case 'cpu': case 'gpu': return `${G.fmt(p.compute)} TF · ${G.fmt(p.power, 0)}W`;
+      case 'cpu': return `${p.cores}C/${p.threads}T @ ${p.ghz} GHz · ${G.fmt(p.compute)} TF · ${G.fmt(p.power, 0)}W`;
+      case 'gpu': return `${G.fmt(p.shaders, 0)} cores @ ${p.ghz} GHz · ${p.vram >= 1024 ? p.vram / 1024 + 'TB' : p.vram + 'GB'} VRAM · ${G.fmt(p.compute)} TF · ${G.fmt(p.power, 0)}W`;
       case 'ram': return `${p.gb >= 1024 ? p.gb / 1024 + 'TB' : p.gb + 'GB'} · +${Math.round(p.bonus * 100)}% CPU`;
-      case 'ssd': return `${G.fmt(p.tb)} TB`;
+      case 'ssd': return `${G.fmt(p.tb)} TB · ${G.fmt(p.mbs, 0)} MB/s`;
       case 'cool': return `${G.fmt(p.cooling, 0)} cooling`;
       case 'psu': return `${G.fmt(p.watts, 0)} W supply`;
     }
@@ -221,6 +222,36 @@
     return { co, ind, kl, kc, req, est };
   }
 
+  // ---------------------------------------------------------------- long-term contracts (Jobs tab)
+  function contractsHtml(best) {
+    const C = G.cloud, c = C.ensure(S), pm = C.payMult(S);
+    const mbpsTxt2 = (v) => (v >= 1e6 ? G.fmt(v / 1e6) + ' Tbps' : v >= 1e3 ? G.fmt(v / 1e3) + ' Gbps' : G.fmt(v, 0) + ' Mbps');
+    const perMin = (rate) => G.money(rate * 60 * pm) + '/min';
+    const coName = (id) => G.esc(G.companies[id].name);
+    const loyal = (id) => { const r = S.rep[id] || 0; return `<span class="${r < 0 ? 'bad' : 'dim'} small">loyalty ${r}</span>`; };
+    const specs = (x) => [`${G.fmt(x.need)} TF/s`, x.minGb ? `RAM ≥${x.minGb}GB` : '', x.minTb ? `Disk ≥${G.fmt(x.minTb)}TB` : '', mbpsTxt2(x.mbps)].filter(Boolean).join(' · ');
+    const workers = G._workers || [];
+    const canRun = (x) => workers.some((w) => !C.isStore(w.obj) && C.meets(w.st, x));
+    const byId = new Map(S.machines.map((m) => [m.id, m]));
+    let h = `<h3>📜 Long-term contracts (${c.services.length})</h3><div class="dim small">You pick these yourself; the sales intern never does. Each one takes over a machine (or cluster) that meets its specs and pays every second, with no end date. If no machine meets the specs for ${Math.round(C.FAIL_AFTER / 60)} minutes, the contract fails (−loyalty).</div>`;
+    for (const sv of c.services) {
+      const m = sv.machine && byId.get(sv.machine), where = m ? (m.rack ? `${G.chassisById[m.type].name}${m.grp ? ' · cluster ' + G.GROUP_NAMES[m.grp] : ''}` : G.chassisById[m.type].name) : '';
+      const left = Math.max(0, C.FAIL_AFTER - (sv.down || 0));
+      h += `<div class="job"><div class="row">${kindTag(sv.kind)}<b>${G.esc(sv.name)}</b>${sv.special ? ' <span class="small">⭐</span>' : ''}<span class="grow"></span><span class="good">${perMin(sv.rate)}</span></div>
+        <div class="row small"><span>${coName(sv.company)}</span><span class="grow"></span>${loyal(sv.company)}</div>
+        <div class="small dim">Needs ${specs(sv)} · earned ${G.money(sv.earned, 0)}</div>
+        <div class="row small">${sv.state === 'waiting' ? `<span class="bad">⚠ No free machine meets the specs: fails in ${G.dur(left)}</span>` : sv.state === 'slow' ? `<span class="warn">● Running on ${G.esc(where)}, slowed by bandwidth</span>` : `<span class="good">● Running on ${G.esc(where)}</span>`}<span class="grow"></span>${btn('cendsvc', 'End', `data-id="${sv.id}"`, 'tiny ghost')}</div></div>`;
+    }
+    for (const o of c.svcOffers) {
+      const ok = canRun(o);
+      h += `<div class="job offer ${ok ? '' : 'cant'}"><div class="row">${kindTag(o.kind)}<b>${G.esc(o.name)}</b>${o.special ? ' <span class="small" title="Storage customer">⭐</span>' : ''}<span class="grow"></span><span class="good">${perMin(o.rate)}</span></div>
+        <div class="row small"><span>${coName(o.company)} <span class="dim">· ${G.SIZES[G.companies[o.company].size].name}</span></span><span class="grow"></span>${loyal(o.company)}</div>
+        <div class="row small"><span class="dim">No end date · ${specs(o)}${ok ? '' : ' · <span class="bad">no machine meets this</span>'}</span><span class="grow"></span>${btn('csvc', 'Accept', `data-id="${o.id}"`)}${btn('cdecl', '✕', `data-id="${o.id}"`, 'ghost')}</div></div>`;
+    }
+    if (!c.services.length && !c.svcOffers.length) h += `<div class="dim small">New contract offers turn up every minute or two.</div>`;
+    return h;
+  }
+
   function panelContracts() {
     const stats = G._stats || new Map();
     const M = G.mults(S);
@@ -234,7 +265,8 @@
     const active = S.queue;
     const ups = S.cloud ? S.cloud.uploads : [];
     if (ups.length) h += `<div class="note small">⬆️ ${ups.length} finished job${ups.length > 1 ? 's are' : ' is'} uploading results (${G.money(ups.reduce((a, u) => a + u.cash, 0), 0)} on the way). A faster internet line in the ☁️ Cloud tab speeds this up.</div>`;
-    h += `<h3>In progress (${active.length})</h3>`;
+    h += contractsHtml(best);
+    h += `<h3>⏱️ Short-term jobs</h3><div class="dim small">One-off jobs with a deadline. Your sales intern and manager PCs can take these on by themselves.</div><h3>In progress (${active.length})</h3>`;
     if (!active.length) h += `<div class="dim small">No jobs yet. Accept an offer below!</div>`;
     for (const j of active) {
       const { co, ind, kl, kc } = jobLine(j, best);
@@ -243,7 +275,7 @@
         <div class="row small"><span class="dot" style="background:${ind.color}"></span>${G.esc(co.name)}<span class="grow"></span><span class="dim" data-live="dl" data-id="${j.id}">⏳ ${G.dur(j.deadline)}</span></div>
         <div class="bar"><i data-prog="${j.id}" style="width:${pct}%"></i></div>${j.state === 'queued' ? `<div class="small ${qual(j) ? 'dim' : 'bad'}">${qual(j) ? 'Waiting for a free machine' : '⚠ No machine meets the specs'}</div>` : ''}</div>`;
     }
-    h += `<h3>Offers (${S.offers.length})</h3>`;
+    h += `<h3>Job offers (${S.offers.length})</h3>`;
     for (const o of S.offers) {
       const { co, ind, kl, kc, req, est } = jobLine(o, best);
       const ok = qual(o);
@@ -294,12 +326,12 @@
     const loyal = (id) => { const r = S.rep[id] || 0; return `<span class="${r < 0 ? 'bad' : 'dim'} small">loyalty ${r}</span>`; };
     const perMin = (rate) => G.money(rate * 60 * pm) + '/min';
     const locked = G.maxTier(S) < 5;
-    let h = `<h2>Cloud</h2><p class="sub">Rent out storage, run long-term services for your customers, and upgrade the internet line that every finished job uploads its results through.</p>`;
+    let h = `<h2>Cloud</h2><p class="sub">Rent out storage to companies, and upgrade the internet line that long-term contracts use and every finished job uploads its results through.</p>`;
     // internet line
     const svcUse = c.services.filter((x) => x.machine).reduce((a, x) => a + x.mbps, 0);
     h += `<div class="card"><div class="row"><b>🌐 ${net.name}</b><span class="grow"></span><b>${mbpsTxt(bw)}</b></div>
-      <div class="grid2 small"><span>Services use</span><b>${mbpsTxt(Math.min(bw, svcUse))}${svcUse > bw ? ` <span class="bad">(want ${mbpsTxt(svcUse)}, slowed to ${Math.round((c.throttle || 1) * 100)}%)</span>` : ''}</b><span>Uploads get</span><b>${mbpsTxt(c.upRate || bw)}</b></div>
-      <div class="dim small">Finished jobs upload their results to the company and pay when the upload is done. Services need bandwidth too. Network Tuning and Peering Deals in 🔬 Upgrades help as well.</div>
+      <div class="grid2 small"><span>Contracts use</span><b>${mbpsTxt(Math.min(bw, svcUse))}${svcUse > bw ? ` <span class="bad">(want ${mbpsTxt(svcUse)}, slowed to ${Math.round((c.throttle || 1) * 100)}%)</span>` : ''}</b><span>Uploads get</span><b>${mbpsTxt(c.upRate || bw)}</b></div>
+      <div class="dim small">Finished jobs upload their results to the company and pay when the upload is done. Long-term contracts need bandwidth too. Network Tuning and Peering Deals in 🔬 Upgrades help as well.</div>
       <div class="row end">${next ? costBtn('netup', C.netPrice(S, next), '', `Upgrade to ${next.name} (${mbpsTxt(next.mbps * (bw / net.mbps))}) · ${G.money(C.netPrice(S, next))}`) : '<span class="good small">Fastest line there is</span>'}</div></div>`;
     // uploads
     if (c.uploads.length) {
@@ -322,18 +354,7 @@
           <div class="row small"><span>${G.fmt(o.tb)} TB · <b class="good">${perMin(o.rate)}</b> · no end date</span><span class="grow"></span>${fits ? btn('cstore', 'Accept', `data-id="${o.id}"`, 'tiny') : '<span class="dim">need more room</span>'}${btn('cdecl', '✕', `data-id="${o.id}"`, 'tiny ghost')}</div></div>`;
       }
     }
-    // services
-    h += `<h3>🛰️ Service contracts</h3><div class="dim small">Your storage customers also want long-term services run. Each one takes over a worker (or cluster) fast enough for it, pays every second and never runs out.</div>`;
-    const byId = new Map(S.machines.map((m) => [m.id, m]));
-    for (const sv of c.services) {
-      const m = sv.machine && byId.get(sv.machine), where = m ? (m.rack ? `${G.chassisById[m.type].name}${m.grp ? ' · cluster ' + G.GROUP_NAMES[m.grp] : ''}` : G.chassisById[m.type].name) : '';
-      h += `<div class="card"><div class="row">${kindTag(sv.kind)}<b>${G.esc(sv.name)}</b><span class="grow"></span>${loyal(sv.company)}</div>
-        <div class="small">${coName(sv.company)} · needs ${G.fmt(sv.need)} TF/s and ${mbpsTxt(sv.mbps)} · ${perMin(sv.rate)}</div>
-        <div class="row small">${sv.state === 'waiting' ? '<span class="bad">⚠ Waiting for a free machine fast enough</span>' : sv.state === 'slow' ? `<span class="warn">● Running on ${G.esc(where)}, slowed by bandwidth</span>` : `<span class="good">● Running on ${G.esc(where)}</span>`}<span class="grow"></span>${btn('cendsvc', 'End', `data-id="${sv.id}"`, 'tiny ghost')}</div></div>`;
-    }
-    for (const o of c.svcOffers) h += `<div class="card"><div class="row">${kindTag(o.kind)}<b>${G.esc(o.name)}</b><span class="grow"></span>${loyal(o.company)}</div>
-      <div class="row small"><span>${coName(o.company)} · needs ${G.fmt(o.need)} TF/s, ${mbpsTxt(o.mbps)} · <b class="good">${perMin(o.rate)}</b></span><span class="grow"></span>${btn('csvc', 'Accept', `data-id="${o.id}"`, 'tiny')}${btn('cdecl', '✕', `data-id="${o.id}"`, 'tiny ghost')}</div></div>`;
-    if (!c.services.length && !c.svcOffers.length) h += `<div class="note small">${c.stores.length ? 'Service offers from your storage customers show up here soon.' : 'Rent storage to a company first. Then they will offer you services to run.'}</div>`;
+    h += `<div class="note small">📜 Long-term contracts (AI APIs, game servers, websites...) are in the 📋 Jobs tab. Storage customers offer the best-paying ones.</div>`;
     return h;
   }
 
@@ -493,10 +514,10 @@
       ${paintRow(m)}
       <div class="small">${statusTxt}${st.throttle < 0.99 && st.status === 'ok' ? ` <span class="warn">🔥 throttled to ${Math.round(st.throttle * 100)}%</span>` : ''}</div>
       <div class="grid2 small">
-        <span>CPU</span><b>${G.fmt(st.cpuRate)} TF/s</b>
-        <span>GPU</span><b>${G.fmt(st.gpuRate)} TF/s</b>
+        <span>CPU</span><b>${G.fmt(st.cpuRate)} TF/s${st.cores ? ` <span class="dim">· ${st.cores}C/${st.threads}T</span>` : ''}</b>
+        <span>GPU</span><b>${G.fmt(st.gpuRate)} TF/s${st.shaders ? ` <span class="dim">· ${G.fmt(st.shaders, 0)} cores, ${st.vram}GB VRAM (+${Math.round((st.vramB || 0) * 100)}%)</span>` : ''}</b>
         <span>RAM</span><b>${G.fmt(st.gb, 0)} GB (+${Math.round(st.ramB * 100)}%)</b>
-        <span>Disk</span><b>${G.fmt(st.tb)} TB</b>
+        <span>Disk</span><b>${G.fmt(st.tb)} TB${st.mbs ? ` <span class="dim">· ${G.fmt(st.mbs, 0)} MB/s (+${Math.round((st.diskB || 0) * 100)}% on data jobs)</span>` : ''}</b>
       </div>
       <div class="small">⚡ Power ${G.fmt(st.power, 0)} / ${G.fmt(st.watts, 0)} W</div><div class="bar ${st.power > st.watts ? 'red' : ''}"><i style="width:${Math.min(100, (st.power / Math.max(1, st.watts)) * 100)}%"></i></div>
       <div class="small">🌡 Heat ${G.fmt(st.heat, 0)} / cooling ${G.fmt(st.cool, 0)} · room ${Math.round(st.roomT)}°C${st.roomT > 27 ? ` <span class="warn">(cooling ${Math.round(G.heat.factor(st.roomT) * 100)}%)</span>` : ''}</div><div class="bar ${st.heat > st.cool ? 'red' : 'cool'}"><i style="width:${Math.min(100, (st.heat / Math.max(1, st.cool)) * 100)}%"></i></div>
@@ -639,10 +660,10 @@
       case 'grp': { const u = S.machines.find((x) => x.id === d.id); if (u && G.setGroup(S, u, +d.g)) G.toast(+d.g ? `🔗 Unit joined cluster ${G.GROUP_NAMES[+d.g]}.` : 'Unit now works solo.'); break; }
       case 'netup': if (G.cloud.upgradeNet(S)) { G.audio.sfx('unlock'); G.toast(`🌐 Upgraded to ${G.cloud.NET[S.cloud.net].name}!`); } break;
       case 'cstore': { const r = G.cloud.acceptStore(S, d.id, G._stats); if (r === 'ok') G.toast('☁️ Storage deal signed. It pays every second, with no end date.'); else G.toast(r === 'space' ? 'Not enough free storage. Add SSDs or Storage Units.' : 'That deal is gone.', 'bad'); break; }
-      case 'csvc': if (G.cloud.acceptSvc(S, d.id)) G.toast('🛰️ Service contract signed. It starts on the first free machine fast enough.'); break;
+      case 'csvc': if (G.cloud.acceptSvc(S, d.id)) G.toast('📜 Contract signed. It starts on the first free machine that meets its specs.'); break;
       case 'cdecl': G.cloud.declineOffer(S, d.id); break;
       case 'cendstore': G.cloud.endStore(S, d.id); G.toast('Storage deal ended (−loyalty).'); break;
-      case 'cendsvc': G.cloud.endSvc(S, d.id); G.toast('Service ended (−loyalty).'); break;
+      case 'cendsvc': G.cloud.endSvc(S, d.id); G.toast('Contract ended (−loyalty).'); break;
       case 'buyunit': if (m && G.buyUnit(S, m, +d.i, d.type)) G.toast(d.type === 'storunit' ? '☁️ Storage unit slotted in. Fill it with SSDs, then rent the space out in the ☁️ Cloud tab.' : d.type === 'gpuunit' ? '🎮 GPU unit slotted in across two bays. Open it to fit GPUs!' : '🗄️ Server unit slotted in. Open it to fit parts!'); else if (m) G.toast('Not enough cash, or that bay does not fit it', 'bad'); break;
       case 'fillrack': { if (!m) break; let n = 0; m.bays.forEach((b, i) => { if (!b && G.buyUnit(S, m, i)) n++; }); G.toast(n ? `Bought ${n} server unit${n > 1 ? 's' : ''}` : 'Not enough cash or circuit space', n ? '' : 'bad'); break; }
       case 'insert': if (m && S.spareUnits.length) G.insertUnit(S, m, +d.i, d.id || S.spareUnits[0].id); break;
