@@ -688,7 +688,7 @@
   // how big a pet is drawn: snow leopards are big cats, babies are small
   function drawScale(c) {
     const st = G.state && G.state();
-    return (speciesOf(c) === 'leopard' ? 1.35 : 1) * (st && P.isBaby(st, c) ? 0.65 : 1);
+    return (speciesOf(c) === 'leopard' ? 2 : 1) * (st && P.isBaby(st, c) ? 0.65 : 1);
   }
 
   // draw one cat (called by the renderer inside its y-sorted pass)
