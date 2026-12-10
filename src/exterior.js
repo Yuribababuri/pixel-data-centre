@@ -57,7 +57,7 @@
         w.porch = [px + 29, py + 8];
         F(28, 6, 3, 5, '#2b2236'); F(28, 7, 3, 3, '#ffd27a');
         win(9, 8, 4, 2); win(18, 8, 4, 2);
-      } else if (!nearDoor && hv < 0.72) {
+      } else if (w.winPlan ? w.winPlan.front.has(x) : !nearDoor && hv < 0.72) {
         // sash window with a stone sill and sometimes a window box
         F(6, 4, 20, 19, '#f4efe4'); F(8, 6, 16, 15, '#8fc6e8'); F(8, 6, 16, 4, '#bfe3f7');
         F(15, 6, 2, 15, '#f4efe4'); F(8, 13, 16, 1, '#f4efe4');
@@ -65,7 +65,7 @@
         F(5, 22, 22, 3, '#c9c0ae'); F(5, 22, 22, 1, '#e9e2d4');
         if (hv < 0.35) { F(7, 25, 18, 3, '#7a4c27'); for (let i = 0; i < 5; i++) F(8 + i * 4, 23 + (i % 2), 2, 2, ['#ff7b9c', '#ffd166', '#f4f4f8', '#9b7bff', '#ff9f43'][(x + i) % 5]); }
         win(8, 6, 16, 15);
-      } else if (nearDoor) {
+      } else if (nearDoor && !w.winPlan) {
         F(10, 8, 12, 10, '#f4efe4'); F(11, 9, 10, 8, '#8fc6e8'); F(15, 9, 2, 8, '#f4efe4'); win(11, 9, 10, 8);
       }
     } else if (th === 'warehouse') {
@@ -133,6 +133,28 @@
     }
     // soft shadow where the wall meets the ground
     c.fillStyle = 'rgba(20,10,40,0.0)';
+  };
+
+  // houses get between 4 and 7 windows in all: front, upstairs and back wall (skylights not counted)
+  EXT.planWindows = function (w) {
+    if (w.theme !== 'house' || w.winPlan) return;
+    const r = G.rng(w.seed ^ 0x6a11);
+    const fd = w.frontDoor;
+    const front = [];
+    for (let x = 1; x < w.W - 1; x++) if (EXT.isFront(w, x, w.H - 1) && !(fd && Math.abs(fd.x - x) <= 1)) front.push(x);
+    const upper = front.slice();
+    const back = w.windows.slice();
+    const total = 4 + Math.floor(r() * 4);
+    let nBack = Math.min(back.length, Math.max(1, Math.round(total * 0.3)));
+    let nUpper = Math.min(upper.length, Math.floor((total - nBack) / 2));
+    let nFront = Math.min(front.length, total - nBack - nUpper);
+    // if one wall is short of spots, top up from the others
+    while (nBack + nUpper + nFront < total && (nBack < back.length || nUpper < upper.length || nFront < front.length)) { if (nFront < front.length) nFront++; else if (nUpper < upper.length) nUpper++; else nBack++; }
+    const spread = (list, k) => { const out = []; for (let i = 0; i < k; i++) out.push(list[Math.min(list.length - 1, Math.round(((i + 0.5) * list.length) / k - 0.5))]); return out; };
+    w.winPlan = { front: new Set(spread(front, nFront)), upper: new Set(spread(upper, nUpper)), total };
+    const keep = new Set(spread(back, nBack));
+    w.windows = back.filter((q) => keep.has(q));
+    w.winPlan.count = w.winPlan.front.size + w.winPlan.upper.size + w.windows.length;
   };
 
   // ---------------------------------------------------------------- roofs
@@ -239,7 +261,7 @@
       if (th === 'house') {
         F(X0, Y, ww, hh, '#d8b9a0');
         for (let rr = 0; rr < 5; rr++) for (let k = -1; k < 5; k++) { const bx = k * 8 + (rr % 2 ? 4 : 0), a = Math.max(0, bx), b = Math.min(32, bx + 7); if (b > a) { const v = hashN(x * 8 + k, rr, 361); F(X0 + a, Y + rr * 4, b - a, 3, v < 0.2 ? '#a24c37' : v < 0.8 ? '#b5583f' : '#c4674b'); } }
-        if (hv < 0.55 && !(w.frontDoor && w.frontDoor.x === x)) { F(X0 + 9, Y + 3, 14, 13, '#f4efe4'); F(X0 + 11, Y + 5, 10, 9, '#8fc6e8'); F(X0 + 11, Y + 5, 10, 3, '#bfe3f7'); F(X0 + 15, Y + 5, 2, 9, '#f4efe4'); F(X0 + 8, Y + 16, 16, 2, '#c9c0ae'); info.wins.push([X0 + 11, Y + 5, 10, 9]); }
+        if (w.winPlan ? w.winPlan.upper.has(x) : hv < 0.55 && !(w.frontDoor && w.frontDoor.x === x)) { F(X0 + 9, Y + 3, 14, 13, '#f4efe4'); F(X0 + 11, Y + 5, 10, 9, '#8fc6e8'); F(X0 + 11, Y + 5, 10, 3, '#bfe3f7'); F(X0 + 15, Y + 5, 2, 9, '#f4efe4'); F(X0 + 8, Y + 16, 16, 2, '#c9c0ae'); info.wins.push([X0 + 11, Y + 5, 10, 9]); }
         if (le) F(X0, Y, 3, hh, '#e9e2d4'); if (re) F(X0 + 29, Y, 3, hh, '#e9e2d4');
         // eaves with a gutter casting a shadow on the wall
         F(X0 - (le ? PAD : 0), Y - 6, ww + (le ? PAD : 0) + (re ? PAD : 0), 6, sh(pal[0], -0.1)); F(X0 - (le ? PAD : 0), Y - 2, ww + (le ? PAD : 0) + (re ? PAD : 0), 3, '#7d8594'); F(X0 - (le ? PAD : 0), Y - 2, ww + (le ? PAD : 0) + (re ? PAD : 0), 1, '#b8c0cc');

@@ -253,6 +253,7 @@
     get(s) {
       if (!cache || cache.seed !== s.layout.seed || cache.b !== G.bld(s).id) { cache = generate(G.bld(s), s.layout.seed); cache.staticCanvas = null; }
       cache.out = s.outdoor || null;
+      if (G.EXT && !cache.winPlan) G.EXT.planWindows(cache);
       if (!cache.yardSolid && G.garden) G.garden.yard(cache);
       return cache;
     },
