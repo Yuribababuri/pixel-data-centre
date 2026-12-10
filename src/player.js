@@ -63,15 +63,14 @@
       else p.dir = dy > 0 ? 'down' : 'up';
       if (dx && dy) { dx *= 0.7071; dy *= 0.7071; }
       const sp = (p.running ? 165 : 100) * dt;
-      p.stepT = (p.stepT || 0) + dt;
-      if (p.stepT > (p.running ? 0.22 : 0.32)) { p.stepT = 0; G.audio.sfx('step', { vol: p.running ? 1.2 : 0.8 }); }
-      const nx = p.x + dx * sp, ny = p.y + dy * sp;
+      const ox = p.x, oy = p.y, nx = p.x + dx * sp, ny = p.y + dy * sp;
       if (!blocked(s, w, nx, p.y)) p.x = nx;
       else if (dx) { // slide around corners
         for (const nudge of [-6, 6]) if (!dy && !blocked(s, w, nx, p.y + nudge * dt * 8)) { p.y += nudge * dt * 8; break; }
       }
       if (!blocked(s, w, p.x, ny)) p.y = ny;
       else if (dy) { for (const nudge of [-6, 6]) if (!dx && !blocked(s, w, p.x + nudge * dt * 8, ny)) { p.x += nudge * dt * 8; break; } }
+      p.walkD = ((p.walkD || 0) + Math.hypot(p.x - ox, p.y - oy)) % 1e6;
     }
     // what is in front of us
     const f = frontTile(p);

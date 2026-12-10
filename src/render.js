@@ -1034,7 +1034,14 @@
 
   function drawPlayer(s, time) {
     const p = s.player;
-    const frame = p.moving ? 1 + (Math.floor(time * (p.running ? 12 : 8)) % 2) : 0;
+    // the walk cycle follows the distance walked, so feet don't slide whatever the speed
+    const frame = p.moving ? 1 + (Math.floor((p.walkD || 0) / (p.running ? 16 : 12)) % 4) : 0;
+    if (p.moving && frame !== p._lastFrame && (frame === 1 || frame === 3)) { // a foot lands
+      G.audio.sfx('step', { vol: p.running ? 1.2 : 0.8 });
+      const outside = !G.world.room(G.world.get(s), p.x / T, p.y / T);
+      if (p.running || outside) for (let i = 0; i < (p.running ? 3 : 1); i++) particles.push({ x: p.x + (Math.random() - 0.5) * 10, y: p.y - 1, vy: -6 - Math.random() * 6, life: 0.35, c: outside ? 'rgba(120,150,90,0.8)' : 'rgba(220,210,200,0.7)' });
+    }
+    p._lastFrame = frame;
     const sp = SP.person(p.look || G.defaultLook(), p.dir, frame);
     const x = Math.round(p.x - 14 - cam.x), y = Math.round(p.y - 44 - cam.y);
     ctx.fillStyle = 'rgba(20,10,40,0.28)';
@@ -1045,7 +1052,7 @@
       if (ob) {
         const csp = p.carry.t === 'm' ? SP.machine(ob.type, ob.color || G.chassisById[ob.type].color) : SP.decor(ob.kind);
         const k = Math.min(1, 30 / csp.w, 32 / csp.h);
-        const bob = Math.floor(time * 4) % 2;
+        const bob = frame === 2 || frame === 4 ? -1 : 0;
         ctx.drawImage(csp.cv, Math.round(p.x - (csp.cv.width * k) / 2 - cam.x), Math.round(p.y - 38 - csp.cv.height * k - cam.y + bob), Math.round(csp.cv.width * k), Math.round(csp.cv.height * k));
       }
     }

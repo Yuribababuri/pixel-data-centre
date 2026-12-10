@@ -127,14 +127,18 @@
   };
   const INK = '#2b1e2e';
 
-  // 26x44 soft chibi. dir: down/up/left/right, frame: 0 idle, 1 & 2 walking
+  // 26x44 soft chibi. dir: down/up/left/right, frame: 0 idle, 1-4 a walk cycle
+  // (1 and 3: feet planted wide apart, 2 and 4: passing, body up a pixel and the swinging foot lifted)
   SP.person = function (lookIn, dir, frame) {
     const look = lookIn.lv === 2 ? lookIn : G.fixLook(lookIn);
     const key = `p2-${JSON.stringify(look)}-${dir}-${frame}`;
     return make(key, 26, 44, (c) => {
       if (dir === 'left') { c.translate(26, 0); c.scale(-1, 1); dir = 'right'; }
       const side = dir === 'right', back = dir === 'up', front = dir === 'down';
-      const step = frame === 1 ? 1 : frame === 2 ? -1 : 0;
+      const walk = frame >= 1 && frame <= 4, ph = walk ? ((frame - 1) / 4) * Math.PI * 2 : 0;
+      const stride = walk ? Math.round(2 * Math.cos(ph)) : 0, swing = walk ? Math.round(Math.sin(ph) * 2) : 0; // +-2
+      const bob = walk && (frame === 2 || frame === 4) ? 1 : 0;
+      if (bob) c.translate(0, -bob); // the whole body rises; the planted foot is stretched back down to the floor
       const LK = G.LOOK, W = G.WEAR;
       const { hipY, tTop, hTop } = SP.personLayout(look);
       const sh = SHAPES[look.body] || SHAPES[1];
@@ -209,7 +213,7 @@
       if (hs === 'ponytail' && side) { blob(4.5, hTop + 9, 2.5, 6, hair, 2); px(4, hTop + 4, '#ff7b9c'); px(5, hTop + 4, '#ff7b9c'); }
 
       // ---------------- legs & shoes
-      const lift = (k) => (front || back ? Math.max(0, k * step) : 0);
+      const lift = (k) => (front || back ? Math.max(0, k * swing) : 0);
       const legCol = (x, y) => {
         if (tc === 'overalls') return y < hipY + 4 || (bc !== 'shorts') ? patTop(top, top2, x, y) : skin;
         if (isSkirt || dressy) return skin;
@@ -246,17 +250,25 @@
         R(x0, top, w, 1, L(shoeCol(x0, top), 0.2));
       };
       if (side) {
-        const legs = [[10 + step, true], [11 - step, false]];
-        for (const [lx, behind] of legs) {
-          for (let y = hipY; y <= 39; y++) for (let x = lx; x < lx + 4; x++) { const col = legCol(x, y); px(x, y, behind ? L(col, -0.12) : col); }
-          drawShoe(lx, 6, 40, true);
+        // far leg and near leg, opposite strides; the one swinging forward is lifted off the floor
+        const sd = Math.sign(stride) * 3; // side-on the stride is wider so the feet clearly part
+        const gp = sd < 0 ? 1 : 0; // toes point forward, so leave a gap when the near foot is behind
+        const legs = [[10 - sd + gp, true, frame === 2 ? 2 : 0], [11 + sd - gp, false, frame === 4 ? 2 : 0]];
+        for (const [lx, behind, up] of legs) {
+          const bottom = 39 + bob - up;
+          for (let y = hipY; y <= bottom; y++) {
+            // a slight knee bend on the lifted leg
+            const kx = up && y > hipY + 2 ? lx + (behind ? 1 : 1) : lx;
+            for (let x = kx; x < kx + 4; x++) { const col = legCol(x, y); px(x, y, behind ? L(col, -0.12) : col); }
+          }
+          drawShoe(lx + (up ? 1 : 0), 6, 40 + bob - up, true);
         }
       } else {
         const l0 = 12 - legW, r0 = 14;
         for (const [x0, k] of [[l0, 1], [r0, -1]]) {
           const up = lift(k);
-          for (let y = hipY; y <= 39 - up; y++) for (let x = x0; x < x0 + legW; x++) px(x, y, legCol(x, y));
-          drawShoe(x0 - (legW < 5 ? (k > 0 ? 1 : 0) : 0), legW + (legW < 5 ? 1 : 0), 40 - up, false);
+          for (let y = hipY; y <= 39 + bob - up; y++) for (let x = x0; x < x0 + legW; x++) px(x, y, up && y > 39 + bob - up - 2 ? L(legCol(x, y), -0.1) : legCol(x, y));
+          drawShoe(x0 - (legW < 5 ? (k > 0 ? 1 : 0) : 0), legW + (legW < 5 ? 1 : 0), 40 + bob - up, false);
         }
       }
 
@@ -287,7 +299,7 @@
         }
         if (acc === 'watch') { R(x, y + 5, 3, 1, ac); }
       };
-      if (side) arm(10 - step * 2, tTop + 1);
+      if (side) arm(10 - Math.sign(stride) * 2, tTop + 1 + (stride ? 0 : -bob * 0));
 
       // ---------------- torso
       const coat = tc === 'lab coat' ? '#f4f4f8' : null;
@@ -351,7 +363,7 @@
       if (acc === 'necklace' && !back) { if (side) px(15, tTop + 1, '#ffd166'); else { px(10, tTop + 1, '#ffd166'); px(15, tTop + 1, '#ffd166'); span(tTop + 2, 11, 14, '#ffd166'); px(12, tTop + 3, ac); px(13, tTop + 3, ac); } }
 
       // front arms
-      if (!side) { arm(Math.round(CX - hwAt(2)) - 3, tTop + 1 + (front || back ? step : 0)); arm(Math.round(CX + hwAt(2)), tTop + 1 - (front || back ? step : 0)); }
+      if (!side) { const a = front || back ? Math.sign(swing) : 0; arm(Math.round(CX - hwAt(2)) - 3, tTop + 1 - a); arm(Math.round(CX + hwAt(2)), tTop + 1 + a); }
 
       // ---------------- head
       const jawN = gender === 1 ? 3.2 : gender === 0 ? 2.2 : 2.6;
