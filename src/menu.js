@@ -84,7 +84,8 @@
 
   function start(slot, isNew) {
     M.hide();
-    G.boot(slot, isNew);
+    try { sessionStorage.setItem('pixel-datacentre-boot', JSON.stringify({ slot, isNew: !!isNew })); } catch (e) {}
+    location.reload();
   }
   function act(e) {
     const el = e.target.closest('[data-m]');
@@ -146,114 +147,101 @@
   };
 
   // ---------------------------------------------------------------- the scene behind the menu
-  const scene = { t: 0, walkX: -20, parts: [], last: 0 };
-  function drawScene(now) {
-    raf = requestAnimationFrame(drawScene);
-    const cv = $('#smbg');
-    if (!cv) return;
-    const real = Math.min(0.05, (now - (scene.last || now)) / 1000);
-    scene.last = now; scene.t += real;
-    const Z = 3, W = Math.ceil(innerWidth / Z), H = Math.ceil(innerHeight / Z);
-    if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; scene.parts = []; }
-    const c = cv.getContext('2d');
-    c.imageSmoothingEnabled = false;
-    const se = G.FOL.season();
+  // A fully built data centre, drawn by the game's own renderer: rows of full racks humming away on real
+  // jobs, while your character strolls up and down the aisles. It is a throwaway state that is never saved.
+  let demo = null, last = 0, route = [], leg = 0;
+  function buildDemo() {
+    const s = G.newState();
+    G.prefs.apply(s);
+    s.money = 1e30; s.runEarned = 1e30; s.unlockedFloor = 99; s.research.autoaccept = 1; s.autoAccept = true;
+    s.bdef = Object.assign(G.genBuilding(6, G.rng(4242), 'datacentre'), { id: 'demo', scene: 'mountain' });
+    s.siteId = 'demo'; s.building = 6; s.machines = []; s.decor = []; s.outdoor = null; s.garden = null;
+    G.world.newLayout(s);
+    if (G.garden) G.garden.ensure(s);
+    for (const c of G.CAT_ORDER) {
+      const best = G.parts.filter((p) => p.cat === c).sort((x, y) => y.tier - x.tier || (y.q || 0) - (x.q || 0))[0];
+      if (best) s.inventory[best.id] = 1e6;
+    }
+    const w = G.world.get(s);
+    const shells = ['#3a4152', '#2c3242', '#3a4152', '#6cc3ff', '#2c3242', '#9b7bff'];
+    const units = ['#ffd166', '#5ee6c8', '#ff7b9c', '#6cc3ff', '#f4f4f8'];
+    let n = 0;
+    const addRack = (type, x, y) => {
+      const m = G._makeMachine(type, x, y);
+      const ch = G.chassisById[type];
+      m.color = shells[n++ % shells.length];
+      m.bays = new Array(ch.bays).fill(null);
+      for (let i = 0; i < ch.bays; i++) {
+        const u = G._makeMachine('unit', -1, -1);
+        u.rack = m.id; u.bay = i; u.color = units[(n + (i >> 2)) % units.length]; m.bays[i] = u.id;
+        s.machines.push(u);
+        G.autoFill(s, u);
+      }
+      s.machines.push(m);
+    };
+    const halls = w.rooms.filter((r) => r.type === 'serverhall').sort((a, b) => (b.x1 - b.x0) * (b.y1 - b.y0) - (a.x1 - a.x0) * (a.y1 - a.y0));
+    for (const rm of halls) {
+      // rows of racks with a walkway between each row
+      for (let y = rm.y0 + 1; y < rm.y1 - 1; y += 3) {
+        for (let x = rm.x0 + 1; x < rm.x1; ) {
+          const mega = (x + y) % 5 === 0 && G.world.canPlace(s, 2, 1, x, y);
+          if (mega) { addRack('mega', x, y); x += 2; }
+          else { if (G.world.canPlace(s, 1, 1, x, y)) addRack('rack', x, y); x += 1; }
+        }
+        if (rm === halls[0]) route.push({ y: (y + 1.75) * G.TILE, x0: (rm.x0 + 1.5) * G.TILE, x1: (rm.x1 - 0.5) * G.TILE });
+      }
+    }
+    // workstations in the control room and offices
+    for (const rm of w.rooms) {
+      if (!['noc', 'office', 'lobby'].includes(rm.type)) continue;
+      for (let k = 0; k < 4; k++) { const x = rm.x0 + 1 + k * 2, y = rm.y0 + 1; if (x + 1 < rm.x1 && G.world.canPlace(s, 1, 1, x, y)) { const m = G._makeMachine(k % 2 ? 'tower' : 'mini', x, y); G.autoFill(s, m); s.machines.push(m); } }
+    }
+    const lastSave = G.slots.last();
+    s.player.look = (lastSave && lastSave.look) || G.defaultLook();
+    s.player.where = undefined; s.player.carry = null;
+    if (!route.length) route.push({ y: s.player.y, x0: s.player.x - 64, x1: s.player.x + 64 });
+    s.player.x = route[0].x0; s.player.y = route[0].y;
     const hr = M.hour != null ? M.hour : new Date().getHours() + new Date().getMinutes() / 60;
-    const night = hr < 6.5 || hr >= 19.5, dusk = !night && (hr < 8 || hr >= 17.5);
-    // sky in bands
-    const sky = night ? ['#141233', '#1d1a45', '#2a2456', '#3a2f63'] : dusk ? ['#3b3a78', '#7a5a9a', '#d77fa1', '#ffb38a'] : ['#5fb6ef', '#7cc6f2', '#a2d8f5', '#cdebf7'];
-    const gy = Math.round(H * 0.72);
-    // the sky and the ground behind are drawn once into a cached canvas; only the moving bits are redrawn
-    const g0 = G.FOL.seasonLawn(['#3f7a4a', '#4f9455', '#68b35e', '#8fd06a'], se);
-    const bgKey = `${W}x${H}-${night}-${dusk}-${se.key}`;
-    if (scene.bgKey !== bgKey) {
-      scene.bgKey = bgKey; scene.sky = document.createElement('canvas'); scene.sky.width = W; scene.sky.height = H;
-      scene.ground = document.createElement('canvas'); scene.ground.width = W; scene.ground.height = H;
-      let c = scene.sky.getContext('2d');
-      // banded sky with a dithered step between bands
-      const band = gy / 4;
-      for (let y = 0; y < gy; y++) {
-        const i = Math.min(3, Math.floor(y / band)), f = y / band - i;
-        c.fillStyle = sky[i]; c.fillRect(0, y, W, 1);
-        if (i < 3 && f > 0.55) { c.fillStyle = sky[i + 1]; const step = f > 0.8 ? 2 : 4; for (let x = (y * 3) % step; x < W; x += step) c.fillRect(x, y, 1, 1); }
-      }
-      c = scene.ground.getContext('2d');
-      // two layers of hills
-      const hill = (col, base, amp, f, ph) => { c.fillStyle = col; for (let x = 0; x < W; x++) { const y = Math.round(base - amp * (Math.sin(x * f + ph) * 0.6 + Math.sin(x * f * 2.3 + ph * 2) * 0.4)); c.fillRect(x, y, 1, gy - y + 1); } };
-      hill(night ? '#24304a' : G.sprites.mix(g0[0], sky[2], 0.55), gy - 18, 8, 0.03, 1);
-      hill(night ? '#1e3a3a' : G.sprites.mix(g0[0], sky[3], 0.3), gy - 6, 5, 0.05, 3);
-      // trees along the back
-      const rt = G.rng(31);
-      const trees = [];
-      for (let x = -10; x < W + 10; x += 16 + Math.floor(rt() * 18)) trees.push({ x, pine: rt() < 0.35, v: Math.floor(rt() * 6), s: 4 + Math.floor(rt() * 3) });
-      for (const t of trees) {
-        if (Math.abs(t.x - W * 0.5) < 46) continue; // keep the middle clear for the menu
-        if (t.pine) { const sp = G.FOL.pine(t.v, t.s, false, se); c.drawImage(sp.cv, Math.round(t.x - sp.w / 2), gy - sp.h + 3); continue; }
-        const tr = G.FOL.tree(t.v, t.s, false, se), Y = gy + 3;
-        c.drawImage(tr.trunk, Math.round(t.x - tr.tw / 2), Math.round(Y - tr.th + 1));
-        c.drawImage(tr.canopy, Math.round(t.x - tr.cw / 2), Math.round(Y - tr.th - tr.ch + tr.th * 0.55));
-      }
-      // the lawn
-      c.fillStyle = night ? '#1f3d2c' : g0[1]; c.fillRect(0, gy, W, H - gy);
-      c.fillStyle = night ? '#25472f' : g0[2]; for (let y = gy + 2; y < H; y += 5) for (let x = (y * 7) % 9; x < W; x += 9) c.fillRect(x, y, 3, 1);
-    }
-    c.drawImage(scene.sky, 0, 0);
-    const rnd = G.rng(77);
-    if (night) for (let i = 0; i < 70; i++) { const x = rnd() * W, y = rnd() * gy * 0.7, tw = Math.sin(scene.t * 2 + i) > 0.6; c.fillStyle = tw ? '#fff8d0' : '#b8b4e0'; c.fillRect(x | 0, y | 0, 1, 1); }
-    // sun or moon
-    c.fillStyle = night ? '#f4f0d8' : dusk ? '#ffd88a' : '#fff4b0';
-    const sx = Math.round(W * 0.78), sy = Math.round(gy * 0.25);
-    for (let y = -6; y <= 6; y++) for (let x = -6; x <= 6; x++) if (x * x + y * y <= 36) c.fillRect(sx + x, sy + y, 1, 1);
-    if (night) { c.fillStyle = sky[0]; for (let y = -6; y <= 6; y++) for (let x = -6; x <= 6; x++) if ((x - 3) * (x - 3) + (y + 2) * (y + 2) <= 25) c.fillRect(sx + x, sy + y, 1, 1); }
-    // drifting clouds
-    if (!night) {
-      c.fillStyle = dusk ? '#f7c6c0' : '#ffffff';
-      for (let i = 0; i < 4; i++) {
-        const cx = ((i * 97 + scene.t * (3 + i)) % (W + 60)) - 30, cy = 10 + i * 9;
-        c.fillRect(cx | 0, cy, 22, 4); c.fillRect((cx + 4) | 0, cy - 3, 12, 3); c.fillRect((cx + 14) | 0, cy - 2, 6, 2);
-      }
-    }
-    c.drawImage(scene.ground, 0, 0);
-    // a little data-centre cottage with blinking servers in the window
-    const hx = Math.round(W * 0.2), hy = gy + 2;
-    c.fillStyle = '#e9d8b4'; c.fillRect(hx - 16, hy - 20, 32, 20);
-    c.fillStyle = '#b5523b'; for (let i = 0; i < 10; i++) c.fillRect(hx - 19 + i, hy - 21 - i, 38 - i * 2, 1);
-    c.fillStyle = '#8a3a2c'; c.fillRect(hx - 19, hy - 21, 38, 1);
-    c.fillStyle = '#6b4a34'; c.fillRect(hx - 4, hy - 11, 7, 11); c.fillStyle = '#ffd166'; c.fillRect(hx + 1, hy - 6, 1, 1);
-    c.fillStyle = night || dusk ? '#ffe3a0' : '#9fd3ff'; c.fillRect(hx - 13, hy - 15, 7, 6); c.fillRect(hx + 7, hy - 15, 7, 6);
-    for (let i = 0; i < 3; i++) { c.fillStyle = Math.sin(scene.t * 5 + i * 2) > 0 ? '#5ee6c8' : '#ff7b9c'; c.fillRect(hx + 8 + i * 2, hy - 13, 1, 1); c.fillStyle = Math.sin(scene.t * 3.3 + i) > 0.3 ? '#7dff9b' : '#2b6b4a'; c.fillRect(hx + 8 + i * 2, hy - 11, 1, 1); }
-    c.fillStyle = '#7a6a5a'; c.fillRect(hx + 9, hy - 27, 4, 6);
-    // chimney smoke
-    for (let i = 0; i < 4; i++) { const p = (scene.t * 0.4 + i / 4) % 1; c.fillStyle = `rgba(230,230,240,${0.6 * (1 - p)})`; c.fillRect(Math.round(hx + 10 + Math.sin(p * 6 + i) * 2 + p * 6), Math.round(hy - 29 - p * 18), 2, 2); }
-    // the player's character strolls past
-    const last = G.slots.last();
-    const look = (last && last.look) || G.defaultLook();
-    scene.walkX += real * 14;
-    if (scene.walkX > W + 30) scene.walkX = -30;
-    const fr = 1 + (Math.floor(scene.walkX / 4) % 4 + 4) % 4;
-    try { const p = G.sprites.person(look, 'right', fr).cv; c.drawImage(p, Math.round(scene.walkX), gy + 14 - 44 + Math.round((H - gy) * 0.35)); } catch (e) {}
-    // grass tufts in front
-    const tones = night ? ['#173322', '#22482e', '#2f5e3a', '#3d7346'] : [g0[0], g0[1], g0[2], g0[3]];
-    const rg = G.rng(5);
-    for (let x = 2; x < W; x += 5 + Math.floor(rg() * 6)) { const y = gy + 4 + Math.floor(rg() * (H - gy - 4)); G.FOL.tuft(c, x, y, 3 + Math.floor(rg() * 3), Math.sin(scene.t * 1.5 + x * 0.1) * 1.2, tones, Math.floor(rg() * 99)); }
-    // falling leaves in autumn, petals in spring, snow or fireflies otherwise
-    const kind = se.falling > 0.2 ? 'leaf' : se.blossom > 0.3 ? 'petal' : se.bare > 0.6 ? 'snow' : night ? 'fly' : null;
-    if (kind && scene.parts.length < (kind === 'snow' ? 60 : 24) && Math.random() < 0.3) scene.parts.push({ x: Math.random() * W, y: kind === 'fly' ? gy - Math.random() * 30 : -4, ph: Math.random() * 6, col: kind === 'leaf' ? G.FOL.leafColour(Math.random()) : kind === 'petal' ? '#ffc6dd' : kind === 'snow' ? '#f4f8ff' : '#fff27a', kind });
-    for (const p of scene.parts) {
-      p.ph += real;
-      if (p.kind === 'fly') { p.x += Math.sin(p.ph * 1.3) * 0.3; p.y += Math.cos(p.ph) * 0.2; if (p.ph > 8) p.y = H + 9; c.fillStyle = Math.sin(p.ph * 4) > 0 ? p.col : '#a89a3a'; }
-      else { p.y += real * (p.kind === 'snow' ? 9 : 12); p.x += Math.sin(p.ph * 2) * 0.25 + real * 4; c.fillStyle = p.col; }
-      c.fillRect(Math.round(p.x), Math.round(p.y), p.kind === 'leaf' ? 2 : 1, 1);
-    }
-    scene.parts = scene.parts.filter((p) => p.y < H + 2 && p.x < W + 4);
-    $('#smseason').textContent = `${se.icon} ${se.name}`;
+    s.gameTime = 86400 + hr * 3600;
+    // let it run for a bit so every rack is busy before you see it
+    for (let i = 0; i < 240; i++) G.tick(s, 0.5);
+    G.events.length = 0;
+    return s;
   }
+  function demoFrame(now) {
+    raf = requestAnimationFrame(demoFrame);
+    const real = Math.min(0.1, (now - (last || now)) / 1000);
+    last = now;
+    const s = demo;
+    const res = G.tick(s, real);
+    G._stats = res.stats; G._workers = res.workers; G.events.length = 0;
+    G._mById = new Map(s.machines.map((m) => [m.id, m]));
+    G._jobById = new Map(s.queue.map((j) => [j.id, j]));
+    // keep the clock on real time so the lights match outside
+    const hr = M.hour != null ? M.hour : new Date().getHours() + new Date().getMinutes() / 60;
+    s.gameTime = 86400 + hr * 3600;
+    // stroll along each aisle, then drop down to the next one
+    const p = s.player, r = route[leg % route.length], fwd = Math.floor(leg / route.length) % 2 === 0;
+    const goal = (leg % 2 === 0) === fwd ? r.x1 : r.x0;
+    const dy = r.y - p.y, dx = goal - p.x, sp = 46 * real;
+    const ox = p.x, oy = p.y;
+    if (Math.abs(dy) > 1) { p.y += Math.sign(dy) * Math.min(sp, Math.abs(dy)); p.dir = dy > 0 ? 'down' : 'up'; }
+    else if (Math.abs(dx) > 1) { p.x += Math.sign(dx) * Math.min(sp, Math.abs(dx)); p.dir = dx > 0 ? 'right' : 'left'; }
+    else leg++;
+    p.moving = true; p.running = false;
+    p.walkD = ((p.walkD || 0) + Math.hypot(p.x - ox, p.y - oy)) % 1e6;
+    G.render.draw(s, G.ui, G._stats, now / 1000);
+    const se = G.FOL.season();
+    const ft = $('#smseason');
+    if (ft) ft.textContent = `${se.icon} ${se.name} · ${s.bdef.name}`;
+  }
+  function sizeStage() { const st = $('#stage'); G.render.resize(st.clientWidth, st.clientHeight); }
 
   // ---------------------------------------------------------------- show / hide
   M.show = function () {
     G.ui.applyTheme();
     root = $('#startmenu');
-    root.innerHTML = `<canvas id="smbg"></canvas><div class="smwrap">
+    root.innerHTML = `<div class="smwrap">
       <div class="smlogo"><span class="smicon">🖥️</span><h1>PIXEL<br>DATA CENTRE</h1><p>build a cosy little server empire</p></div>
       <div id="smpanel" class="smpanel"></div></div>
       <div class="smfoot"><span id="smseason"></span><span>v0.1 · ↑↓ Enter to choose</span></div>`;
@@ -264,12 +252,18 @@
     window.addEventListener('keydown', onKey);
     page = 'main';
     render();
-    raf = requestAnimationFrame(drawScene);
+    try {
+      demo = buildDemo();
+      G.state = () => demo;
+      G.render.init($('#cv'));
+      sizeStage();
+      window.addEventListener('resize', sizeStage);
+      raf = requestAnimationFrame(demoFrame);
+    } catch (e) { console.warn('menu scene failed', e); }
   };
   M.hide = function () {
     cancelAnimationFrame(raf);
     window.removeEventListener('keydown', onKey);
-    if (root) { root.classList.add('hidden'); root.innerHTML = ''; }
-    document.body.classList.remove('inmenu');
+    window.removeEventListener('resize', sizeStage);
   };
 })(window.G);

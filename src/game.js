@@ -38,6 +38,7 @@
     s.machines.push(m);
   }
 
+  G._makeMachine = (type, x, y) => makeMachine(type, x, y);
   function makeMachine(type, x, y) {
     const ch = G.chassisById[type];
     const parts = {};

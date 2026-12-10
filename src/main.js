@@ -173,10 +173,10 @@
 
   // go back to the start menu, or reload straight into a slot (used after importing a save)
   G.toMenu = function () { const s = G.state && G.state(); if (s && !G.wiping) G.save(s); G.wiping = true; location.reload(); };
-  G.restart = function (slot) { try { sessionStorage.setItem('pixel-datacentre-boot', slot); } catch (e) {} G.wiping = true; location.reload(); };
+  G.restart = function (slot) { try { sessionStorage.setItem('pixel-datacentre-boot', JSON.stringify({ slot })); } catch (e) {} G.wiping = true; location.reload(); };
   let intent = null;
-  try { intent = sessionStorage.getItem('pixel-datacentre-boot'); sessionStorage.removeItem('pixel-datacentre-boot'); } catch (e) {}
+  try { intent = JSON.parse(sessionStorage.getItem('pixel-datacentre-boot')); sessionStorage.removeItem('pixel-datacentre-boot'); } catch (e) {}
   if (params.get('menu') === '0') { const l = G.slots.last(); G.boot(l ? l.id : 'v1', !l); } // tests skip the menu
-  else if (intent) G.boot(intent);
+  else if (intent && intent.slot) G.boot(intent.slot, intent.isNew);
   else G.menu.show();
 })(window.G);

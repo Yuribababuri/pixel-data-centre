@@ -21,8 +21,8 @@ F11 toggles fullscreen and F12 opens dev tools in the desktop app.
 
 ## How it plays
 
-- **Start menu:** the game opens on a little animated title scene (it follows the real time of day and
-  season). **Continue** jumps back into the save you played last and shows its name, building, cash and
+- **Start menu:** the game opens inside a fully built data centre, drawn live by the game itself: rows of
+  full racks blinking away on real jobs while your character strolls the aisles (lit for the real time of day). **Continue** jumps back into the save you played last and shows its name, building, cash and
   when it was saved. **New Game** starts a fresh save without touching your others, **Load Game** lists
   every save (play, delete, or import save text as a new slot), **Settings** has sound, graphics, full
   screen and interface colours (shared by all saves), and **Exit Game** closes the app. In game, press
@@ -133,7 +133,7 @@ F11 toggles fullscreen and F12 opens dev tools in the desktop app.
 | `src/player.js` | Walking, interacting, carrying things, and the character creator |
 | `src/render.js` | Camera, floors and walls, y-sorted sprites, day/night sky and lighting |
 | `src/ui.js` | Side panel tabs, machine inspector, toasts and dialogs |
-| `src/menu.js` | Start menu, save slots list, settings and the animated title scene |
+| `src/menu.js` | Start menu, save slots list, settings and the live data-centre scene behind it |
 | `src/main.js` | Boot, main loop and mouse input |
 | `electron/main.js` | Desktop window wrapper |
 

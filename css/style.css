@@ -151,10 +151,12 @@ input[type=color] { height: 26px; padding: 2px; cursor: pointer; }
 .cold { color: var(--blue); }
 
 /* ---------------------------------------------------------------- start menu */
-#startmenu { position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; background: var(--bg); }
+#startmenu { position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: flex-start; padding-left: 5vw; background: linear-gradient(90deg, #000b 0%, #0007 30%, #0000 55%), radial-gradient(ellipse at 60% 50%, #0000 40%, #0006 100%); }
 #startmenu.hidden { display: none; }
-body.inmenu #top, body.inmenu #main { visibility: hidden; }
-#smbg { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
+/* behind the menu the stage fills the window and shows a demo data centre */
+body.inmenu #top, body.inmenu #side, body.inmenu #inspector, body.inmenu #prompt, body.inmenu #controls, body.inmenu #toolbar, body.inmenu #toasts { display: none !important; }
+body.inmenu #main { position: fixed; inset: 0; height: 100vh; }
+body.inmenu #stage { width: 100vw; height: 100vh; }
 .smwrap { position: relative; display: flex; flex-direction: column; align-items: center; gap: 18px; max-height: 96vh; }
 .smlogo { text-align: center; }
 .smlogo h1 { font-family: var(--pixel); font-weight: normal; font-size: 30px; line-height: 1.35; margin: 4px 0 6px; color: var(--yellow); text-shadow: 3px 3px 0 #000, 0 0 0 #000, -2px -2px 0 var(--deep); letter-spacing: 2px; }
