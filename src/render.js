@@ -11,12 +11,14 @@
 
   R.init = function (canvas) { cv = canvas; ctx = cv.getContext('2d'); light = document.createElement('canvas'); lctx = light.getContext('2d'); };
   R.resize = function (sw, sh) {
-    scale = sw > 1700 ? 3 : 2;
+    scale = (sw > 1700 ? 3 : 2) * (R.gfx().chunky ? 2 : 1);
     cv.width = Math.max(200, Math.floor(sw / scale)); cv.height = Math.max(150, Math.floor(sh / scale));
     cv.style.width = cv.width * scale + 'px'; cv.style.height = cv.height * scale + 'px';
     light.width = cv.width; light.height = cv.height;
   };
   R.cam = cam;
+  // graphics settings (saved with the game): retro pixel filter, chunky pixels, depth layers
+  R.gfx = () => { const s = G.state && G.state(); if (!s) return { retro: true, chunky: false, depth: true }; return (s.gfx = Object.assign({ retro: true, chunky: false, depth: true }, s.gfx)); };
   R.toWorld = (clientX, clientY) => { const r = cv.getBoundingClientRect(); return { x: ((clientX - r.left) / r.width) * cv.width + cam.x, y: ((clientY - r.top) / r.height) * cv.height + cam.y }; };
   R.toScreen = (wx, wy) => { const r = cv.getBoundingClientRect(); return { x: r.left + ((wx - cam.x) * r.width) / cv.width, y: r.top + ((wy - cam.y) * r.height) / cv.height }; };
 
@@ -325,6 +327,16 @@
     }
     // loading-bay markings in front of roller shutters
     if (w.theme === 'warehouse') for (let x = 0; x < w.W; x++) { const rm = G.world.room(w, x, w.H - 2); if (!rm || rm.type !== 'loading') continue; const [X, Y] = P(x, w.H); for (let k = 0; k < 3; k++) { F(X, Y + k * 32, 32, 32, '#5d6068'); for (let j = -32; j < 32; j += 10) { c.fillStyle = '#f2c230'; c.beginPath(); c.moveTo(X + j, Y + k * 32 + 32); c.lineTo(X + j + 4, Y + k * 32 + 32); c.lineTo(X + j + 36, Y + k * 32); c.lineTo(X + j + 32, Y + k * 32); c.fill(); } } }
+    // depth: scenery beyond the fence fades into a soft, low-contrast haze
+    {
+      const S = w.site, X0 = gr.ox * T - S.l * T, Y0 = gr.oy * T - S.t * T, X1 = gr.ox * T + (w.W + S.r) * T, Y1 = gr.oy * T + (w.H + S.b) * T;
+      const haze = w.scene === 'arctic' ? '232,240,250' : w.scene === 'moon' ? '40,40,60' : '170,195,225';
+      for (let band = 0; band < 3; band++) {
+        const pad = band * 2 * T + T;
+        c.save(); c.beginPath(); c.rect(0, 0, gr.cv.width, gr.cv.height); c.rect(X1 + pad, Y0 - pad, -(X1 - X0 + pad * 2), Y1 - Y0 + pad * 2); c.clip('evenodd');
+        c.fillStyle = `rgba(${haze},${0.12 + band * 0.04})`; c.fillRect(0, 0, gr.cv.width, gr.cv.height); c.restore();
+      }
+    }
     w.outOff = [gr.ox, gr.oy];
     return gr.cv;
   }
@@ -705,6 +717,7 @@
   let lastT = 0;
   R.draw = function (s, ui, stats, time) {
     const dt = Math.min(0.1, time - lastT || 0.016); lastT = time;
+    if (R._chunk !== R.gfx().chunky) { R._chunk = R.gfx().chunky; if (G.onResize) { G.onResize(); return; } }
     const w = G.world.get(s);
     if (!w.staticCanvas) w.staticCanvas = buildStatic(w);
     const p = s.player;
@@ -855,8 +868,72 @@
       g.addColorStop(0, 'rgba(24,10,34,0)'); g.addColorStop(1, 'rgba(24,10,34,0.38)'); vc.fillStyle = g; vc.fillRect(0, 0, VW, VH);
     }
     ctx.drawImage(vign, 0, 0);
+    const gx = R.gfx();
+    if (gx.depth && roofA > 0.02) foreground(w, VW, VH, time, hour);
+    if (gx.retro) retroFilter(VW, VH);
   };
   let vign = null;
+
+  // ---------------------------------------------------------------- retro look
+  // Every frame is snapped to a crisp, vibrant palette. Smooth gradients (light, shadows, haze) turn into
+  // ordered-dither patterns locked to the world, so they don't shimmer when the camera moves.
+  const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16 - 0.5);
+  const LV = 10, STEP = 255 / (LV - 1);
+  const QT = new Uint8Array(256 * 16); // [value*16 + bayer] -> quantised value
+  for (let v = 0; v < 256; v++) for (let b = 0; b < 16; b++) { const q = Math.round((v + BAYER[b] * STEP * 0.85) / STEP); QT[v * 16 + b] = Math.max(0, Math.min(255, Math.round(q * STEP))); }
+  function retroFilter(VW, VH) {
+    let img;
+    try { img = ctx.getImageData(0, 0, VW, VH); } catch (e) { return; }
+    const d = img.data, ox = ((cam.x % 4) + 4) % 4, oy = ((cam.y % 4) + 4) % 4;
+    for (let y = 0; y < VH; y++) {
+      const row = ((y + oy) & 3) << 2;
+      let i = y * VW * 4;
+      for (let x = 0; x < VW; x++, i += 4) {
+        let r = d[i], g = d[i + 1], b = d[i + 2];
+        // richer colour: push away from grey, add a little contrast
+        const l = (r * 77 + g * 151 + b * 28) >> 8;
+        r = l + (r - l) * 1.18; g = l + (g - l) * 1.18; b = l + (b - l) * 1.18;
+        r = (r - 128) * 1.08 + 128; g = (g - 128) * 1.08 + 128; b = (b - 128) * 1.08 + 128;
+        r = r < 0 ? 0 : r > 255 ? 255 : r | 0; g = g < 0 ? 0 : g > 255 ? 255 : g | 0; b = b < 0 ? 0 : b > 255 ? 255 : b | 0;
+        const k = row | ((x + ox) & 3);
+        d[i] = QT[(r << 4) | k]; d[i + 1] = QT[(g << 4) | k]; d[i + 2] = QT[(b << 4) | k];
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+  }
+  // dark, high-contrast leaves (or posts and wires in town) framing the view when you're outside
+  function foreground(w, VW, VH, time, hour) {
+    const n = WX(), wind = (n.wind || 0) * (n.windDir || 1);
+    const leafy = w.site && w.site.garden && w.scene !== 'moon';
+    ctx.globalAlpha = Math.min(1, roofA * 1.2);
+    const px = -cam.x * 0.25, py = -cam.y * 0.25; // moves a bit faster than the world: it's closer to you
+    const blob = (x, y, r, col) => { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(Math.round(x), Math.round(y), r, 0, 7); ctx.fill(); };
+    if (leafy) {
+      const night = R.darkness(hour) > 0.3;
+      const c0 = night ? '#060a10' : '#0d1f17', c1 = night ? '#0c1620' : '#163a26', c2 = night ? '#1a2a33' : '#2a6a3a';
+      for (const [ax, ay, sx, sy] of [[0, VH, 1, -1], [VW, VH, -1, -1], [0, 0, 1, 1], [VW, 0, -1, 1]]) {
+        const big = ay === VH ? 1 : 0.7;
+        for (let i = 0; i < 9; i++) {
+          const h1 = hashN(i, ax, 31), h2 = hashN(i, ay, 32);
+          const sway = Math.sin(time * 1.5 + i) * (1 + Math.abs(wind) * 4) + wind * 3;
+          const x = ax + sx * (h1 * 90 * big) + ((px % 40) * 0.2) + sway, y = ay + sy * (h2 * 60 * big) + (py % 30) * 0.2;
+          const r = (14 + hashN(i, 3, 33) * 18) * big;
+          blob(x, y, r + 2, c0); blob(x - sx * 2, y - sy * 2, r - 1, c1);
+          for (let k = 0; k < 4; k++) { ctx.fillStyle = c2; ctx.fillRect(Math.round(x - sx * (4 + k * 3)), Math.round(y - sy * (r * 0.6 - k * 2)), 3, 2); }
+          if (!night && hashN(i, ax + ay, 34) < 0.35) { ctx.fillStyle = ['#ff7b9c', '#ffd166', '#c9b8ff'][i % 3]; ctx.fillRect(Math.round(x + sx * 4), Math.round(y - sy * 4), 2, 2); }
+        }
+      }
+    } else {
+      // street posts and overhead wires
+      const c0 = '#11131c';
+      const wx = ((px * 2) % (VW + 300) + VW + 300) % (VW + 300) - 150;
+      ctx.fillStyle = c0; ctx.fillRect(Math.round(wx), 0, 10, VH); ctx.fillRect(Math.round(wx) - 14, 18, 38, 6);
+      ctx.fillStyle = '#2a2f40'; ctx.fillRect(Math.round(wx) + 2, 0, 2, VH);
+      ctx.strokeStyle = c0; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, 30 + Math.sin(time) * 1); ctx.quadraticCurveTo(VW / 2, 58, VW, 26); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, 44); ctx.quadraticCurveTo(VW / 2, 70, VW, 40); ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
 
   const SUN = { dx: 6, dy: 8, a: 0.25 };
   // colour grading for the weather: bright and warm when sunny, dull when cloudy, darker in the rain,

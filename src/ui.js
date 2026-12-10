@@ -26,6 +26,13 @@
     document.addEventListener('pointerdown', () => (ui.pointerDown = true));
     document.addEventListener('pointerup', () => setTimeout(() => (ui.pointerDown = false), 0));
   };
+  function gfxBox() {
+    const g = G.render.gfx();
+    const tg = (k, label, desc) => `<div class="row"><span class="grow">${label}<br><span class="dim small">${desc}</span></span>${btn('gfx', g[k] ? 'On' : 'Off', `data-id="${k}"`, g[k] ? 'small' : 'small ghost')}</div>`;
+    return tg('retro', 'Retro pixel style', 'Crisp pixels, a rich palette and dithered shading instead of smooth gradients') +
+      tg('depth', 'Depth layers', 'Dark leaves framing the view outside, hazy scenery in the distance') +
+      tg('chunky', 'Big pixels', 'Twice as chunky, zoomed in closer');
+  }
   function soundBox() {
     const c = G.audio.cfg(S);
     const row = (k, label) => `<div class="volrow"><span>${label}</span><input type="range" class="vol" data-k="${k}" min="0" max="100" value="${Math.round(c[k] * 100)}"><b>${Math.round(c[k] * 100)}</b></div>`;
@@ -331,6 +338,7 @@
     <div class="bar big"><i style="width:${(parts / G.parts.length) * 100}%"></i></div><div class="dim small center">Collection: ${parts + res} of ${G.TOTAL_UPGRADES.toLocaleString()} upgrades</div>
     <h3>Save</h3><p class="sub">The game saves itself every 15 seconds and when you close it. Time keeps ticking while you are away (up to 24h, at reduced pay).</p>
     <h3>Real weather</h3>${weatherBox()}
+    <h3>Graphics</h3>${gfxBox()}
     <h3>Sound</h3>${soundBox()}
     <h3>Character</h3><div class="row">${btn('editchar', '👗 Wardrobe & clothes shop')}</div>
     <div class="row wrap">${btn('save', 'Save now')}${btn('export', 'Export')}${btn('import', 'Import')}${btn('wipe', 'Reset game', '', 'danger')}</div>
@@ -449,6 +457,7 @@
     switch (d.act) {
       case 'mute': G.audio.toggleMute(); break;
       case 'tool': S.garden.tool = d.id; break;
+      case 'gfx': { const g = G.render.gfx(); g[d.id] = !g[d.id]; if (d.id === 'chunky') G.onResize(); G.save(S); break; }
       case 'buyseed': if (G.garden.buySeeds(S, d.id, +d.n)) G.toast(`${G.cropById[d.id].icon} Bought ${d.n} ${G.cropById[d.id].name.toLowerCase()} seed${+d.n > 1 ? 's' : ''}. Plant them with ✋ hands on an empty plot.`); break;
       case 'sellbasket': { const r = G.garden.sellAll(S); if (r.n) G.toast(`🧺 Sold ${r.n} veggies for ${G.money(r.total)}!`, 'good'); break; }
       case 'buyshed': {

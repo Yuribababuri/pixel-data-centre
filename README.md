@@ -59,6 +59,9 @@ F11 toggles fullscreen and F12 opens dev tools in the desktop app.
   offices in a business park (paving, car park, railings, trees in planters) and data centres on a fenced
   campus (gravel, chillers, generators). Shading follows the weather: bright and warm in sunshine, dull
   when cloudy, darker in the rain, dark with lightning flashes in a storm, and shadows follow the sun.
+- **Retro pixel style (⚙️ Stats → Graphics):** every frame is snapped to a crisp, vibrant palette with
+  ordered dithering instead of smooth gradients, with dark leaves (or posts and wires in town) framing the
+  view outside and hazy scenery in the distance. Toggle it, the depth layers and "Big pixels" in Stats.
 - **Garden (🌱 tab):** walk out of the front (or back) door into a fenced garden with trees, flower beds, a path,
   bench, lamppost, bird bath and more. Keys **1–4** pick a tool (hands, hoe, watering can, mower) and **Q**
   picks a seed; press **E** to till, plant, water, weed, harvest, rake leaves or add compost. 8 crops
