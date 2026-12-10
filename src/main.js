@@ -2,10 +2,17 @@
 (function (G) {
   const params = new URLSearchParams(location.search);
   const SPEED = Math.max(1, +params.get('speed') || 1); // ?speed=600 fast-forwards time (for testing)
-  let S = G.load();
+  // The start menu (menu.js) calls G.boot with the save slot to play. isNew starts a fresh game in that slot.
+  G.boot = function (slot, isNew) {
+  if (G.booted) return;
+  G.booted = true;
+  let S = isNew ? null : G.load(slot);
+  if (isNew) G.currentSlot = slot;
   const fresh = !S;
   if (!S) S = G.newState();
+  G.prefs.apply(S);
   G.state = () => S;
+  document.body.classList.add('playing');
 
   const cv = document.getElementById('cv');
   const stage = document.getElementById('stage');
@@ -74,6 +81,7 @@
   cv.addEventListener('contextmenu', (e) => e.preventDefault());
   window.addEventListener('keydown', (e) => {
     if ((e.key === 'm' || e.key === 'M') && !(document.activeElement && ['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName))) { const m = G.audio.toggleMute(); G.toast(m ? '🔇 Sound muted (M to unmute)' : '🔊 Sound on'); ui.dirty = true; }
+    if (e.key === 'Escape' && document.getElementById('modal').classList.contains('hidden') && !ui.selected && !ui.picker && !S.player.carry) { document.getElementById('menuBtn').click(); return; }
     if (e.key === 'Escape') { ui.selected = null; ui.picker = null; ui.inspDirty = true; if (!document.getElementById('ccPreview')) document.getElementById('modal').classList.add('hidden'); }
   });
 
@@ -161,4 +169,14 @@
   window.addEventListener('beforeunload', () => { if (!G.wiping) G.save(S); });
   document.fonts && document.fonts.ready.then(() => { ui.dirty = true; G.world.get(S).staticCanvas = null; });
   requestAnimationFrame(frame);
+  };
+
+  // go back to the start menu, or reload straight into a slot (used after importing a save)
+  G.toMenu = function () { const s = G.state && G.state(); if (s && !G.wiping) G.save(s); G.wiping = true; location.reload(); };
+  G.restart = function (slot) { try { sessionStorage.setItem('pixel-datacentre-boot', slot); } catch (e) {} G.wiping = true; location.reload(); };
+  let intent = null;
+  try { intent = sessionStorage.getItem('pixel-datacentre-boot'); sessionStorage.removeItem('pixel-datacentre-boot'); } catch (e) {}
+  if (params.get('menu') === '0') { const l = G.slots.last(); G.boot(l ? l.id : 'v1', !l); } // tests skip the menu
+  else if (intent) G.boot(intent);
+  else G.menu.show();
 })(window.G);

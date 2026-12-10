@@ -585,13 +585,49 @@
   };
 
   // ---------------------------------------------------------------- save / load / offline
+  // Save slots. The first game keeps the original save key (slot 'v1'), so old saves just appear as a slot.
+  // An index lists every slot with a little summary for the start menu, and remembers the last one played.
+  const SLOTS_KEY = 'pixel-datacentre-slots', PREFS_KEY = 'pixel-datacentre-prefs';
+  const slotKey = (id) => (id === 'v1' ? SAVE_KEY : 'pixel-datacentre-save-' + id);
+  const readIdx = () => { let x = null; try { x = JSON.parse(localStorage.getItem(SLOTS_KEY)); } catch (e) {} return x && x.slots ? x : { last: null, slots: {} }; };
+  const writeIdx = (x) => { try { localStorage.setItem(SLOTS_KEY, JSON.stringify(x)); } catch (e) {} };
+  function summary(s) {
+    const b = s.bdef || {};
+    return { name: s.player && s.player.name || '', look: s.player && s.player.look || null, building: b.name || 'Little house', money: s.money || 0,
+      stars: s.stars || 0, day: Math.floor((s.gameTime || 0) / 86400) + 1, machines: (s.machines || []).filter((m) => !m.rack).length, updated: s.lastSave || Date.now() };
+  }
+  G.slots = {
+    list() {
+      const x = readIdx();
+      // an old single save with no index yet: list it as the first slot
+      if (!x.slots.v1 && localStorage.getItem(SAVE_KEY)) {
+        try { x.slots.v1 = summary(JSON.parse(localStorage.getItem(SAVE_KEY))); x.last = x.last || 'v1'; writeIdx(x); } catch (e) {}
+      }
+      for (const id of Object.keys(x.slots)) if (!localStorage.getItem(slotKey(id))) { delete x.slots[id]; if (x.last === id) x.last = null; }
+      return Object.entries(x.slots).map(([id, m]) => Object.assign({ id }, m)).sort((a, b) => b.updated - a.updated);
+    },
+    last() { const l = G.slots.list(); const x = readIdx(); return l.find((e) => e.id === x.last) || l[0] || null; },
+    raw(id) { try { return JSON.parse(localStorage.getItem(slotKey(id))); } catch (e) { return null; } },
+    newId: () => 's' + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36),
+    remove(id) { localStorage.removeItem(slotKey(id)); const x = readIdx(); delete x.slots[id]; if (x.last === id) x.last = null; writeIdx(x); },
+  };
+  G.currentSlot = 'v1';
+  // sound and graphics settings are shared by every save
+  G.prefs = {
+    get() { let p = null; try { p = JSON.parse(localStorage.getItem(PREFS_KEY)); } catch (e) {} return p || {}; },
+    set(p) { try { localStorage.setItem(PREFS_KEY, JSON.stringify(p)); } catch (e) {} },
+    apply(s) { const p = G.prefs.get(); if (p.sound) s.sound = Object.assign({}, s.sound, p.sound); if (p.gfx) s.gfx = Object.assign({}, s.gfx, p.gfx); },
+  };
   G.save = function (s) {
     s.lastSave = Date.now();
-    try { localStorage.setItem(SAVE_KEY, JSON.stringify(s)); } catch (e) { console.warn('save failed', e); }
+    try { localStorage.setItem(slotKey(G.currentSlot), JSON.stringify(s)); } catch (e) { console.warn('save failed', e); }
+    const x = readIdx(); x.slots[G.currentSlot] = summary(s); x.last = G.currentSlot; writeIdx(x);
+    if (s.sound || s.gfx) G.prefs.set({ sound: s.sound, gfx: s.gfx });
   };
-  G.load = function () {
+  G.load = function (id) {
+    if (id) G.currentSlot = id;
     try {
-      const raw = localStorage.getItem(SAVE_KEY);
+      const raw = localStorage.getItem(slotKey(G.currentSlot));
       if (!raw) return null;
       const s = Object.assign(G.newState(), JSON.parse(raw));
       // Drop anything referring to content that no longer exists
@@ -651,11 +687,16 @@
       return s;
     } catch (e) { console.warn('load failed', e); return null; }
   };
-  G.wipe = () => localStorage.removeItem(SAVE_KEY);
+  G.wipe = () => G.slots.remove(G.currentSlot);
   G.exportSave = (s) => btoa(unescape(encodeURIComponent(JSON.stringify(s))));
-  G.importSave = function (str) {
+  // import into a slot (the current one by default); returns the slot id
+  G.importSave = function (str, id) {
     const s = JSON.parse(decodeURIComponent(escape(atob(str.trim()))));
-    localStorage.setItem(SAVE_KEY, JSON.stringify(s));
+    if (!s || typeof s !== 'object' || !s.player) throw new Error('not a save');
+    id = id || G.currentSlot;
+    localStorage.setItem(slotKey(id), JSON.stringify(s));
+    const x = readIdx(); x.slots[id] = summary(s); x.last = id; writeIdx(x);
+    return id;
   };
   // Catch up on time spent away (capped at 24h). Runs the normal simulation in coarse steps at reduced pay.
   G.catchUp = function (s) {

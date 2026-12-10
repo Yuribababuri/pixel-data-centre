@@ -17,6 +17,7 @@
     $('#panel').addEventListener('click', onAction);
     $('#inspector').addEventListener('click', onAction);
     $('#modal').addEventListener('click', onAction);
+    $('#menuBtn').addEventListener('click', onAction);
     $('#panel').addEventListener('input', (e) => {
       if (e.target.id === 'coSearch') { ui.coSearch = e.target.value; ui.coPage = 0; renderCompanyList(); }
       if (e.target.id === 'coInd') { ui.coInd = +e.target.value; ui.coPage = 0; renderCompanyList(); }
@@ -52,6 +53,9 @@
     set('pink', c.accent); set('yellow', c.head); set('mint', c.button);
   }
   G.ui.applyTheme = () => applyTheme(uiTheme());
+  G.ui.THEMES = THEMES;
+  G.ui.themePreset = () => uiTheme().preset;
+  G.ui.setTheme = (id) => { const th = THEMES[id]; if (!th) return; const t = { preset: id, c: Object.assign({}, th) }; delete t.c.name; saveTheme(t); applyTheme(t); };
   function themeBox() {
     const t = uiTheme();
     let h = `<div class="row wrap">${Object.entries(THEMES).map(([id, th]) => `<button class="btn small ${t.preset === id ? 'on' : 'ghost'}" data-act="uitheme" data-id="${id}" title="${th.name}"><span class="chip" style="background:${th.bg};border:2px solid ${th.accent}"></span> ${th.name}</button>`).join('')}</div>`;
@@ -390,7 +394,7 @@
     <h3>Graphics</h3>${gfxBox()}
     <h3>Sound</h3>${soundBox()}
     <h3>Character</h3><div class="row">${btn('editchar', '👗 Wardrobe & clothes shop')}</div>
-    <div class="row wrap">${btn('save', 'Save now')}${btn('export', 'Export')}${btn('import', 'Import')}${btn('wipe', 'Reset game', '', 'danger')}</div>
+    <div class="row wrap">${btn('save', 'Save now')}${btn('export', 'Export')}${btn('import', 'Import')}${btn('wipe', 'Reset game', '', 'danger')}${btn('pause', '☰ Main menu', '', 'ghost')}</div>
     <h3>Time</h3><p class="sub">1 real day = 2 in-game days. Electricity is cheaper at night (20:00–06:00).</p>`;
     return h;
   }
@@ -621,9 +625,12 @@
       case 'save': G.save(S); G.toast('Saved!'); return;
       case 'export': G.modal(`<h2>Export save</h2><p class="sub">Copy this text somewhere safe.</p><textarea readonly>${G.exportSave(S)}</textarea><div class="row end">${btn('mclose', 'Close')}</div>`); return;
       case 'import': G.modal(`<h2>Import save</h2><textarea id="impText" placeholder="Paste save text"></textarea><div class="row end">${btn('mclose', 'Cancel', '', 'ghost')}${btn('doimport', 'Load')}</div>`); return;
-      case 'doimport': try { G.importSave($('#impText').value); location.reload(); } catch (err) { G.toast('That save text is not valid.', 'bad'); } return;
+      case 'doimport': try { G.restart(G.importSave($('#impText').value)); } catch (err) { G.toast('That save text is not valid.', 'bad'); } return;
       case 'wipe': G.modal(`<h2>Reset everything?</h2><p>This deletes your save. There is no undo.</p><div class="row end">${btn('mclose', 'Cancel', '', 'ghost')}${btn('dowipe', 'Delete save', '', 'danger')}</div>`); return;
       case 'dowipe': G.wiping = true; G.wipe(); location.reload(); return;
+      case 'pause': G.modal(`<h2>Menu</h2><p class="sub">Your game saves itself every 15 seconds, and when you leave.</p><div class="pausebtns">${btn('mclose', '▶ Resume')}${btn('save', '💾 Save now', '', 'ghost')}${btn('tomenu', '🏠 Main menu', '', 'ghost')}${btn('exitgame', '🚪 Exit game', '', 'ghost')}</div>`); return;
+      case 'tomenu': G.toMenu(); return;
+      case 'exitgame': G.save(S); G.wiping = true; G.menu.exit(); return;
       case 'welcome': closeModal(); return;
       // inspector
       case 'close': ui.selected = null; ui.picker = null; break;

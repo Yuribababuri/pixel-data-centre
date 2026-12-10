@@ -10,7 +10,7 @@
   P.bind = function (s) { S = s; };
 
   window.addEventListener('keydown', (e) => {
-    if (typing(e)) return;
+    if (typing(e) || !S) return;
     if (!document.getElementById('modal').classList.contains('hidden')) return;
     const k = e.key.toLowerCase();
     if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
