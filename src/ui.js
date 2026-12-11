@@ -70,6 +70,12 @@
       tg('depth', 'Depth layers', 'Dark leaves framing the view outside, hazy scenery in the distance') +
       tg('chunky', 'Big pixels', 'Twice as chunky, zoomed in closer');
   }
+  // Updates: the version you're on and the Beta switch (same setting as the start menu's Settings)
+  function updBox() {
+    const U = G.update, why = U.betaBlocked();
+    return `<div class="row"><span class="grow">This is version ${G.esc(G.VERSION)}${U.isBeta(G.VERSION) ? ' <b class="warn">(beta)</b>' : ''}</span></div>
+      <div class="row"><span class="grow">Beta versions<br><span class="dim small">${why ? G.esc(why) : U.channel === 'beta' ? 'Gets test versions before everyone else. They may have bugs. New versions load next time you start' : 'Try new versions before they go out to everyone. They may have bugs'}</span></span>${why && window.desktop ? btn('updget', 'Get it', '', 'small ghost') : btn('beta', U.channel === 'beta' ? 'On' : 'Off', why || U.status === 'downloading' ? 'disabled' : '', U.channel === 'beta' ? 'small' : 'small ghost')}</div>`;
+  }
   function soundBox() {
     const c = G.audio.cfg(S);
     const row = (k, label) => `<div class="volrow"><span>${label}</span><input type="range" class="vol" data-k="${k}" min="0" max="100" value="${Math.round(c[k] * 100)}"><b>${Math.round(c[k] * 100)}</b></div>`;
@@ -509,6 +515,7 @@
     <h3>Interface colours</h3>${themeBox()}
     <h3>Graphics</h3>${gfxBox()}
     <h3>Sound</h3>${soundBox()}
+    <h3>Updates</h3>${updBox()}
     <h3>Character</h3><div class="row">${btn('editchar', '👗 Wardrobe & clothes shop')}</div>
     <div class="row wrap">${btn('save', 'Save now')}${btn('export', 'Export')}${btn('import', 'Import')}${btn('wipe', 'Reset game', '', 'danger')}${btn('pause', '☰ Main menu', '', 'ghost')}</div>
     <h3>Time</h3><p class="sub">1 real day = 2 in-game days. Electricity is cheaper at night (20:00–06:00).</p>`;
@@ -677,6 +684,8 @@
     if (d.act !== 'vol') setTimeout(() => G.audio.sfx(sound && S.money <= money0 ? sound : S.money < money0 - 0.001 ? 'coin' : 'click'), 0);
     switch (d.act) {
       case 'mute': G.audio.toggleMute(); break;
+      case 'beta': G.update.setChannel(G.update.channel === 'beta' ? 'stable' : 'beta').then(() => { ui.dirty = true; }); break;
+      case 'updget': if (G.update.canDownload()) G.update.download(); else G.update.open(); break;
       case 'tool': S.garden.tool = d.id; break;
       case 'uitheme': { const th = THEMES[d.id]; if (th) { const t = { preset: d.id, c: Object.assign({}, th) }; delete t.c.name; saveTheme(t); applyTheme(t); } break; }
       case 'buycooler': if (G.heat.buyCooler(S, d.id)) { G.audio.sfx('pickup'); G.toast('❄️ Cooler in your hands. Put it down (F) in the room that needs it.', 'good'); } else G.audio.sfx('bad'); break;
