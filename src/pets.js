@@ -306,11 +306,28 @@
     if (t === G.TILES.DOOR && (ty === w.H - 1 || ty === 0 || tx === 0 || tx === w.W - 1)) return false; // stay indoors
     return !G.world.objectAtPt(s, px / T, py / T);
   }
+  function onFloor(w, px, py) {
+    const tx = Math.floor(px / T), ty = Math.floor(py / T);
+    if (tx < 0 || ty < 0 || tx >= w.W || ty >= w.H) return false;
+    const t = G.world.tile(w, tx, ty); return t === FLOOR || t === G.TILES.DOOR;
+  }
+  function indoors(s, w, c) {
+    const tx = Math.max(0, Math.min(w.W - 1, Math.floor(c.x / T))), ty = Math.max(0, Math.min(w.H - 1, Math.floor((c.y - 3) / T)));
+    for (let r = 0; r < Math.max(w.W, w.H); r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+      const x = (tx + dx + 0.5) * T, y = (ty + dy + 0.5) * T + 6;
+      if (walkable(s, w, x, y - 3)) { c.x = x; c.y = y; c.path = null; c.act = 'sit'; c.t = 1; return; }
+    }
+  }
   function lineOk(s, w, x0, y0, x1, y1) { const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 6); for (let i = 1; i <= n; i++) if (!walkable(s, w, x0 + ((x1 - x0) * i) / n, y0 + ((y1 - y0) * i) / n)) return false; return true; }
   // tile path (breadth first) to a spot, then walk it point by point
   function pathTo(s, w, c, gx, gy) {
     const W = w.W, H = w.H, sx = Math.floor(c.x / T), sy = Math.floor((c.y - 3) / T), ex = Math.floor(gx / T), ey = Math.floor(gy / T);
     if (sx === ex && sy === ey) return [[gx, gy]];
+    // pets stay indoors: no path to (or from) a spot outside the building, e.g. you out in the garden.
+    // (an index off the grid used to send the walk-back loop below round forever and freeze the game)
+    const inside = (x, y) => x >= 0 && y >= 0 && x < W && y < H;
+    if (!inside(sx, sy) || !inside(ex, ey)) return null;
     const prev = new Int32Array(W * H).fill(-1), q = [sy * W + sx];
     prev[sy * W + sx] = sy * W + sx;
     const ok = (x, y) => x >= 0 && y >= 0 && x < W && y < H && ((x === ex && y === ey) || walkable(s, w, x * T + T / 2, y * T + T / 2));
@@ -321,7 +338,7 @@
     }
     if (prev[ey * W + ex] < 0) return null;
     const pts = [[gx, gy]];
-    for (let cur = prev[ey * W + ex]; cur !== sy * W + sx; cur = prev[cur]) pts.unshift([(cur % W) * T + T / 2, ((cur / W) | 0) * T + T / 2 + 6]);
+    for (let cur = prev[ey * W + ex], n = 0; cur !== sy * W + sx && cur >= 0 && n < W * H; cur = prev[cur], n++) pts.unshift([(cur % W) * T + T / 2, ((cur / W) | 0) * T + T / 2 + 6]);
     return pts;
   }
   function nearestDecor(s, c, kind, filter) {
@@ -391,6 +408,8 @@
     G.world.raw(w, () => {
       for (const c of s.pets) {
         if (c.site !== s.siteId) { c.site = s.siteId; c.x = s.player.x; c.y = s.player.y; c.act = 'sit'; c.t = 1; c.path = null; }
+        // a pet that ended up outside the house (older versions could put it there) goes back in
+        if (!onFloor(w, c.x, c.y - 3)) indoors(s, w, c);
         needs(c, dt, c.act === 'sleep');
         if (c.preg && (c.preg.t -= dt) <= 0) {
           const b = birth(s, c);
@@ -685,10 +704,10 @@
       }
     }, '#2a1d24');
   }
-  // how big a pet is drawn: snow leopards are big cats, babies are small
+  // how big a pet is drawn: a snow leopard is a bit bigger than a dog (and smaller than you), babies are small
   function drawScale(c) {
     const st = G.state && G.state();
-    return (speciesOf(c) === 'leopard' ? 2 : 1) * (st && P.isBaby(st, c) ? 0.65 : 1);
+    return (speciesOf(c) === 'leopard' ? 1.5 : 1) * (st && P.isBaby(st, c) ? 0.65 : 1);
   }
 
   // draw one cat (called by the renderer inside its y-sorted pass)
@@ -809,7 +828,7 @@
     switch (d.act) {
       case 'petview': ui.petView = d.id; return true;
       case 'petact': if (c) P.action(s, c, d.a); return true;
-      case 'petcall': if (c) { const w = G.world.get(s); G.world.raw(w, () => { if (!goTo(s, w, c, s.player.x + 20, s.player.y, { act: 'sit' })) { c.x = s.player.x + 18; c.y = s.player.y; c.act = 'sit'; c.t = 3; } }); G.audio.sfx(P.SPECIES[speciesOf(c)].sound); } return true;
+      case 'petcall': if (c) { const w = G.world.get(s); if (G.world.outside(G.world.view(s, (v) => ({ mode: v.mode, cottage: v.cottage })))) { G.toast(`${G.esc(c.name)} stays in the house. Call them when you're inside.`); return true; } G.world.raw(w, () => { if (!goTo(s, w, c, s.player.x + 20, s.player.y, { act: 'sit' })) { c.x = s.player.x + 18; c.y = s.player.y; c.act = 'sit'; c.t = 3; } }); G.audio.sfx(P.SPECIES[speciesOf(c)].sound); } return true;
       case 'petfood': if (P.buyFood(s, d.id)) G.toast('Stocked up! 🐾'); return true;
       case 'pettoy': if (P.buyToy(s, d.id)) G.toast('New toy! Right click a cat to play.', 'good'); return true;
       case 'petfurn': if (P.buyFurn(s, d.id)) G.toast('It\'s in your arms. Put it down with F or drag it with the mouse.', 'good'); return true;
