@@ -35,6 +35,21 @@
 <div id="toasts"></div>
 <div id="modal" class="hidden"></div>
 <div id="startmenu" class="hidden"></div>
+<script>
+  // if something goes wrong while the game starts, say so on screen instead of leaving an empty window
+  (function () {
+    const show = (msg) => {
+      if (window.G && G.booted) return;
+      const m = document.getElementById('startmenu');
+      if (m && !m.classList.contains('hidden') && m.querySelector('.smpanel button, .smpanel [data-act]')) return; // the menu is up: not a start-up problem
+      let box = document.getElementById('bootErr');
+      if (!box) { box = document.createElement('div'); box.id = 'bootErr'; box.style.cssText = 'position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);max-width:640px;background:#2b2236;color:#fff;border:2px solid #ff7b9c;border-radius:10px;padding:18px 22px;font:14px/1.5 sans-serif;z-index:99999;white-space:pre-wrap'; box.textContent = 'The game hit a problem while starting. Please send this to the developer:\n\n'; document.body.appendChild(box); }
+      box.textContent += msg + '\n';
+    };
+    window.addEventListener('error', (e) => show((e.message || 'Error') + (e.filename ? ' (' + e.filename.split('/').slice(-2).join('/') + ':' + e.lineno + ')' : '')));
+    window.addEventListener('unhandledrejection', (e) => show('Promise: ' + ((e.reason && (e.reason.stack || e.reason.message)) || e.reason)));
+  })();
+</script>
 <script src="src/util.js"></script>
 <script src="src/data.js"></script>
 <script src="src/world.js"></script>

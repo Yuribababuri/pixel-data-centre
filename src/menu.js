@@ -283,14 +283,20 @@
     G.update.onchange = () => { if (page === 'main' || page === 'settings') { const sc = root.querySelector('.smscroll'), top = sc ? sc.scrollTop : 0; render(); const sc2 = root.querySelector('.smscroll'); if (sc2) sc2.scrollTop = top; } };
     G.update.onprogress = (p) => { for (const el of root.querySelectorAll('[data-updpct]')) el.textContent = Math.round(p * 100) + '%'; };
     if (G.update.auto()) G.update.check(false);
-    try {
-      demo = buildDemo();
-      G.state = () => demo;
-      G.render.init($('#cv'));
-      sizeStage();
-      window.addEventListener('resize', sizeStage);
-      raf = requestAnimationFrame(demoFrame);
-    } catch (e) { console.warn('menu scene failed', e); }
+    // show the buttons straight away; the showcase data centre behind them is built once they're on screen
+    // (it takes a few seconds on slower PCs, and the window used to stay blank until it was ready)
+    setTimeout(() => {
+      if (G.booted) return;
+      try {
+        demo = buildDemo();
+        if (G.booted) return;
+        G.state = () => demo;
+        G.render.init($('#cv'));
+        sizeStage();
+        window.addEventListener('resize', sizeStage);
+        raf = requestAnimationFrame(demoFrame);
+      } catch (e) { console.warn('menu scene failed', e); }
+    }, 60);
   };
   M.hide = function () {
     cancelAnimationFrame(raf);

@@ -259,7 +259,8 @@
 
   function fleetBest(s, M) {
     const best = { c: 0, g: 0, m: 0, gb: 0, tb: 0 };
-    const stats = new Map(s.machines.map((m) => [m.id, G.machineStats(s, m, M)]));
+    const byId = new Map(s.machines.map((m) => [m.id, m]));
+    const stats = new Map(s.machines.map((m) => [m.id, G.machineStats(s, m, M, byId)]));
     for (const w of G.workers(s, stats)) {
       const st = w.st;
       if (st.status !== 'ok') continue;
