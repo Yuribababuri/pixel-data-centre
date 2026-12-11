@@ -103,7 +103,7 @@
     s.money -= price;
     const d = { id: G.uid(), kind: id, tier: t, x: -100, y: -100, carried: true };
     s.decor.push(d);
-    s.player.carry = { t: 'd', id: d.id };
+    s.player.carry = { t: 'd', id: d.id, refund: price };
     return d;
   };
   H.sellCooler = function (s, d) {

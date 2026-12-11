@@ -172,7 +172,7 @@
     if (!t) return;
     t.o.carried = true;
     G.audio.sfx('pickup');
-    p.carry = { t: t.t, id: t.o.id };
+    p.carry = { t: t.t, id: t.o.id, from: { x: t.o.x, y: t.o.y } };
     if (t.t === 'm' && ui.selected === t.o.id) { ui.selected = null; ui.inspDirty = true; }
     ui.dirty = true;
   };

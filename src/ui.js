@@ -77,6 +77,16 @@
       ${row('master', 'Master')}${row('weather', 'Weather')}${row('machines', 'Computers')}${row('fx', 'Effects')}
       <div class="row">${btn('mute', c.muted ? '🔇 Unmute' : '🔊 Mute', '', c.muted ? '' : 'ghost')}</div>`;
   }
+  // drop whatever is in your hands: back where it was, or refunded if you just bought it
+  ui.cancelCarry = function () {
+    const st = S || (G.state && G.state()); if (!st || !st.player.carry) return;
+    const c = st.player.carry, r = G.cancelCarry(st);
+    if (r === 'refund') G.toast(`↩️ Cancelled: ${G.money(c.refund || 0)} refunded.`);
+    else if (r === 'back') G.toast('↩️ Put back where it was.');
+    else if (r === 'near') G.toast('↩️ Put down on the nearest free spot.');
+    else if (r === 'stuck') { G.toast('There is no free spot anywhere to put it down. Clear some space first.', 'bad'); return; }
+    G.audio.sfx('place'); ui.dirty = true; ui.inspDirty = true;
+  };
   G.ui.setState = (s) => { S = s; ui.selected = null; ui.placing = null; ui.dirty = true; ui.inspDirty = true; };
 
   // ---------------------------------------------------------------- toasts & modals
@@ -118,7 +128,7 @@
     const slots = G.slotCap(S);
     const used = G.machineCount(S);
     h += `<div class="note small">⚡ Power circuit: <b>${used} / ${slots}</b> machines and server units in this building${used >= slots ? '. Full! Sell old machines or move to a bigger building.' : ''}</div>`;
-    if (S.player.carry) h += `<div class="note small">✋ Your hands are full. Put down what you're carrying first.</div>`;
+    if (S.player.carry) h += `<div class="note small">✋ Your hands are full. Put it down with <b>F</b>, or ${btn('cancelcarry', '✕ Cancel', '', 'tiny')} to put it back (or get your money back if you just bought it).</div>`;
     for (const ch of G.CHASSIS) {
       const locked = ch.unlock > mt;
       const price = G.chassisPrice(S, ch, M);
@@ -702,6 +712,7 @@
       case 'cendstore': G.cloud.endStore(S, d.id); G.toast('Storage deal ended (−loyalty).'); break;
       case 'rlink': { const a = S.machines.find((x) => x.id === d.id), b = S.machines.find((x) => x.id === d.o), r = G.linkRacks(S, a, b); G.toast(r === 'ok' ? `⛓️ Racks linked: clusters now reach across ${G.linkedRacks(S, a).length} racks.` : r === 'full' ? `You can link up to ${G.MAX_LINK} racks.` : 'Those racks are already linked.', r === 'ok' ? 'good' : 'bad'); break; }
       case 'runlink': { const r = S.machines.find((x) => x.id === d.id); if (G.unlinkRack(S, r)) G.toast('Rack unlinked. Its clusters only use its own units now.'); break; }
+      case 'cancelcarry': ui.cancelCarry(); break;
       case 'cpin': G.cloud.pin(S, d.id, d.m || null); G.toast(d.m ? `📌 Contract pinned to ${G.esc(G.machineLabel(S, S.machines.find((x) => x.id === d.m)))}. A short-term job there goes back in the queue.` : 'Contract can run on any machine that fits.'); break;
       case 'upool': { const u = S.machines.find((x) => x.id === d.id); if (G.cloud.setPool(S, u, +d.p)) G.toast(+d.p ? `🗄️ Storage unit joined pool ${G.GROUP_NAMES[+d.p]}.` : 'Storage unit is back in the shared pool.'); break; }
       case 'spool': G.cloud.storePool(S, d.id, +d.p); break;

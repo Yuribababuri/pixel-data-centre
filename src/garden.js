@@ -458,7 +458,7 @@
     if (!sh || s.money < price || s.player.carry) return false;
     if (s.outdoor.sheds.length >= MAX_SHEDS) return false;
     s.money -= price;
-    s.player.carry = { t: 'shed', id: sh.id };
+    s.player.carry = { t: 'shed', id: sh.id, refund: price };
     return true;
   };
   GD.placeShed = function (s, x, y) {

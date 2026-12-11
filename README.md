@@ -30,6 +30,9 @@ F11 toggles fullscreen and F12 opens dev tools in the desktop app.
 - **Mouse:** left click a machine to see its parts, right click anything for a menu (see parts, use, move, sell,
   or pet/feed/play with a cat). Drag machines and furniture with the mouse, or pick **Move**: they follow the
   pointer on the quarter-tile grid; left click to put down, right click or Esc to cancel.
+- **Cancel placing:** while you carry anything (a new machine, rack, cooler, shed kit, furniture...), press
+  **Esc**, right click, or the ✕ Cancel button. Things you picked up go back where they were, and things you
+  just bought are refunded in full, so you can clear some space first.
 - **Sprint:** hold **Shift** for 1.5× speed. A stamina bar shows over your head; when it runs out you need a
   short breather before you can sprint again.
 - **Pets (🐱 Pets tab):** cats and dogs. Adopt from the shelter (new cats and dogs every in-game day) or buy

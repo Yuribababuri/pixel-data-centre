@@ -102,6 +102,7 @@
       const pt = worldAt(e); lastPt = pt;
       if (e.button === 2) {
         if (M.move) { M.cancel(); return; }
+        if (S.player.carry) { G.ui.cancelCarry(); return; }
         const hit = hitAt(pt);
         if (hit) openMenu(e, hit);
         return;

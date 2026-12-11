@@ -462,8 +462,30 @@
     m.carried = true;
     if (ch.bays) m.bays = new Array(ch.bays).fill(null);
     s.machines.push(m);
-    s.player.carry = { t: 'm', id: m.id };
+    s.player.carry = { t: 'm', id: m.id, refund: price };
     return m;
+  };
+  // Cancel what's in your hands: something you picked up goes back where it was, something you just
+  // bought is refunded in full, and anything else is put down on the nearest free spot.
+  G.cancelCarry = function (s) {
+    const p = s.player, c = p.carry;
+    if (!c) return null;
+    G.ui.ghost = null;
+    if (c.t === 'shed') { s.money += c.refund || 0; p.carry = null; return 'refund'; }
+    const list = c.t === 'm' ? s.machines : s.decor, o = list.find((q) => q.id === c.id);
+    p.carry = null;
+    if (!o) return 'gone';
+    if (c.from) { o.x = c.from.x; o.y = c.from.y; o.carried = false; return 'back'; }
+    if (c.refund != null) {
+      if (c.t === 'm') { s.machines = s.machines.filter((q) => q !== o); } else s.decor = s.decor.filter((q) => q !== o);
+      s.money += c.refund;
+      return 'refund';
+    }
+    const z = c.t === 'm' ? G.chassisById[o.type] : G.DECOR[o.kind];
+    const spot = G.world.view(s, () => G.world.findNear(s, z.w, z.h, Math.floor(p.x / G.TILE), Math.floor(p.y / G.TILE))) || G.world.findFree(s, z.w, z.h);
+    if (spot) { o.x = spot.x; o.y = spot.y; o.carried = false; return 'near'; }
+    p.carry = c; // nowhere at all: keep holding it
+    return 'stuck';
   };
   G.sellMachine = function (s, m) {
     for (const x of s.machines) if (x.mgr === m.id) delete x.mgr;

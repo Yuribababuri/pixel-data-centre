@@ -58,7 +58,7 @@
     ['walk', () => true, '🚶 Walk with <b>WASD</b>. Stand next to your Mini PC and press <b>E</b> to open it.'],
     ['jobs', () => true, '📋 Accept a job in the <b>Jobs</b> tab. Your Mini PC will start crunching!'],
     ['firstcash', (s) => s.stats.jobsDone >= 1, '💰 First paycheque! Save up for a <b>Tower PC</b> (🛠️ Build), it has a GPU slot.'],
-    ['carry', (s) => s.player.carry, '✋ You are carrying it! Walk to a clear floor spot and press <b>F</b> or <b>Space</b> to put it down.'],
+    ['carry', (s) => s.player.carry, '✋ You are carrying it! Walk to a clear floor spot and press <b>F</b> or <b>Space</b> to put it down. Doesn\'t fit? <b>Esc</b> or right click cancels: it goes back, or you get your money back.'],
     ['gpu', (s) => s.machines.some((m) => m.type === 'tower' && !m.carried), '🎮 New machines start empty. Press <b>E</b> on it, then fit parts from the 🛒 shop.'],
     ['weather', (s) => s.stats.jobsDone >= 3 && s.weatherCfg.mode === 'off', '🌦️ Want the real weather outside your data centre? Turn it on in <b>⚙️ Stats</b>. Cold days even help your cooling!'],
     ['intern', (s) => s.money >= 300 && !G.lv(s, 'autoaccept'), '🧑‍💼 You can afford a <b>Sales Intern</b> in 🔬 Upgrades: jobs get auto-accepted, even while you are away.'],
@@ -80,12 +80,14 @@
   G.mouse.bind(S, cv);
   window.addEventListener('keydown', (e) => {
     if ((e.key === 'm' || e.key === 'M') && !(document.activeElement && ['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName))) { const m = G.audio.toggleMute(); G.toast(m ? '🔇 Sound muted (M to unmute)' : '🔊 Sound on'); ui.dirty = true; }
+    if (e.key === 'Escape' && S.player.carry && document.getElementById('modal').classList.contains('hidden') && !(document.activeElement && ['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName))) { G.ui.cancelCarry(); return; }
     if (e.key === 'Escape' && document.getElementById('modal').classList.contains('hidden') && !ui.selected && !ui.picker && !S.player.carry) { document.getElementById('menuBtn').click(); return; }
     if (e.key === 'Escape') { ui.selected = null; ui.picker = null; ui.inspDirty = true; if (!document.getElementById('ccPreview')) document.getElementById('modal').classList.add('hidden'); }
   });
 
   // context prompt under the stage
   const prompt = document.getElementById('prompt');
+  prompt.addEventListener('click', (e) => { if (e.target.closest('[data-cancelcarry]')) G.ui.cancelCarry(); });
   let lastPrompt = null, lastRoom = null;
   const controls = document.getElementById('controls');
   const toolbar = document.getElementById('toolbar');
@@ -101,8 +103,9 @@
   function updatePrompt() {
     const p = S.player, t = ui.target;
     let h = '';
-    if (p.carry && p.carry.t === 'shed') h = ui.ghost && ui.ghost.ok ? '<b>F</b> Build the shed here' : '<span class="bad">Blocked</span> · find a clear patch of lawn';
-    else if (p.carry) h = ui.ghost && ui.ghost.ok ? '<b>F</b> Put down' : '<span class="bad">Blocked</span> · find a clear floor spot';
+    const cancel = ` · <button class="pcancel" data-cancelcarry title="Put it back, or get your money back if you just bought it">✕ Cancel <b>Esc</b></button>`;
+    if (p.carry && p.carry.t === 'shed') h = (ui.ghost && ui.ghost.ok ? '<b>F</b> Build the shed here' : '<span class="bad">Blocked</span> · find a clear patch of lawn') + cancel;
+    else if (p.carry) h = (ui.ghost && ui.ghost.ok ? '<b>F</b> Put down' : '<span class="bad">Blocked</span> · find a clear floor spot') + cancel;
     else if (t && t.t === 'm') h = `${G.chassisById[t.o.type].name} · <b>E</b> Open · <b>F</b> Pick up`;
     else if (t && G.coolerById && G.coolerById[t.o.kind]) h = `${G.DECOR[t.o.kind].name} T${(t.o.tier || 0) + 1} · cools ${G.fmt(G.heat.coolerCap(t.o) / 1000, 1)} kW · <b>E</b> ×2 Sell · <b>F</b> Pick up`;
     else if (t) h = `${G.DECOR[t.o.kind].name} · <b>E</b> Use · <b>F</b> Pick up`;

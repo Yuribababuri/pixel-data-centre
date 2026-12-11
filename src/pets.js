@@ -238,7 +238,7 @@
     const d = { id: G.uid(), kind: id, x: -100, y: -100, carried: true };
     if (id === 'catbowl') d.food = 0;
     s.decor.push(d);
-    s.player.carry = { t: 'd', id: d.id };
+    s.player.carry = { t: 'd', id: d.id, refund: f.price };
     return true;
   };
   P.rehome = function (s, c) { s.pets = s.pets.filter((x) => x !== c); };
