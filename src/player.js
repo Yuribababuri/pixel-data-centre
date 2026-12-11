@@ -104,7 +104,8 @@
     const dd = DIRS[p.dir], ax = p.x / T + dd[0] * 0.6, ay = (p.y - 4) / T + dd[1] * 0.6;
     ui.target = p.carry ? null : G.world.objectAt(s, ax - 0.25, ay - 0.25, null, 0.5, 0.5) || G.world.objectAt(s, f.x, f.y);
     ui.pettarget = !p.carry && !ui.target ? G.pets.at(s, p.x + dd[0] * 20, p.y - 6 + dd[1] * 16) : null;
-    ui.gtarget = !p.carry && !ui.target && !ui.pettarget && G.garden ? G.garden.targetAt(s, f.x, f.y) : null;
+    ui.bottarget = !p.carry && !ui.target && !ui.pettarget && G.bot ? G.bot.at(s, p.x + dd[0] * 20, p.y - 6 + dd[1] * 16) : null;
+    ui.gtarget = !p.carry && !ui.target && !ui.pettarget && !ui.bottarget && G.garden ? G.garden.targetAt(s, f.x, f.y) : null;
     if (G.garden) G.garden.mowUnder(s);
     if (p.carry && p.carry.t === 'shed') {
       // placing a new shed: the door ends up facing you
@@ -137,6 +138,7 @@
     const t = G.ui.target;
     if (s.player.carry) { P.carryToggle(s); return; }
     if (!t && G.ui.pettarget) { G.pets.pet(s, G.ui.pettarget); G.ui.dirty = true; return; }
+    if (!t && G.ui.bottarget) { G.bot.interact(s); G.ui.dirty = true; return; }
     if (!t) { if (G.ui.gtarget && G.ui.gtarget.act !== 'look') { G.garden.act(s, G.ui.gtarget); G.ui.dirty = true; } return; }
     if (t.t === 'd' && G.coolerById && G.coolerById[t.o.kind]) {
       const now = performance.now();

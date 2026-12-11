@@ -799,6 +799,7 @@
       case 'goshop': ui.tab = 'shop'; ui.shopCat = d.cat; ui.picker = null; break;
       case 'autofill': { const n = G.autoFill(S, m); G.toast(n ? `Fitted ${n} part${n > 1 ? 's' : ''} from storage` : 'Nothing better in storage'); break; }
       default: if (G.pets.onAct(S, ui, d)) break;
+        if (G.bot && G.bot.onAct(S, ui, d)) break;
         break;
       case 'sellm': { const back = m.rack; G.sellMachine(S, m); ui.selected = back || null; G.toast(m.bays ? 'Rack sold. Its units went to the shelf.' : 'Sold. Its parts went to storage.'); break; }
     }

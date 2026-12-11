@@ -803,11 +803,15 @@
   function lineFree(s, w, x0, y0, x1, y1) { const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 8); for (let i = 1; i <= n; i++) if (G.world.solidAt(s, w, x0 + ((x1 - x0) * i) / n, y0 + ((y1 - y0) * i) / n)) return false; return true; }
   function updateCat(s, w, dt) {
     if (!cat.placed) { cat.x = s.player.x; cat.y = s.player.y; cat.tx = cat.x; cat.ty = cat.y; cat.placed = true; }
+    if (G.bot) G.bot.tick(s, dt);
+    if (cat.happy > 0) cat.happy -= dt;
+    if (cat.fx && (cat.fx.t -= dt) <= 0) cat.fx = null;
     if (cat.wait > 0) { cat.wait -= dt; return; }
     const dx = cat.tx - cat.x, dy = cat.ty - cat.y, d = Math.hypot(dx, dy);
     if (d < 1.5) {
-      cat.wait = 1 + Math.random() * 4;
-      const follow = Math.random() < 0.4;
+      const en = s.bot ? s.bot.energy : 0.7;
+      cat.wait = (1 + Math.random() * 4) * (en < 0.2 ? 2.5 : 1);
+      const follow = Math.random() < 0.15 + 0.45 * en;
       const bx = follow ? s.player.x : cat.x, by = follow ? s.player.y : cat.y;
       for (let k = 0; k < 15; k++) {
         const nx = bx + (Math.random() - 0.5) * 160, ny = by + (Math.random() - 0.5) * 120;
@@ -815,13 +819,38 @@
       }
       return;
     }
-    const sp = 40 * dt;
+    const en = s.bot ? s.bot.energy : 0.7, sp = (22 + 36 * en + (cat.happy > 0 ? 25 : 0)) * dt; // a fed Spark zips about
     const nx = cat.x + (dx / d) * Math.min(sp, d), ny = cat.y + (dy / d) * Math.min(sp, d);
     if (G.world.solidAt(s, w, nx, ny)) { cat.tx = cat.x; cat.ty = cat.y; return; }
     cat.x = nx; cat.y = ny;
     if (Math.abs(dx) > 0.5) cat.dir = dx > 0 ? 'right' : 'left';
   }
   R.resetCat = () => { cat.placed = false; };
+  R.bot = cat;
+
+  // Spark: blinks now and then, hops when it's happy, and its chest light shows how charged it is
+  function drawBot(s, time) {
+    const happy = cat.happy > 0, blink = !happy && (time % 4.3) < 0.13;
+    const walking = cat.wait <= 0 && Math.hypot(cat.tx - cat.x, cat.ty - cat.y) > 1.5;
+    const sp = SP.cat(cat.dir, walking ? Math.floor(time * 8) % 2 : 0, blink, happy);
+    const hop = happy ? Math.round(Math.abs(Math.sin(time * 9)) * 3) : walking ? (Math.floor(time * 8) % 2) : 0;
+    const x = Math.round(cat.x - 10 - cam.x), y = Math.round(cat.y - 25 - cam.y - hop);
+    ctx.fillStyle = 'rgba(20,10,40,0.22)'; ctx.beginPath(); ctx.ellipse(Math.round(cat.x - cam.x), Math.round(cat.y - 1 - cam.y), 7 - hop * 0.5, 2.5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.drawImage(sp.cv, x, y);
+    const en = s.bot ? s.bot.energy : 0.7;
+    ctx.fillStyle = en > 0.45 ? '#7dff9b' : en > 0.2 ? '#ffd166' : (Math.floor(time * 3) % 2 ? '#ff6b6b' : '#7a2a2a');
+    ctx.fillRect(x + 9, y + 20, 2, 1);
+    // the spark on its antenna glows softly (more when it's well fed)
+    glows.push([cat.x - cam.x, y + 4, '#ffb48a', 10 + en * 10 + Math.sin(time * 3) * 2]);
+    if (cat.fx) {
+      const k = cat.fx.t, up = (2.2 - k) * 10;
+      if (cat.fx.kind === 'heart') { ctx.font = '9px sans-serif'; ctx.globalAlpha = Math.min(1, k); ctx.fillText('♥', x + 12, y - 2 - up); ctx.fillText('♥', x + 3, y + 2 - up * 0.7); ctx.globalAlpha = 1; }
+      else if (cat.fx.kind === 'chip') {
+        if (k > 1.7) ctx.drawImage(SP.chip().cv, x + 5, y + 2 - Math.round((k - 1.7) * 30)); // the chip goes in
+        else { ctx.fillStyle = '#ffd166'; for (let i = 0; i < 6; i++) { const a = i * 1.047 + time * 4, r = 6 + (1.7 - k) * 10; ctx.fillRect(Math.round(cat.x + Math.cos(a) * r - cam.x), Math.round(cat.y - 10 + Math.sin(a) * r * 0.6 - cam.y), 2, 2); } }
+      }
+    }
+  }
 
   // ---------------------------------------------------------------- main draw
   let lastT = 0;
@@ -924,9 +953,7 @@
       else if (it.t === 'p') drawPlayer(s, time, w, snowy);
       else if (it.t === 'pet') G.pets.draw(ctx, cam, it.o, time);
       else {
-        const sp = SP.cat(cat.dir, cat.wait > 0 ? 0 : Math.floor(time * 8) % 2);
-        ctx.fillStyle = 'rgba(20,10,40,0.22)'; ctx.fillRect(Math.round(cat.x - 7 - cam.x), Math.round(cat.y - 2 - cam.y), 14, 3);
-        ctx.drawImage(sp.cv, Math.round(cat.x - 9 - cam.x), Math.round(cat.y - 17 - cam.y));
+        drawBot(s, time);
       }
     }
 

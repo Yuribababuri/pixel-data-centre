@@ -145,6 +145,9 @@ F11 toggles fullscreen and F12 opens dev tools in the desktop app.
   louvres, CCTV and rows of rooftop chillers. Windows light up at night, rain darkens roofs and snow
   settles on them. Each type also has its own things outside: bins, log piles, dumpsters, pallets, bike
   racks, chillers, a generator and a tank.
+- **Spark, your helper bot:** a little cream-and-terracotta bot with a glowing spark on its antenna pads around your
+  building. Pat it (**E** or click), rename it, and feed it computer chips (right click → buy a bag of 5 for $25).
+  A well-fed Spark zips about and follows you; when its chest light turns amber or red it's running low and will ask for a chip.
 - **Bushes:** you can push through garden bushes at half speed (their leaves hide your legs), so they never wall you off from the house. Trees stay solid, and furniture can't be dropped on a bush.
 - **Sheds:** buy a garden shed or workshop shed and place it anywhere on the lawn with **F** (trees and bushes in the way are replanted beside it, and the lawn just outside its door is kept clear; paths, beds and bins still block). Machines and racks can
   go inside; they add to your building's slots, and outside air cools them on cold days (worse when hot).
@@ -179,7 +182,8 @@ F11 toggles fullscreen and F12 opens dev tools in the desktop app.
 | `src/garden.js` | Crops, plots, tools, sheds and how the weather affects the garden |
 | `src/people.js` | Character options, clothes catalogue and the character sprite |
 | `src/audio.js` | Synthesised weather, machine and UI sounds |
-| `src/sprites.js` | 32px sprites for machines, furniture, characters and the cat-bot, drawn in code |
+| `src/bot.js` | Spark the helper bot: patting, renaming and feeding it computer chips |
+| `src/sprites.js` | 32px sprites for machines, furniture, characters and Spark the helper bot, drawn in code |
 | `src/player.js` | Walking, interacting, carrying things, and the character creator |
 | `src/render.js` | Camera, floors and walls, y-sorted sprites, day/night sky and lighting |
 | `src/ui.js` | Side panel tabs, machine inspector, toasts and dialogs |

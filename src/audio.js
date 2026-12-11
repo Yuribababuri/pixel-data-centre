@@ -119,6 +119,8 @@
       case 'woof': tone('square', 330, 210, 0.09, 0.07 * v); tone('square', 300, 190, 0.11, 0.07 * v, null, 0.17); burst(0.05, 0.05 * v, 'bandpass', 600, 2); break;
       case 'chuff': for (let i = 0; i < 3; i++) burst(0.07, 0.08 * v, 'bandpass', 320 + i * 40, 2, null, i * 0.11); break;
       case 'purr': for (let i = 0; i < 6; i++) burst(0.12, 0.09 * v, 'lowpass', 140, 1, null, i * 0.16); break;
+      case 'beep': tone('sine', 880, 1320, 0.07, 0.05 * v); tone('sine', 1320, 1760, 0.08, 0.05 * v, null, 0.1); break;
+      case 'crunch': for (let i = 0; i < 4; i++) burst(0.04, 0.07 * v, 'highpass', 1800 + i * 300, 1, null, i * 0.07); tone('sine', 660, 1320, 0.12, 0.04 * v, null, 0.32); break;
       case 'squeak': tone('square', 1800, 2400, 0.05, 0.04 * v); tone('square', 2200, 1700, 0.06, 0.04 * v, null, 0.09); break;
       case 'unlock': [523, 659, 784, 1047].forEach((f, i) => tone('square', f, f, 0.12, 0.06, null, i * 0.08)); break;
     }

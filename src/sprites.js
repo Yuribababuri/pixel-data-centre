@@ -284,17 +284,39 @@
     }, '#2b1e2e');
   };
 
-  // the office cat-bot mascot (16x14)
-  SP.cat = function (dir, frame) {
-    return make('cat-' + dir + frame, 18, 16, (c, R) => {
-      const f = dir === 'left';
-      const X = (x, w) => (f ? 18 - x - w : x);
-      R(2, 5, 13, 8, '#f8f8ff'); R(2, 3, 3, 3, '#f8f8ff'); R(12, 3, 3, 3, '#f8f8ff'); R(3, 4, 1, 1, '#ffb3c6'); R(13, 4, 1, 1, '#ffb3c6');
-      R(X(5, 2), 7, 2, 3, '#2b2236'); R(X(10, 2), 7, 2, 3, '#2b2236'); R(X(7, 3), 10, 3, 1, '#ff8fab');
-      R(3, 13, 3, 2 + (frame ? 1 : 0), '#d0d0e0'); R(11, 13, 3, 3 - (frame ? 1 : 0), '#d0d0e0');
-      R(X(15, 2), 7 - frame, 2, 4, '#f8f8ff');
-      R(8, 0, 1, 3, '#9b7bff');
-      R(2, 11, 13, 2, '#dedef0');
+  // Spark, the little helper bot (20x19): a warm cream shell, a terracotta face screen with two kind eyes,
+  // little cat-bot ears and a twinkling spark on its antenna. frame: 0/1 walk, blink: eyes closed, happy: ^^ eyes
+  SP.cat = function (dir, frame, blink, happy) {
+    return make('bot-' + dir + frame + (blink ? 'b' : '') + (happy ? 'h' : ''), 20, 26, (c, R0) => {
+      const R = (x, y, w, h, col) => R0(x, y + 6, w, h, col); // everything below the spark sits 6 rows down
+      const f = dir === 'left', X = (x, w) => (f ? 20 - x - (w || 1) : x);
+      const SHELL = '#f4ebdd', SHELL2 = '#e3d5c1', SHELL3 = '#cdb9a0', FACE = '#d97757', FACE2 = '#c4633f', SPARK = '#e8875f', GLOW = '#ffe0c6', EYE = '#fff6ea';
+      // antenna and its spark
+      R(9, 3, 2, 2, SHELL3);
+      // a four-pointed spark
+      R0(9, 0, 2, 8, SPARK); R0(6, 3, 8, 2, SPARK); R0(8, 2, 4, 4, SPARK); R0(9, 3, 2, 2, GLOW);
+      // ears
+      R(3, 4, 3, 2, SHELL); R(4, 3, 1, 1, SHELL); R(4, 4, 1, 1, FACE);
+      R(14, 4, 3, 2, SHELL); R(15, 3, 1, 1, SHELL); R(15, 4, 1, 1, FACE);
+      // round shell
+      R(3, 5, 14, 10, SHELL); R(2, 6, 16, 8, SHELL); R(4, 15, 12, 1, SHELL2); R(2, 12, 16, 2, SHELL2); R(3, 14, 14, 1, SHELL2);
+      // face screen, turned a little the way it's walking
+      const o = f ? -1 : 1;
+      R(5 + o, 6, 10, 6, FACE); R(4 + o, 7, 12, 4, FACE); R(5 + o, 11, 10, 1, FACE2);
+      if (blink) { R(7 + o, 9, 2, 1, EYE); R(11 + o, 9, 2, 1, EYE); }
+      else if (happy) { R(7 + o, 8, 2, 1, EYE); R(6 + o, 9, 1, 1, EYE); R(9 + o, 9, 1, 1, EYE); R(11 + o, 8, 2, 1, EYE); R(10 + o, 9, 1, 1, EYE); R(13 + o, 9, 1, 1, EYE); }
+      else { R(7 + o, 8, 2, 3, EYE); R(11 + o, 8, 2, 3, EYE); R(8 + o, 8, 1, 1, '#ffffff'); R(12 + o, 8, 1, 1, '#ffffff'); }
+      R(X(5 + (f ? 1 : 0), 1), 10, 1, 1, '#f2a08a'); R(X(14 - (f ? 1 : 0), 1), 10, 1, 1, '#f2a08a'); // blush
+      // little arm on the side it faces, and feet
+      R(X(17, 2), 10, 2, 2, SHELL2);
+      R(5, 16, 3, frame ? 2 : 3, FACE2); R(12, 16, 3, frame ? 3 : 2, FACE2);
+    });
+  };
+  // a snack for Spark: a tiny chip on a green board
+  SP.chip = function () {
+    return make('chipsnack', 10, 10, (c, R) => {
+      R(1, 1, 8, 8, '#2f8f5b'); R(1, 1, 8, 1, '#4fb87d'); R(3, 3, 4, 4, '#2b2236'); R(4, 4, 2, 2, '#55505f');
+      for (let i = 2; i < 8; i += 2) { R(i, 0, 1, 1, '#ffd166'); R(i, 9, 1, 1, '#ffd166'); R(0, i, 1, 1, '#ffd166'); R(9, i, 1, 1, '#ffd166'); }
     });
   };
 })(window.G);

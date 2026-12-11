@@ -12,6 +12,7 @@
   if (!S) S = G.newState();
   G.prefs.apply(S);
   G.pets.ensure(S);
+  if (G.bot) G.bot.ensure(S);
   G.cloud.ensure(S);
   G.state = () => S;
   document.body.classList.add('playing');
@@ -110,6 +111,7 @@
     else if (t && G.coolerById && G.coolerById[t.o.kind]) h = `${G.DECOR[t.o.kind].name} T${(t.o.tier || 0) + 1} · cools ${G.fmt(G.heat.coolerCap(t.o) / 1000, 1)} kW · <b>E</b> ×2 Sell · <b>F</b> Pick up`;
     else if (t) h = `${G.DECOR[t.o.kind].name} · <b>E</b> Use · <b>F</b> Pick up`;
     else if (ui.pettarget) h = `${G.esc(ui.pettarget.name)} · <b>E</b> Pet · <b>Right click</b> feed or play`;
+    else if (ui.bottarget) { const b = G.bot.ensure(S); h = `${G.esc(b.name)} the helper bot · ${G.bot.mood(b)} · <b>E</b> ${b.energy < 0.5 && b.chips > 0 ? 'Feed a chip' : 'Pat'} · <b>Right click</b> more`; }
     else if (ui.gtarget) h = ui.gtarget.act === 'look' ? G.esc(ui.gtarget.label) : `<b>E</b> ${G.esc(ui.gtarget.label)}`;
     const wld = G.world.get(S), outsideHouse = wld.cottage && p.where === 'out' && G.world.inFootprint(wld, Math.floor(p.x / G.TILE), Math.floor((p.y - 4) / G.TILE));
     const st = G.player.standTile(p), rm = outsideHouse ? null : G.world.room(wld, st.x, st.y);

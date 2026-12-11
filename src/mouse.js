@@ -14,6 +14,8 @@
   function hitAt(pt) {
     const pet = G.pets && G.pets.at(S, pt.px, pt.py);
     if (pet) return { t: 'pet', o: pet };
+    const bot = G.bot && G.bot.at(S, pt.px, pt.py);
+    if (bot) return { t: 'bot', o: bot };
     return G.world.view(S, () => G.world.objectAtPt(S, pt.x, pt.y));
   }
 
@@ -66,6 +68,8 @@
       opts.unshift(['', `<b>${G.esc(D.name)}</b>`]);
     } else if (hit.t === 'pet') {
       for (const [k, l] of G.pets.menu(S, hit.o)) opts.push([k, l]);
+    } else if (hit.t === 'bot') {
+      for (const [k, l] of G.bot.menu(S)) opts.push([k, l]);
     }
     if (hit.t === 'm') opts.unshift(['', `<b>${G.esc(G.chassisById[hit.o.type].name)}</b>`]);
     if (!opts.length) return;
@@ -85,6 +89,7 @@
     else if (c === 'use') { const keep = G.ui.target; G.ui.target = hit; G.player.interact(S); G.ui.target = keep; }
     else if (c === 'sellcool') { const v = G.heat.sellCooler(S, hit.o); G.audio.sfx('cash'); G.toast(`Sold the ${G.DECOR[hit.o.kind].name} for ${G.money(v)}.`); }
     else if (hit.t === 'pet') G.pets.action(S, hit.o, c);
+    else if (hit.t === 'bot') G.bot.action(S, c);
     G.ui.dirty = true;
   }
 
@@ -112,6 +117,7 @@
       const hit = hitAt(pt);
       down = { x: e.clientX, y: e.clientY, hit, dragging: false };
       if (hit && hit.t === 'pet') { G.pets.action(S, hit.o, 'pet'); down = null; return; }
+      if (hit && hit.t === 'bot') { G.bot.action(S, 'pat'); down = null; return; }
       if (hit && hit.t === 'm') { G.ui.selected = hit.o.id; G.ui.picker = null; }
       else { G.ui.selected = null; G.ui.picker = null; }
       G.ui.inspDirty = true;
