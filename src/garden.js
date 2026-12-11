@@ -63,7 +63,7 @@
     w.bushes = new Set(); // bushes count as taken for planting, but you can push through them (at half speed)
     w.yardTrees = [];
     const leafy = w.scene !== 'moon' && w.scene !== 'city' && w.scene !== 'arctic';
-    const free = (x, y) => x > L && x < R && y > Tp && y < B && !inHouse(w, x, y) && !w.path.has(key(x, y)) && !w.yardSolid.has(key(x, y)) && !(w.out && w.out.plots && w.out.plots[key(x, y)]) && !G.world.shedAt(w, x, y);
+    const free = (x, y) => x > L && x < R && y > Tp && y < B && !inHouse(w, x, y) && !w.path.has(key(x, y)) && !w.yardSolid.has(key(x, y)) && !(w.out && w.out.plots && w.out.plots[key(x, y)]) && !G.world.shedAt(w, x, y) && !GD.shedApproach(w, x, y);
     // keep canopies clear of the paths: trees need a wider berth than bushes
     const nearPath = (x, y, kind) => { const big = kind === 'tree' || kind === 'pine'; for (let dy = big ? -3 : -1; dy <= 1; dy++) for (let dx = big ? -2 : -1; dx <= (big ? 2 : 1); dx++) if (w.path.has(key(x + dx, y + dy))) return true; return false; };
     const addTree = (x, y, kind, sz) => { if (!free(x, y) || nearPath(x, y, kind)) return false; w.yardTrees.push({ x, y, kind, s: sz || 0.85 + r() * 0.35, ph: r() * 6 }); w.yardSolid.add(key(x, y)); if (kind === 'bush') w.bushes.add(key(x, y)); return true; };
@@ -448,6 +448,11 @@
   // A shed goes on any patch of lawn. Trees and bushes in the way are dug up and replanted round it;
   // man-made things (bins, bike, garden furniture, beds, paths, other sheds) still block it.
   const treeAt = (w, x, y) => (w.yardTrees || []).find((t) => t.x === x && t.y === y);
+  // the lawn just outside a shed's door stays clear so you can always get in (no trees grow back there)
+  GD.shedApproach = function (w, x, y, sheds) {
+    for (const sh of sheds || (w.out && w.out.sheds) || []) { const dx = sh.x + (sh.w >> 1), dy = sh.y + sh.h; if (Math.abs(x - dx) <= 1 && y >= dy && y <= dy + 1) return true; }
+    return false;
+  };
   const shedFoot = (sh, x, y) => { const out = []; for (let yy = y; yy < y + sh.h; yy++) for (let xx = x; xx < x + sh.w; xx++) out.push([xx, yy]); out.push([x + (sh.w >> 1), y + sh.h]); return out; }; // plus the doorstep
   GD.canPlaceShed = function (s, sh, x, y) {
     const w = G.world.get(s);
@@ -466,7 +471,8 @@
   function replant(s, w, sh, x, y) {
     const o = s.outdoor; o.planted = o.planted || [];
     const foot = new Set(shedFoot(sh, x, y).map(([a, b]) => key(a, b)));
-    const movers = w.yardTrees.filter((t) => !t.prop && foot.has(key(t.x, t.y)));
+    const here = [{ x, y, w: sh.w, h: sh.h }];
+    const movers = w.yardTrees.filter((t) => !t.prop && (foot.has(key(t.x, t.y)) || GD.shedApproach(w, t.x, t.y, here)));
     for (const t of movers) {
       w.yardTrees = w.yardTrees.filter((q) => q !== t); w.yardSolid.delete(key(t.x, t.y)); if (w.bushes) w.bushes.delete(key(t.x, t.y));
       o.planted = o.planted.filter((q) => !(q.x === t.x && q.y === t.y));

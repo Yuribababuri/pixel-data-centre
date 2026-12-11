@@ -146,7 +146,7 @@ F11 toggles fullscreen and F12 opens dev tools in the desktop app.
   settles on them. Each type also has its own things outside: bins, log piles, dumpsters, pallets, bike
   racks, chillers, a generator and a tank.
 - **Bushes:** you can push through garden bushes at half speed (their leaves hide your legs), so they never wall you off from the house. Trees stay solid, and furniture can't be dropped on a bush.
-- **Sheds:** buy a garden shed or workshop shed and place it anywhere on the lawn with **F** (trees and bushes in the way are replanted beside it; paths, beds and bins still block). Machines and racks can
+- **Sheds:** buy a garden shed or workshop shed and place it anywhere on the lawn with **F** (trees and bushes in the way are replanted beside it, and the lawn just outside its door is kept clear; paths, beds and bins still block). Machines and racks can
   go inside; they add to your building's slots, and outside air cools them on cold days (worse when hot).
 - **Room heat and cooling (🛠️ Build → Cooling):** working machines heat the room they're in (idle ones a
   little). Above about 27°C machines cool themselves less well and slow down, and the room turns red with
