@@ -18,9 +18,11 @@ const canSelfUpdate = () => process.platform === 'win32' && !!TARGET;
 
 ipcMain.handle('upd:can', () => canSelfUpdate());
 ipcMain.handle('app:version', () => app.getVersion());
-ipcMain.handle('live:state', () => Object.assign(live.state(), { auto: live.settings().auto }));
+ipcMain.handle('live:state', () => Object.assign(live.state(), { auto: live.settings().auto, channel: live.settings().channel }));
 ipcMain.handle('live:check', () => live.check());
 ipcMain.handle('live:auto', (_e, on) => { live.setAuto(on); return live.settings().auto; });
+// Settings → Updates → Beta: follow the beta branch too (or stop following it), then look again
+ipcMain.handle('live:channel', (_e, ch) => live.setChannel(ch)); // the page checks again itself
 ipcMain.handle('live:reset', (e) => { live.reset(); e.sender.loadFile(path.join(live.boot().root, 'index.html')); return true; });
 // switch to the downloaded game files right away (the page saves first)
 ipcMain.handle('live:apply', (e) => { e.sender.loadFile(path.join(live.boot().root, 'index.html')); return true; });

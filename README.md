@@ -48,7 +48,8 @@ F11 toggles fullscreen and F12 opens dev tools in the desktop app.
 - **Updates:** on start the game checks the GitHub releases page for a newer version (Settings → Updates has
   Check now and an on/off switch). From v0.3.0 the Windows exe keeps itself up to date: it downloads the newest
   game files straight from this repo in the background and loads them next start (or at once with **Load it
-  now**). The exe itself stays the same. Settings → Updates → **Undo** goes back to the files inside the exe if
+  now**). The exe itself stays the same. **Beta versions** (Settings → Updates) also fetches test versions
+  before they go out to everyone. Settings → Updates → **Undo** goes back to the files inside the exe if
   an update ever breaks something. In a web browser the banner opens the release page instead. Saves are kept
   by Windows per app, so they carry across updates.
 
@@ -207,6 +208,14 @@ Shipping a game update: raise `G.VERSION` in `src/update.js` (for example to `0.
 Every player's exe (v0.3.0 or later) notices the higher version, downloads that commit's `index.html`, `css/`,
 `src/` and `fonts/`, checks each file against GitHub's checksum, and loads them. Pushes that don't raise the
 version aren't sent out, so you decide when an update goes live. No new exe or release is needed.
+
+**Beta versions (testing before everyone gets it):** push the work to the `beta` branch with `G.VERSION` set to a
+beta number such as `0.4.0-beta.1` (then `-beta.2`, `-beta.3`… for each new test build). Only players who
+switched on Settings → Updates → **Beta versions** (exe 0.3.15 or later) download it; everyone else keeps
+following `main` and never sees it. When it's ready, merge it to `main` with `G.VERSION = '0.4.0'`: that counts
+as newer than every `0.4.0-beta.N`, so beta players move onto the real release along with everyone else.
+Switching Beta off goes straight back to the newest normal version. Version numbers: new features raise the
+middle number (`0.4.0`), fixes and tweaks the last one (`0.3.15`).
 
 A new exe is only needed when `electron/` (the window code) changes: bump `version` in `package.json`, build,
 and make a GitHub release whose tag holds that version with the portable `.exe` attached. The game downloads it

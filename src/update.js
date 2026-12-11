@@ -3,12 +3,14 @@
 //   G.VERSION below is raised on main (see electron/live.js). They load with Reload now or on next start.
 // - The exe itself: if a GitHub release holds a newer exe than this one, it downloads in the background and
 //   swaps in when the game closes. Only needed when the electron/ window code changes.
+// - Beta (desktop app, Settings → Updates): also takes game files from the "beta" branch, where G.VERSION
+//   looks like '0.4.0-beta.1'. Players who leave it off never see beta versions.
 // - In a web browser it just points at the release page.
 (function (G) {
-  G.VERSION = '0.3.14'; // raise this and push to main to send the new game files to every player
+  G.VERSION = '0.3.15'; // raise this and push to main to send the new game files to every player
   const REPO = 'Yuribababuri/pixel-data-centre';
   const KEY = 'pixel-datacentre-update';
-  const U = (G.update = { status: 'idle', kind: 'exe', latest: null, url: 'https://github.com/' + REPO + '/releases/latest', error: '', progress: 0, self: false, live: false, base: G.VERSION, liveVersion: null });
+  const U = (G.update = { channel: 'stable', status: 'idle', kind: 'exe', latest: null, url: 'https://github.com/' + REPO + '/releases/latest', error: '', progress: 0, self: false, live: false, base: G.VERSION, liveVersion: null });
   const D = window.desktop; // only there in the desktop app
   U.ready = (D ? D.canSelfUpdate().catch(() => false) : Promise.resolve(false)).then((v) => { U.self = !!v; return U.self; });
   if (D) D.onProgress((p) => { U.progress = p; if (U.onprogress) U.onprogress(p); });
@@ -26,6 +28,7 @@
   U.liveReady = D && D.liveState
     ? Promise.all([D.appVersion(), D.liveState()]).then(([shell, st]) => {
         U.live = true; U.base = shell; if (st.auto === false) U.setAuto(false);
+        U.channel = st.channel === 'beta' ? 'beta' : 'stable';
         if (st.status !== 'idle') { useLive(st); changed(); }
         D.onLive((x) => { const prev = U.status; useLive(x); if (x.status === 'downloading' && prev === 'downloading') return; changed(); if (x.status === 'downloaded' && U.onready) U.onready(); });
         return true;
@@ -35,6 +38,18 @@
   // "v0.3.1", "PixelGame-0.3.1.0" or "Release 0.3" -> [0,3,1]
   const parse = (s) => { const m = String(s || '').match(/(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:\.(\d+))?/); return m ? m.slice(1).map((x) => +x || 0) : null; };
   U.newer = function (a, b) { const A = parse(a), B = parse(b); if (!A || !B) return false; for (let i = 0; i < 4; i++) if (A[i] !== B[i]) return A[i] > B[i]; return false; };
+  // the beta channel needs an exe that knows about it (older ones only ever follow main)
+  U.canBeta = () => !!(U.live && D.liveChannel);
+  U.isBeta = (v) => /\d-[a-z]/i.test(String(v || ''));
+  U.setChannel = async function (ch) {
+    if (!U.canBeta() || U.status === 'downloading') return U.channel;
+    U.channel = await D.liveChannel(ch);
+    // whatever was waiting may belong to the other channel: look again from scratch
+    if (U.kind === 'files' || U.status !== 'downloaded') { U.status = 'idle'; U.kind = 'exe'; U.error = ''; }
+    changed();
+    U.check(true);
+    return U.channel;
+  };
   U.auto = () => { try { return JSON.parse(localStorage.getItem(KEY) || '{}').auto !== false; } catch (e) { return true; } };
   U.setAuto = (on) => { const c = cache(); c.auto = !!on; try { localStorage.setItem(KEY, JSON.stringify(c)); } catch (e) {} if (U.live) D.liveAuto(on); };
   function cache() { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { return {}; } }
