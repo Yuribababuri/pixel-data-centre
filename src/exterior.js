@@ -749,6 +749,8 @@
       }
       if (gate) {
         const gc = picket ? fc : '#8a5a35', gd = picket ? fdk : '#6b4428';
+        // your front gate onto the street stands open (the way out to the neighbourhood)
+        if (where === 'front' && S.road) { F(1, 4, 4, 24, gd); F(27, 4, 4, 24, gd); F(27, 6, 3, 22, gc); F(28, 10, 1, 16, gd); F(5, 6, 3, 22, gc); F(6, 10, 1, 16, gd); F(1, 1, 4, 3, gc); F(27, 1, 4, 3, gc); return; }
         F(2, 4, 4, 24, gd); F(26, 4, 4, 24, gd); F(6, 12, 20, 3, gc); F(6, 22, 20, 3, gc); F(15, 12, 2, 13, gc); F(2, 1, 28, 4, gc); return;
       }
       if (picket) { F(0, 13, 32, 3, fdk); F(0, 22, 32, 3, fdk); for (let i = 0; i < 4; i++) { F(2 + i * 8, 6, 5, 22, fc); F(3 + i * 8, 4, 3, 2, fc); F(6 + i * 8, 7, 1, 21, fdk); } F(0, 28, 32, 3, '#00000022'); }

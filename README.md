@@ -149,6 +149,19 @@ F11 toggles fullscreen and F12 opens dev tools in the desktop app.
 - **Spark, your helper bot:** a little cream-and-terracotta bot with a glowing spark on its antenna pads around your
   building. Pat it (**E** or click), rename it, and feed it computer chips (right click → buy a bag of 5 for $25).
   A well-fed Spark zips about and follows you; when its chest light turns amber or red it's running low and will ask for a chip.
+- **The neighbourhood and the park:** a house on a road has an open front gate. Walk down through it and your
+  house and garden are put away while the street loads in: rows of houses the size of yours, with closed gates,
+  front gardens and back gardens, back alleys with bins, pavements, crossings and three roads. Neighbours come out
+  of their front doors, water and rake their gardens, sit out, and walk the pavements and alleys about their day
+  (and stay in at night). Stray cats prowl the alleys and nose about in the bins. Cars keep to the left, stop for
+  you (with a beep), queue behind each other and turn round the corners at the junctions. Walk up through the
+  park's iron gate and it loads like going indoors: paths, a pond, flower beds, benches and people out walking
+  their dogs. Press **E** to say hello to someone or stroke a stray. Walk back up through your own gate to go home.
+  While you're at home only the odd car or neighbour goes past the end of the garden, and if you step out while
+  they're passing, they're still there.
+- **Walking pets and throwing a ball:** right click a pet → *Take for a walk*. It follows in your footsteps through
+  the garden, the street and the park. Out there, hold the left mouse button to wind up a throw (longer = further)
+  and let go to throw the ball towards the pointer; your pet runs after it and brings it back.
 - **Bushes:** you can push through garden bushes at half speed (their leaves hide your legs), so they never wall you off from the house. Trees stay solid, and furniture can't be dropped on a bush.
 - **Sheds:** buy a garden shed or workshop shed and place it anywhere on the lawn with **F** (trees and bushes in the way are replanted beside it, and the lawn just outside its door is kept clear; paths, beds and bins still block). Machines and racks can
   go inside; they add to your building's slots, and outside air cools them on cold days (worse when hot).
@@ -189,6 +202,7 @@ F11 toggles fullscreen and F12 opens dev tools in the desktop app.
 | `src/render.js` | Camera, floors and walls, y-sorted sprites, day/night sky and lighting |
 | `src/ui.js` | Side panel tabs, machine inspector, toasts and dialogs |
 | `src/mouse.js` | Mouse controls: click, right-click menu and dragging things |
+| `src/town.js` | The neighbourhood and the park: street plan, neighbours, stray cats, cars, the ball and walking pets |
 | `src/pets.js` | Cats: breeds, shop, behaviour, sprites and the Pets tab |
 | `src/cloud.js` | Storage units, cloud storage, long-term contracts, the internet line and job uploads |
 | `src/update.js` | Version number and the update screens (the work happens in `electron/live.js` and `electron/main.js`) |

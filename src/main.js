@@ -22,6 +22,8 @@
   G.render.init(cv);
   G.ui.init(S);
   G.player.bind(S);
+  // saved while out in the neighbourhood or the park: you're back at your front gate
+  if (S.player.where === 'town' || S.player.where === 'park') { const w0 = G.world.get(S); if (w0.gate) { S.player.where = 'out'; S.player.x = (w0.gate.x + 0.5) * G.TILE; S.player.y = w0.gate.y * G.TILE - 6; S.player.dir = 'up'; } else S.player.where = undefined; }
   G.player.unstick(S);
 
   G.onResize = function () { G.render.resize(stage.clientWidth, stage.clientHeight); };
@@ -104,6 +106,14 @@
   function updatePrompt() {
     const p = S.player, t = ui.target;
     let h = '';
+    if (G.town && G.town.active(S)) {
+      h = G.town.prompt(S) || '';
+      updateToolbar(false);
+      const rl = G.town.where(S);
+      if (rl !== lastRoom) { controls.innerHTML = `📍 ${rl}<br><span>WASD walk · Shift sprint · E say hi · Hold left click to throw the ball</span>`; lastRoom = rl; }
+      if (h !== lastPrompt) { prompt.innerHTML = h; prompt.classList.toggle('hidden', !h); lastPrompt = h; }
+      return;
+    }
     const cancel = ` · <button class="pcancel" data-cancelcarry title="Put it back, or get your money back if you just bought it">✕ Cancel <b>Esc</b></button>`;
     if (p.carry && p.carry.t === 'shed') h = (ui.ghost && ui.ghost.ok ? '<b>F</b> Build the shed here' : '<span class="bad">Blocked</span> · move off paths, beds and bins (trees get replanted)') + cancel;
     else if (p.carry) h = (ui.ghost && ui.ghost.ok ? '<b>F</b> Put down' : '<span class="bad">Blocked</span> · find a clear floor spot') + cancel;
@@ -164,6 +174,8 @@
     G.player.update(S, real);
     G.mouse.frame();
     G.pets.update(S, real);
+    // a car or a neighbour goes by the end of the garden now and then
+    if (G.town && S.player.where === 'out') G.town.updatePassers(S, G.world.get(S), real);
     if (G.garden) { for (const msg of G.garden.events.splice(0)) G.toast(msg); if (G.garden.ripeNow) { G.garden.ripeNow = false; } }
     G.audio.update(S, now / 1000, real, G._stats);
     G.render.draw(S, ui, G._stats, now / 1000);

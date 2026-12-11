@@ -51,7 +51,11 @@
   }
 
 
-  P.update = (s, dt) => G.world.view(s, () => update(s, dt));
+  P.keys = keys;
+  P.update = (s, dt) => {
+    if (G.town && G.town.active(s)) G.town.update(s, dt, keys); else G.world.view(s, () => update(s, dt));
+    if (G.town) G.town.crumb(s);
+  };
   // walking through a door between the garden and the inside of a cottage
   function doorways(s, w, p) {
     const E = w.cottage; if (!E || !p.moving || G.render.busy()) return;
@@ -60,6 +64,8 @@
     if (w.mode === 'out') {
       if (p.dir === 'up' && st.x === E.door.x && st.y === E.door.y) go('in', (w.frontDoor.x + 0.5) * T, (w.H - 1) * T + 18, 'up');
       else if (E.back && p.dir === 'down' && st.x === E.back.x && st.y === E.back.y) go('in', (w.backDoor.x + 0.5) * T, T + 10, 'down');
+      // out through the (open) front gate into the neighbourhood
+      else if (w.gate && p.dir === 'down' && Math.abs(p.x - (w.gate.x + 0.5) * T) < 14 && p.y > w.gate.y * T - 6 && G.town && G.town.has(w) && !p.carry) G.town.leaveGarden(s);
     } else {
       if (p.dir === 'down' && w.frontDoor && st.x === w.frontDoor.x && st.y === w.H - 1 && p.y > (w.H - 1) * T + 22) go('out', (E.door.x + 0.5) * T, (E.y1 + 2) * T - 2, 'down');
       else if (E.back && p.dir === 'up' && st.x === w.backDoor.x && st.y === 0 && p.y < 16) go('out', (E.back.x + 0.5) * T, E.y0 * T - 4, 'up');
@@ -135,6 +141,7 @@
 
 
   P.interact = function (s) {
+    if (G.town && G.town.active(s)) { if (G.town.interact(s)) G.ui.dirty = true; return; }
     const t = G.ui.target;
     if (s.player.carry) { P.carryToggle(s); return; }
     if (!t && G.ui.pettarget) { G.pets.pet(s, G.ui.pettarget); G.ui.dirty = true; return; }
@@ -154,6 +161,7 @@
   };
 
   P.carryToggle = function (s) {
+    if (G.town && G.town.active(s)) return;
     const p = s.player, ui = G.ui;
     if (p.carry && p.carry.t === 'shed') {
       const g = ui.ghost;

@@ -12,10 +12,12 @@
   function worldAt(e) { const p = G.render.toWorld(e.clientX, e.clientY); return { x: p.x / T, y: p.y / T, px: p.x, py: p.y }; }
   // what is under the pointer: a pet first (they are small and on top), then machines and furniture
   function hitAt(pt) {
+    const town = G.town && G.town.active(S);
     const pet = G.pets && G.pets.at(S, pt.px, pt.py);
     if (pet) return { t: 'pet', o: pet };
     const bot = G.bot && G.bot.at(S, pt.px, pt.py);
     if (bot) return { t: 'bot', o: bot };
+    if (town) return null;
     return G.world.view(S, () => G.world.objectAtPt(S, pt.x, pt.y));
   }
 
@@ -115,6 +117,12 @@
       if (e.button !== 0) return;
       if (M.move) { place(); return; }
       const hit = hitAt(pt);
+      // out in the neighbourhood or the park: hold the left button to wind up a throw, let go to throw
+      if (G.town && G.town.active(S)) {
+        if (hit && hit.t === 'pet' && !G.town.hasBall()) { G.pets.action(S, hit.o, 'pet'); return; }
+        if (G.town.chargeStart(S)) down = { town: true };
+        return;
+      }
       down = { x: e.clientX, y: e.clientY, hit, dragging: false };
       if (hit && hit.t === 'pet') { G.pets.action(S, hit.o, 'pet'); down = null; return; }
       if (hit && hit.t === 'bot') { G.bot.action(S, 'pat'); down = null; return; }
@@ -135,7 +143,8 @@
     });
     // a right click while the left button is still held (mid-drag) arrives as a mouse event, not a pointerdown
     cv.addEventListener('mousedown', (e) => { if (e.button === 2 && M.move && down && down.dragging) { M.cancel(); down = null; } });
-    window.addEventListener('pointerup', () => {
+    window.addEventListener('pointerup', (e) => {
+      if (down && down.town) { const pt = worldAt(e); G.town.chargeEnd(S, pt.px, pt.py); down = null; return; }
       if (down && down.dragging && M.move) { if (!place()) M.cancel(); }
       down = null;
     });

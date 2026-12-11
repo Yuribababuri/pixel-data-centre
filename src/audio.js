@@ -223,7 +223,7 @@
   // is the player outside the building? (in the garden of a house, or in the yard round any other building)
   A.outside = function (s) {
     const w = G.world.get(s), p = s.player;
-    if (w.cottage) return p.where === 'out';
+    if (w.cottage) return p.where !== 'in';
     return !G.world.inFootprint(w, Math.floor(p.x / 32), Math.floor((p.y - 4) / 32));
   };
   A.near = function (s, m) {

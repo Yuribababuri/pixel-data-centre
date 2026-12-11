@@ -279,6 +279,7 @@
     for (const t of P.TOYS) if (s.petStock.toys[t.id] && eats(c, t)) out.push(['play:' + t.id, `${t.icon} Play: ${t.name.toLowerCase()}`]);
     for (const f of P.FOOD) if (s.petStock.food[f.id] > 0 && eats(c, f)) out.push(['feed:' + f.id, `${f.icon} Feed ${f.name.toLowerCase()} (${s.petStock.food[f.id]})`]);
     if (out.length === 2) out.push(['shop', '🛒 Buy food and toys']);
+    out.push(c.walk ? ['stopwalk', '🏠 Stop the walk'] : ['walk', '🦮 Take for a walk']);
     out.push(['rename', '✏️ Rename']);
     return out;
   };
@@ -289,6 +290,8 @@
     else if (k === 'feed') P.feed(s, c, id);
     else if (k === 'shop') { G.ui.tab = 'pets'; }
     else if (k === 'rename') renameModal(c);
+    else if (k === 'walk') { c.walk = true; c.walkWhere = s.player.where; c.path = null; c.act = 'sit'; G.audio.sfx(P.SPECIES[speciesOf(c)].sound); c.walkWhere = null; G.toast(`${G.esc(c.name)} is coming for a walk. Head out through the front gate to explore the neighbourhood.`); }
+    else if (k === 'stopwalk') { c.walk = false; c.fetch = null; G.toast(`${G.esc(c.name)} will potter about at home again.`); if (s.player.where !== 'in') { const w = G.world.get(s); G.world.raw(w, () => indoors(s, w, c)); } }
     G.ui.dirty = true;
   };
   function renameModal(c) {
@@ -405,9 +408,19 @@
   P.update = function (s, dt) {
     if (!s.pets || !s.pets.length) return;
     const w = G.world.get(s);
+    let walking = 0;
     G.world.raw(w, () => {
       for (const c of s.pets) {
         if (c.site !== s.siteId) { c.site = s.siteId; c.x = s.player.x; c.y = s.player.y; c.act = 'sit'; c.t = 1; c.path = null; }
+        // on a walk: trot along after you, out in the garden and the neighbourhood
+        if (c.walk && G.town) {
+          const wh = s.player.where;
+          if (c.walkWhere !== wh) { c.walkWhere = wh; c.x = s.player.x - 16 - walking * 14; c.y = s.player.y + 2; c.path = null; c.fetch = null; }
+          if (wh !== 'in') {
+            needs(c, dt, false); if (c.fx) { c.fx.t -= dt; if (c.fx.t <= 0) c.fx = null; }
+            G.town.followPet(s, c, dt, walking++); continue;
+          }
+        }
         // a pet that ended up outside the house (older versions could put it there) goes back in
         if (!onFloor(w, c.x, c.y - 3)) indoors(s, w, c);
         needs(c, dt, c.act === 'sleep');

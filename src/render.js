@@ -858,6 +858,8 @@
   function drawFrame(s, ui, stats, time) {
     const dt = Math.min(0.1, time - lastT || 0.016); lastT = time;
     if (R._chunk !== R.gfx().chunky) { R._chunk = R.gfx().chunky; if (G.onResize) { G.onResize(); return; } }
+    // out in the neighbourhood or the park: the house and garden aren't drawn at all (see town.js)
+    if (G.town && G.town.active(s)) { G.town.frame(s, ui, time, dt); return; }
     const w = G.world.get(s);
     if (!w.staticCanvas) w.staticCanvas = G.world.raw(w, () => buildStatic(w));
     // a house is a little cottage from the garden and full size inside (see G.world.view)
@@ -956,6 +958,8 @@
         drawBot(s, time);
       }
     }
+    // the odd car or neighbour going past the end of the garden
+    if (OUT && G.town) G.town.drawPassers(ctx, cam, w, time);
 
     // a manager's team, shown when the manager (or a team member) is selected
     {
@@ -1068,18 +1072,23 @@
     // lightning lights everything up for a moment, even at night
     if (WX().type === 'storm' && flashOn(time, WX().intensity)) { ctx.globalCompositeOperation = 'screen'; ctx.fillStyle = `rgba(220,230,255,${0.35 + 0.25 * roofA})`; ctx.fillRect(0, 0, VW, VH); ctx.globalCompositeOperation = 'source-over'; }
     // soft vignette pulls the eye to the middle, like a cosy diorama
-    if (!vign || vign.width !== VW || vign.height !== VH) {
-      vign = document.createElement('canvas'); vign.width = VW; vign.height = VH;
-      const vc = vign.getContext('2d'), g = vc.createRadialGradient(VW / 2, VH / 2, Math.min(VW, VH) * 0.35, VW / 2, VH / 2, Math.hypot(VW, VH) * 0.6);
-      g.addColorStop(0, 'rgba(24,10,34,0)'); g.addColorStop(1, 'rgba(24,10,34,0.38)'); vc.fillStyle = g; vc.fillRect(0, 0, VW, VH);
-    }
-    ctx.drawImage(vign, 0, 0);
+    vignette(VW, VH);
     const gx = R.gfx();
     if (gx.depth && roofA > 0.02) foreground(w, VW, VH, time, hour);
     drawTransition(VW, VH, time, dt);
     if (gx.retro) retroFilter(VW, VH);
   }
   let vign = null;
+  function vignette(VW, VH) {
+    if (!vign || vign.width !== VW || vign.height !== VH) {
+      vign = document.createElement('canvas'); vign.width = VW; vign.height = VH;
+      const vc = vign.getContext('2d'), g = vc.createRadialGradient(VW / 2, VH / 2, Math.min(VW, VH) * 0.35, VW / 2, VH / 2, Math.hypot(VW, VH) * 0.6);
+      g.addColorStop(0, 'rgba(24,10,34,0)'); g.addColorStop(1, 'rgba(24,10,34,0.38)'); vc.fillStyle = g; vc.fillRect(0, 0, VW, VH);
+    }
+    ctx.drawImage(vign, 0, 0);
+  }
+  // what town.js needs to draw the neighbourhood with the same camera, weather, light and filters
+  R.kit = () => ({ ctx, cv, cam, light, lctx, particles, glows, SUN, drawPlayer, outsideWeather, weatherGrade, drawTransition, retroFilter, vignette, WX, hashN, flashOn });
 
   // chimney smoke for the cottage
   function cottageSmoke(pic, time) {

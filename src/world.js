@@ -294,7 +294,7 @@
     view(s, fn) {
       const w = G.world.get(s), prev = w.mode;
       if (w.cottage) {
-        if (s.player.where !== 'in' && s.player.where !== 'out') { const x = s.player.x / T, y = (s.player.y - 4) / T; s.player.where = x >= 0 && y >= 0 && x < w.W && y < w.H ? 'in' : 'out'; }
+        if (s.player.where !== 'in' && s.player.where !== 'out' && s.player.where !== 'town' && s.player.where !== 'park') { const x = s.player.x / T, y = (s.player.y - 4) / T; s.player.where = x >= 0 && y >= 0 && x < w.W && y < w.H ? 'in' : 'out'; }
         w.mode = s.player.where;
       } else w.mode = undefined;
       try { return fn(w); } finally { w.mode = prev; }
