@@ -99,6 +99,8 @@
       // trees in planters along the front, like a business park
       for (let x = L + 2; x < R - 1; x += 4) if (Math.abs(x - fd.x) > 2) addTree(x, B - 1, w.scene === 'arctic' ? 'pine' : 'pittree', 1);
     }
+    // trees and bushes you had replanted (to make room for a shed)
+    for (const t of (w.out && w.out.planted) || []) if (free(t.x, t.y)) { w.yardTrees.push(Object.assign({}, t)); w.yardSolid.add(key(t.x, t.y)); }
     // flower borders along the front of a house
     w.flowers = [];
     const fx0 = w.cottage ? w.cottage.x0 : 0, fx1 = w.cottage ? w.cottage.x1 + 1 : w.W;
@@ -441,18 +443,47 @@
   };
 
   // ---------------------------------------------------------------- sheds
+  // A shed goes on any patch of lawn. Trees and bushes in the way are dug up and replanted round it;
+  // man-made things (bins, bike, garden furniture, beds, paths, other sheds) still block it.
+  const treeAt = (w, x, y) => (w.yardTrees || []).find((t) => t.x === x && t.y === y);
+  const shedFoot = (sh, x, y) => { const out = []; for (let yy = y; yy < y + sh.h; yy++) for (let xx = x; xx < x + sh.w; xx++) out.push([xx, yy]); out.push([x + (sh.w >> 1), y + sh.h]); return out; }; // plus the doorstep
   GD.canPlaceShed = function (s, sh, x, y) {
     const w = G.world.get(s);
     if ((s.outdoor.sheds || []).length >= MAX_SHEDS) return false;
-    for (let yy = y - 1; yy <= y + sh.h; yy++) for (let xx = x - 1; xx <= x + sh.w; xx++) {
-      const inner = xx >= x && yy >= y && xx < x + sh.w && yy < y + sh.h;
-      const t = G.world.tile(w, xx, yy);
-      if (inner) {
-        if (t !== G.TILES.GRASS || s.outdoor.plots[key(xx, yy)] || w.path.has(key(xx, yy)) || G.world.objectAt(s, xx, yy)) return false;
-      } else if (t !== G.TILES.GRASS) return false; // keep a walkway all the way round
+    const fd = w.cottage ? w.cottage.door : w.frontDoor;
+    for (const [xx, yy] of shedFoot(sh, x, y)) {
+      if (!G.world.inYard(w, xx, yy) || G.world.shedAt(w, xx, yy)) return false;
+      const tr = treeAt(w, xx, yy);
+      if (tr ? tr.prop : G.world.tile(w, xx, yy) !== G.TILES.GRASS) return false;
+      if (s.outdoor.plots[key(xx, yy)] || w.path.has(key(xx, yy)) || G.world.objectAt(s, xx, yy)) return false;
+      for (const g of [fd, w.gate, w.backGate, w.cottage && w.cottage.back]) if (g && Math.abs(g.x - xx) <= 1 && Math.abs(g.y - yy) <= 1) return false; // keep doors and gates clear
     }
     return true;
   };
+  // dig up the trees and bushes under a new shed and replant each one on the nearest free lawn round it
+  function replant(s, w, sh, x, y) {
+    const o = s.outdoor; o.planted = o.planted || [];
+    const foot = new Set(shedFoot(sh, x, y).map(([a, b]) => key(a, b)));
+    const movers = w.yardTrees.filter((t) => !t.prop && foot.has(key(t.x, t.y)));
+    for (const t of movers) {
+      w.yardTrees = w.yardTrees.filter((q) => q !== t); w.yardSolid.delete(key(t.x, t.y));
+      o.planted = o.planted.filter((q) => !(q.x === t.x && q.y === t.y));
+      let spot = null;
+      for (let r = 1; r < 8 && !spot; r++) for (let dy = -r; dy <= r && !spot; dy++) for (let dx = -r; dx <= r && !spot; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+        const nx = t.x + dx, ny = t.y + dy, k = key(nx, ny);
+        if (foot.has(k) || !G.world.inYard(w, nx, ny) || G.world.shedAt(w, nx, ny) || G.world.tile(w, nx, ny) !== G.TILES.GRASS) continue;
+        if (o.plots[k] || w.path.has(k) || G.world.objectAt(s, nx, ny) || w.yardTrees.some((q) => Math.abs(q.x - nx) + Math.abs(q.y - ny) < 2)) continue;
+        if (nx >= x - 1 && nx <= x + sh.w && ny >= y - 1 && ny <= y + sh.h + 1) continue; // leave a little room round the shed
+        spot = { x: nx, y: ny };
+      }
+      if (!spot) continue; // nowhere to go: it's composted
+      const nt = Object.assign({}, t, spot);
+      w.yardTrees.push(nt); w.yardSolid.add(key(nt.x, nt.y));
+      o.planted.push({ x: nt.x, y: nt.y, kind: nt.kind, s: nt.s, ph: nt.ph });
+    }
+    w.staticCanvas = null;
+  }
   GD.buyShed = function (s, id) {
     const sh = G.SHEDS.find((x) => x.id === id), price = GD.shedPrice(s, sh);
     if (!sh || s.money < price || s.player.carry) return false;
@@ -464,6 +495,7 @@
   GD.placeShed = function (s, x, y) {
     const sh = G.SHEDS.find((q) => q.id === s.player.carry.id);
     if (!GD.canPlaceShed(s, sh, x, y)) return false;
+    replant(s, G.world.get(s), sh, x, y);
     s.outdoor.sheds.push({ id: G.uid(), kind: sh.id, x, y, w: sh.w, h: sh.h, slots: sh.slots });
     for (let yy = y; yy < y + sh.h; yy++) for (let xx = x; xx < x + sh.w; xx++) s.outdoor.leaves = s.outdoor.leaves.filter((k) => k !== key(xx, yy));
     s.player.carry = null;

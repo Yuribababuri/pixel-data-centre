@@ -104,7 +104,7 @@
     const p = S.player, t = ui.target;
     let h = '';
     const cancel = ` · <button class="pcancel" data-cancelcarry title="Put it back, or get your money back if you just bought it">✕ Cancel <b>Esc</b></button>`;
-    if (p.carry && p.carry.t === 'shed') h = (ui.ghost && ui.ghost.ok ? '<b>F</b> Build the shed here' : '<span class="bad">Blocked</span> · find a clear patch of lawn') + cancel;
+    if (p.carry && p.carry.t === 'shed') h = (ui.ghost && ui.ghost.ok ? '<b>F</b> Build the shed here' : '<span class="bad">Blocked</span> · move off paths, beds and bins (trees get replanted)') + cancel;
     else if (p.carry) h = (ui.ghost && ui.ghost.ok ? '<b>F</b> Put down' : '<span class="bad">Blocked</span> · find a clear floor spot') + cancel;
     else if (t && t.t === 'm') h = `${G.chassisById[t.o.type].name} · <b>E</b> Open · <b>F</b> Pick up`;
     else if (t && G.coolerById && G.coolerById[t.o.kind]) h = `${G.DECOR[t.o.kind].name} T${(t.o.tier || 0) + 1} · cools ${G.fmt(G.heat.coolerCap(t.o) / 1000, 1)} kW · <b>E</b> ×2 Sell · <b>F</b> Pick up`;

@@ -153,7 +153,7 @@
     const p = s.player, ui = G.ui;
     if (p.carry && p.carry.t === 'shed') {
       const g = ui.ghost;
-      if (!g || !g.ok || !G.garden.placeShed(s, g.x, g.y)) { G.audio.sfx('bad'); G.toast('A shed needs a clear patch of lawn with a path all the way round it.', 'bad'); return; }
+      if (!g || !g.ok || !G.garden.placeShed(s, g.x, g.y)) { G.audio.sfx('bad'); G.toast('A shed can go anywhere on the lawn, but not on a path, a vegetable bed, bins or garden furniture, or right by a door or gate.', 'bad'); return; }
       G.audio.sfx('unlock'); ui.ghost = null; ui.dirty = true; G.world.get(s).staticCanvas = null;
       G.toast('🛖 Shed built! Machines inside count towards your power circuit, and cold weather cools them for free.', 'good');
       return;
