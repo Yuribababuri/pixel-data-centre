@@ -30,7 +30,7 @@
   };
   const PAY = { c: 0.04, g: 0.018, m: 0.024 }; // same as one-off jobs, per unit of compute
   const LOYALTY_MIN = -3;
-  C.FAIL_AFTER = 120; // seconds a contract can go without a machine that meets its specs // below this a company walks away from its storage and services
+  C.FAIL_AFTER = 1200; // 20 minutes a contract can go without a machine that meets its specs (paused while the game is closed) // below this a company walks away from its storage and services
   const MAX_STORE = 12, MAX_SVC = 16;
 
   C.ensure = function (s) {
@@ -192,9 +192,9 @@
   // a while (paying less and costing loyalty); past that the contract looks for a faster machine.
   C.GROW = Math.log(1.5) / 7200; C.GROW_MAX = 4; C.OVERLOAD = 1.25;
   C.cycle = (s) => 1 + 0.12 * Math.sin((((s.gameTime || 0) / 3600 - 14) / 24) * Math.PI * 2);
-  C.demand = function (s, sv, dt) {
+  C.demand = function (s, sv, dt, offline) {
     if (sv.base == null) { sv.base = sv.need; sv.rate0 = sv.rate; sv.mbps0 = sv.mbps; sv.grow = 1; }
-    if (dt && sv.machine) sv.grow = Math.min(C.GROW_MAX, sv.grow * Math.exp(C.GROW * dt));
+    if (dt && sv.machine && !offline) sv.grow = Math.min(C.GROW_MAX, sv.grow * Math.exp(C.GROW * dt));
     const k = sv.grow * C.cycle(s);
     sv.need = sv.base * k; sv.mbps = sv.mbps0 * k; sv.rate = sv.rate0 * sv.grow;
   };
@@ -266,7 +266,7 @@
     }
     // services: pay while running, slowed down when they ask for more bandwidth than you have
     for (const sv of c.services) {
-      C.demand(s, sv, dt);
+      C.demand(s, sv, dt, offline);
       const w = sv.machine && wById && wById.get(sv.machine);
       sv.load = w ? sv.need / Math.max(1e-9, G.rateFor(w.st, sv.kind)) : 0;
     }
@@ -278,9 +278,10 @@
     for (const sv of [...c.services]) {
       const over = sv.machine && sv.load > 1;
       sv.state = sv.machine ? (over ? 'over' : share < 1 ? 'slow' : 'running') : 'waiting';
-      if (sv.machine) { const sp = share * (over ? 1 / sv.load : 1), cash = sv.rate * sp * pm * dt; earned += cash; sv.earned += cash; sv.down = 0; if (over) sv.bad += dt * 0.5; else if (share > 0.5) sv.good += dt; else sv.bad += dt * 0.5; }
+      if (sv.machine) { const sp = share * (over ? 1 / sv.load : 1), cash = sv.rate * sp * pm * dt; earned += cash; sv.earned += cash; sv.down = 0; if (over && !offline) sv.bad += dt * 0.5; else if (share > 0.5) sv.good += dt; else sv.bad += dt * 0.5; }
+      else if (offline) { /* the game was closed: nothing counts down until you're back */ }
       else {
-        sv.bad += dt; sv.down = (sv.down || 0) + dt;
+        sv.bad += dt * 0.1; sv.down = (sv.down || 0) + dt; // a little loyalty lost while you fix it
         // nothing has met its specs for too long: the contract fails
         if (sv.down >= C.FAIL_AFTER) {
           c.services = c.services.filter((q) => q !== sv);

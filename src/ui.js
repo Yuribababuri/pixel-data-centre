@@ -252,7 +252,7 @@
       const cur = sv.pin ? byId.get(sv.pin) : null;
       return `<div class="row small wrap"><span class="dim">Run on:</span>${btn('cpin', 'Any', `data-id="${sv.id}" data-m=""`, sv.pin ? 'tiny ghost' : 'tiny')}${opts.slice(0, 10).map((w) => btn('cpin', G.esc(G.machineLabel(S, w.obj, byId)), `data-id="${sv.id}" data-m="${w.id}"`, w.id === sv.pin ? 'tiny' : 'tiny ghost')).join('')}${cur && !opts.some((w) => w.id === sv.pin) ? `<span class="bad">📌 ${G.esc(G.machineLabel(S, cur, byId))} is too slow</span>` : ''}</div>`;
     };
-    let h = `<h3>📜 Long-term contracts (${c.services.length})</h3><div class="dim small">You pick these yourself; the sales intern never does. Each one takes over a machine (or cluster) that meets its specs and pays every second, with no end date. Their users (and pay) grow over time and peak in the evening, so watch the load bars and upgrade before a contract outgrows its machine. If no machine meets the specs for ${Math.round(C.FAIL_AFTER / 60)} minutes, the contract fails (−loyalty).</div>`;
+    let h = `<h3>📜 Long-term contracts (${c.services.length})</h3><div class="dim small">You pick these yourself; the sales intern never does. Each one takes over a machine (or cluster) that meets its specs and pays every second, with no end date. Their users (and pay) grow over time and peak in the evening, so watch the load bars and upgrade before a contract outgrows its machine. If no machine meets the specs for ${Math.round(C.FAIL_AFTER / 60)} minutes, the contract fails (−loyalty). The timer pauses while the game is closed.</div>`;
     for (const sv of c.services) {
       const m = sv.machine && byId.get(sv.machine), where = m ? G.machineLabel(S, m, byId) : '';
       const left = Math.max(0, C.FAIL_AFTER - (sv.down || 0));
@@ -606,15 +606,24 @@
     const uPrice = G.chassisPrice(S, G.chassisById.unit, M), gPrice = G.chassisPrice(S, G.chassisById.gpuunit, M), sPrice = G.chassisPrice(S, G.chassisById.storunit, M);
     const gpuLocked = G.chassisById.gpuunit.unlock > G.maxTier(S);
     const groups = [...new Set(computeUnits.map((u) => u.grp).filter(Boolean))].sort();
-    let h = `<div class="row"><span class="chip" style="background:${m.color || ch.color}"></span><b>${G.esc(m.name || ch.name)}</b>${m.name ? `<span class="dim small">${ch.name}</span>` : ''}${btn('rname', '✏️', `data-id="${m.id}" title="Name this rack"`, 'tiny ghost')}<span class="dim small">${used}/${m.bays.length} bays · ${units.length} unit${units.length === 1 ? '' : 's'}</span><span class="grow"></span>${btn('close', '✕', '', 'ghost small')}</div>
+    let h = `<div class="row"><span class="chip" style="background:${m.color || ch.color}"></span><b>${G.esc(G.rackName(S, m))}</b>${m.name ? `<span class="dim small">${ch.name}</span>` : ''}${btn('rname', '✏️', `data-id="${m.id}" title="Name this rack"`, 'tiny ghost')}<span class="dim small">${used}/${m.bays.length} bays · ${units.length} unit${units.length === 1 ? '' : 's'}</span><span class="grow"></span>${btn('close', '✕', '', 'ghost small')}</div>
       <div class="dim small">Frame colour</div>${paintRow(m)}
       <div class="card"><div class="row"><b>🔗 Clusters</b><span class="dim small">${groups.length}/${G.MAX_GROUPS}</span></div>
       <div class="dim small">Put units in cluster A to D and each cluster works on one job together: speeds, RAM and storage add up. Solo units take their own jobs. A rack can hold up to ${G.MAX_GROUPS} clusters, so GPU and CPU units can each have their own.</div>`;
+    {
+      // link up to 4 racks: their clusters then reach across all of them
+      const linked = G.linkedRacks(S, m), others = S.machines.filter((x) => x !== m && G.chassisById[x.type].bays && !x.carried && x.x != null);
+      h += `<div class="card" style="margin-top:6px"><div class="row"><b>⛓️ Linked racks</b><span class="dim small">${linked.length}/${G.MAX_LINK}</span></div>
+        <div class="dim small">Link up to ${G.MAX_LINK} racks and clusters A to D reach across all of them, so one cluster can use units from every linked rack.</div>`;
+      if (!others.length) h += `<div class="dim small">Build another rack to link it.</div>`;
+      else h += `<div class="row wrap small">${others.map((x) => { const on = linked.includes(x), room = G.linkedRacks(S, m).length + G.linkedRacks(S, x).length <= G.MAX_LINK; return on ? btn('runlink', `⛓️ ${G.esc(G.rackName(S, x))} ✕`, `data-id="${x.id}" title="Unlink this rack"`, 'tiny') : btn('rlink', `+ ${G.esc(G.rackName(S, x))}`, `data-id="${m.id}" data-o="${x.id}" ${room ? '' : 'disabled title="That would be more than ' + G.MAX_LINK + ' racks"'}`, 'tiny ghost'); }).join('')}</div>`;
+      h += `</div>`;
+    }
     for (const g of groups) {
-      const lead = units.find((u) => u.grp === g), n = units.filter((u) => u.grp === g).length;
+      const lead0 = units.find((u) => u.grp === g), all = G.groupUnits(S, lead0), lead = all[0] || lead0, n = all.length, nr = new Set(all.map((u) => u.rack)).size;
       const w = (G._workers || []).find((x) => x.id === lead.id);
       const job = lead.job && S.queue.find((j) => j.id === lead.job);
-      h += `<div class="card"><div class="row"><span class="chip" style="background:${G.GROUP_COLS[g]}"></span><b>Cluster ${G.GROUP_NAMES[g]}</b><span class="dim small">${n} unit${n > 1 ? 's' : ''}</span><span class="grow"></span>${job ? '<span class="good small">Working</span>' : w && w.st.status !== 'ok' ? `<span class="bad small">${w.st.status}</span>` : '<span class="warn small">Idle</span>'}</div>
+      h += `<div class="card"><div class="row"><span class="chip" style="background:${G.GROUP_COLS[g]}"></span><b>Cluster ${G.GROUP_NAMES[g]}</b><span class="dim small">${n} unit${n > 1 ? 's' : ''}${nr > 1 ? ` across ${nr} racks` : ''}</span><span class="grow"></span>${job ? '<span class="good small">Working</span>' : w && w.st.status !== 'ok' ? `<span class="bad small">${w.st.status}</span>` : '<span class="warn small">Idle</span>'}</div>
         ${w ? `<div class="grid2 small"><span>CPU</span><b>${G.fmt(w.st.cpuRate)} TF/s</b><span>GPU</span><b>${G.fmt(w.st.gpuRate)} TF/s</b><span>RAM</span><b>${G.fmt(w.st.gb, 0)} GB</b><span>Disk</span><b>${G.fmt(w.st.tb)} TB</b></div>` : ''}
         ${job ? `<div class="small">📋 ${G.esc(job.task)} · ${G.esc(G.companies[job.company].name)}</div><div class="bar"><i data-prog="${job.id}" style="width:${(job.done / job.units) * 100}%"></i></div>` : ''}
         ${G.managers(S).length ? `<div class="dim small">Manager:</div><div class="row wrap">${G.managers(S).map((x, i) => btn('assign', `👑 ${i + 1}: ${G.esc(G.chassisById[x.type].name)}`, `data-id="${lead.id}" data-m="${x.id}"`, x.id === lead.mgr ? 'tiny' : 'tiny ghost')).join('')}${lead.mgr ? btn('unassign', 'Leave team', `data-id="${lead.id}"`, 'tiny ghost') : ''}</div>` : ''}</div>`;
@@ -691,6 +700,8 @@
       case 'csvc': if (G.cloud.acceptSvc(S, d.id)) G.toast('📜 Contract signed. It starts on the first free machine that meets its specs.'); break;
       case 'cdecl': G.cloud.declineOffer(S, d.id); break;
       case 'cendstore': G.cloud.endStore(S, d.id); G.toast('Storage deal ended (−loyalty).'); break;
+      case 'rlink': { const a = S.machines.find((x) => x.id === d.id), b = S.machines.find((x) => x.id === d.o), r = G.linkRacks(S, a, b); G.toast(r === 'ok' ? `⛓️ Racks linked: clusters now reach across ${G.linkedRacks(S, a).length} racks.` : r === 'full' ? `You can link up to ${G.MAX_LINK} racks.` : 'Those racks are already linked.', r === 'ok' ? 'good' : 'bad'); break; }
+      case 'runlink': { const r = S.machines.find((x) => x.id === d.id); if (G.unlinkRack(S, r)) G.toast('Rack unlinked. Its clusters only use its own units now.'); break; }
       case 'cpin': G.cloud.pin(S, d.id, d.m || null); G.toast(d.m ? `📌 Contract pinned to ${G.esc(G.machineLabel(S, S.machines.find((x) => x.id === d.m)))}. A short-term job there goes back in the queue.` : 'Contract can run on any machine that fits.'); break;
       case 'upool': { const u = S.machines.find((x) => x.id === d.id); if (G.cloud.setPool(S, u, +d.p)) G.toast(+d.p ? `🗄️ Storage unit joined pool ${G.GROUP_NAMES[+d.p]}.` : 'Storage unit is back in the shared pool.'); break; }
       case 'spool': G.cloud.storePool(S, d.id, +d.p); break;

@@ -1,7 +1,7 @@
 {
   "name": "pixel-data-centre",
   "productName": "Pixel Data Centre",
-  "version": "0.3.6",
+  "version": "0.3.7",
   "description": "A cute 8-bit data centre idle game",
   "main": "electron/main.js",
   "scripts": {

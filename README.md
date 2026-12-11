@@ -59,7 +59,8 @@ F11 toggles fullscreen and F12 opens dev tools in the desktop app.
   Mega Rack), so GPU and CPU units can share one rack. Put units into **clusters A to D** (up to 4 per
   rack) and each cluster works on one job together (speed, RAM and storage add up); solo units take their
   own jobs. Pull units out to the shelf and move them between racks. Name your racks (✏️ in the rack's panel)
-  to keep track of them, and group Storage Units into pools A to D. Racks, units and machines can be
+  to keep track of them, and group Storage Units into pools A to D. Link up to 4 racks (⛓️ in the rack's panel)
+  and clusters A to D reach across all of them, for clusters bigger than one rack. Racks, units and machines can be
   painted any colour.
 - **Cloud (☁️ tab):** **Storage Units (2U)** hold 8 SSDs and slot into racks like GPU units. Rent their space
   to companies: storage deals never expire and pay every second, until a company's loyalty drops too low
@@ -72,7 +73,8 @@ F11 toggles fullscreen and F12 opens dev tools in the desktop app.
   picked by you, and you can pin one to a particular unit or cluster. Each one takes over a machine or cluster that meets its specs and pays every second with no
   end date. Their users (and pay) grow over time and peak in the evening: each running contract shows
   load bars (CPU/GPU, RAM, disk, internet) and how long until it outgrows its machine. An overloaded machine
-  pays less and costs loyalty; if no machine meets its specs for 2 minutes, the contract fails. Storage customers offer
+  pays less and costs loyalty; if no machine meets its specs for 20 minutes of play, the contract fails (the timer
+  pauses while the game is closed). Storage customers offer
   better-paying ones.
 - **Part specs:** CPUs have real cores, threads and clock speeds, GPUs have shader cores, clocks and VRAM, and
   SSDs have read speeds. More cores and higher clocks mean more compute, more VRAM speeds up GPU jobs, and fast

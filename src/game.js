@@ -88,9 +88,36 @@
   G.MAX_GROUPS = 4;
   G.GROUP_NAMES = ['Solo', 'A', 'B', 'C', 'D'];
   G.GROUP_COLS = [null, '#5ee6c8', '#ffd166', '#ff7b9c', '#6cc3ff'];
+  // up to 4 racks can be linked: their clusters A to D then reach across all of them
+  G.MAX_LINK = 4;
+  G.linkedRacks = function (s, r, byId) {
+    if (!r || !r.link) return r ? [r] : [];
+    return s.machines.filter((m) => m.link === r.link && G.chassisById[m.type].bays);
+  };
   G.groupUnits = function (s, u, byId) {
     const r = u.grp && G.parentOf(s, u, byId);
-    return r ? G.rackUnits(s, r, byId).filter((x) => x.grp === u.grp) : [u];
+    return r ? G.linkedRacks(s, r, byId).flatMap((rk) => G.rackUnits(s, rk, byId)).filter((x) => x.grp === u.grp) : [u];
+  };
+  // every clustered unit in these racks starts its job over (the clusters change shape)
+  const reshape = (s, racks) => { for (const rk of racks) for (const x of G.rackUnits(s, rk)) if (x.grp) { unassign(s, x); delete x.mgr; } };
+  G.linkRacks = function (s, a, b) {
+    if (!a || !b || a === b || !G.chassisById[a.type].bays || !G.chassisById[b.type].bays) return 'bad';
+    const A = G.linkedRacks(s, a), B = G.linkedRacks(s, b);
+    if (A.includes(b)) return 'already';
+    if (A.length + B.length > G.MAX_LINK) return 'full';
+    reshape(s, A.concat(B));
+    const id = a.link || b.link || 'L' + G.uid();
+    for (const r of A.concat(B)) r.link = id;
+    return 'ok';
+  };
+  G.unlinkRack = function (s, r) {
+    if (!r || !r.link) return false;
+    const all = G.linkedRacks(s, r);
+    reshape(s, all);
+    delete r.link;
+    const rest = all.filter((x) => x !== r);
+    if (rest.length === 1) delete rest[0].link;
+    return true;
   };
   G.leadOf = (s, u, byId) => G.groupUnits(s, u, byId)[0] || u;
   G.setGroup = function (s, u, g) {
@@ -98,7 +125,7 @@
     if (!u.rack || (u.grp || 0) === g) return false;
     // the old and new groups get a new shape (and maybe a new lead), so their jobs go back in the queue
     const touched = [...G.groupUnits(s, u)];
-    if (g) { const r = G.parentOf(s, u); if (r) touched.push(...G.rackUnits(s, r).filter((x) => x.grp === g)); }
+    if (g) { const r = G.parentOf(s, u); if (r) touched.push(...G.linkedRacks(s, r).flatMap((rk) => G.rackUnits(s, rk)).filter((x) => x.grp === g)); }
     for (const x of touched) { unassign(s, x); delete x.mgr; }
     if (g) { if (u.role === 'manager') G.setRole(s, u, 'worker'); u.grp = g; } else delete u.grp;
     return true;
@@ -165,7 +192,8 @@
         for (const u of units) { st.cpuRate += u.cpuRate; st.gpuRate += u.gpuRate; st.mixRate += u.mixRate; st.gpu += u.gpu; st.gb += u.gb; st.tb += u.tb; st.cores += u.cores; st.threads += u.threads; st.shaders += u.shaders; st.vram += u.vram; st.mbs += u.mbs; st.throttle = Math.min(st.throttle, u.throttle); }
         st.diskB = st.mbs > 0 ? Math.min(0.6, 0.12 * Math.log2(1 + st.mbs / 500)) : 0;
         const parent = byId.get(m.rack);
-        if (parent && parent.carried) st.status = 'Being carried';
+        if (parent && G.linkedRacks(s, parent, byId).some((rk) => rk.carried)) st.status = 'Being carried';
+        st.racks = parent ? G.linkedRacks(s, parent, byId).length : 1;
         if (st.status !== 'ok') st.cpuRate = st.gpuRate = st.mixRate = 0;
         out.push({ id: m.id, obj: m, st, cluster: true });
         continue;
@@ -439,6 +467,7 @@
   };
   G.sellMachine = function (s, m) {
     for (const x of s.machines) if (x.mgr === m.id) delete x.mgr;
+    if (m.link) G.unlinkRack(s, m);
     if (m.bays) for (let i = 0; i < m.bays.length; i++) if (m.bays[i]) { const u = s.machines.find((x) => x.id === m.bays[i]); if (u) G.ejectUnit(s, u); }
     if (m.rack) { const r = G.parentOf(s, m); if (r) setBays(r, m, null); }
     for (const c of G.CAT_ORDER) m.parts[c].forEach((inst, i) => { if (inst) G.uninstall(s, m, c, i); });
@@ -453,8 +482,11 @@
     if (!m) return '';
     const ch = G.chassisById[m.type];
     if (m.rack) { const r = G.parentOf(s, m, byId); return `${r ? G.machineLabel(s, r) : 'Rack'} · ${m.grp ? 'cluster ' + G.GROUP_NAMES[m.grp] : 'bay ' + ((m.bay || 0) + 1)}`; }
+    if (ch.bays) return G.rackName(s, m);
     return m.name ? m.name : ch.name;
   };
+  // racks without a name are numbered in the order you bought them
+  G.rackName = (s, r) => r.name || `${G.chassisById[r.type].name} ${s.machines.filter((x) => G.chassisById[x.type].bays).indexOf(r) + 1}`;
   function unassign(s, m) {
     if (!m.job) return;
     const j = s.queue.find((q) => q.id === m.job);
