@@ -7,7 +7,7 @@
 //   looks like '0.4.0-beta.1'. Players who leave it off never see beta versions.
 // - In a web browser it just points at the release page.
 (function (G) {
-  G.VERSION = '0.3.15'; // raise this and push to main to send the new game files to every player
+  G.VERSION = '0.3.16'; // raise this and push to main to send the new game files to every player
   const REPO = 'Yuribababuri/pixel-data-centre';
   const KEY = 'pixel-datacentre-update';
   const U = (G.update = { channel: 'stable', status: 'idle', kind: 'exe', latest: null, url: 'https://github.com/' + REPO + '/releases/latest', error: '', progress: 0, self: false, live: false, base: G.VERSION, liveVersion: null });
@@ -40,6 +40,8 @@
   U.newer = function (a, b) { const A = parse(a), B = parse(b); if (!A || !B) return false; for (let i = 0; i < 4; i++) if (A[i] !== B[i]) return A[i] > B[i]; return false; };
   // the beta channel needs an exe that knows about it (older ones only ever follow main)
   U.canBeta = () => !!(U.live && D.liveChannel);
+  // why the switch can't be used yet (shown greyed out instead of hidden), or '' when it can
+  U.betaBlocked = () => U.canBeta() ? '' : !D ? 'Only in the desktop app (Windows exe)' : 'Needs the newest exe (0.3.15 or later). It downloads by itself when you start the game, or get it from GitHub';
   U.isBeta = (v) => /\d-[a-z]/i.test(String(v || ''));
   U.setChannel = async function (ch) {
     if (!U.canBeta() || U.status === 'downloading') return U.channel;

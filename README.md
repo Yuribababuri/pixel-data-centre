@@ -48,7 +48,7 @@ F11 toggles fullscreen and F12 opens dev tools in the desktop app.
 - **Updates:** on start the game checks the GitHub releases page for a newer version (Settings → Updates has
   Check now and an on/off switch). From v0.3.0 the Windows exe keeps itself up to date: it downloads the newest
   game files straight from this repo in the background and loads them next start (or at once with **Load it
-  now**). The exe itself stays the same. **Beta versions** (Settings → Updates) also fetches test versions
+  now**). The exe itself stays the same. **Beta versions** (Settings → Updates, and the ⚙️ Stats tab in game) also fetches test versions
   before they go out to everyone. Settings → Updates → **Undo** goes back to the files inside the exe if
   an update ever breaks something. In a web browser the banner opens the release page instead. Saves are kept
   by Windows per app, so they carry across updates.
