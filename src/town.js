@@ -627,9 +627,20 @@
           if (L || Rt) { F(X, Y + 13, T, 3, fdk); F(X, Y + 22, T, 3, fdk); for (let q = 0; q < 4; q++) { F(X + 2 + q * 8, Y + 6, 5, 22, fc); F(X + 3 + q * 8, Y + 4, 3, 2, fc); F(X + 6 + q * 8, Y + 7, 1, 21, fdk); } F(X, Y + 28, T, 3, '#00000022'); }
           else { F(X + 12, Y, 8, T, fdk); F(X + 13, Y, 6, T, fc); F(X + 11, Y + 8, 10, 3, fdk); F(X + 11, Y + 22, 10, 3, fdk); }
         }
-        if (k === PARK) { // iron railings on the edge of the park, and a dark lawn under its trees
-          const edge = m.get(tx, ty + 1) !== PARK && m.get(tx, ty + 1) !== PGATE || m.get(tx - 1, ty) !== PARK && m.get(tx - 1, ty) !== PGATE || m.get(tx + 1, ty) !== PARK && m.get(tx + 1, ty) !== PGATE || (m.get(tx, ty - 1) !== PARK);
-          if (edge) { F(X, Y + 8, T, 2, '#2b2236'); F(X, Y + 24, T, 2, '#2b2236'); for (let q = 1; q < T; q += 5) { F(X + q, Y + 4, 2, 24, '#2b2236'); F(X + q, Y + 2, 2, 2, '#ffd166'); } }
+        if (k === PARK) { // iron railings round the edge of the park: along the top and bottom, and down the sides
+          const inP = (x, y) => { const q = m.get(x, y); return q === PARK || q === PGATE; };
+          const L = !inP(tx - 1, ty), Rr = !inP(tx + 1, ty), Up = !inP(tx, ty - 1), Dn = !inP(tx, ty + 1);
+          const ink = '#2b2236', tip = '#ffd166';
+          if (Up || Dn) { // a run across: two rails and upright bars
+            const x0 = L ? 14 : 0, x1 = Rr ? 20 : T;
+            F(X + x0, Y + 8, x1 - x0, 2, ink); F(X + x0, Y + 24, x1 - x0, 2, ink);
+            for (let q = x0 + 1; q < x1; q += 5) { F(X + q, Y + 4, 2, 24, ink); F(X + q, Y + 2, 2, 2, tip); }
+          }
+          if (L || Rr) { // a run down the side, seen from above: one long rail with bar tops along it
+            const y0 = Up ? 8 : 0, y1 = Dn ? 26 : T;
+            F(X + 14, Y + y0, 4, y1 - y0, ink); F(X + 15, Y + y0, 1, y1 - y0, '#4a3d5c');
+            for (let q = y0 + 2; q < y1 - 1; q += 5) { F(X + 12, Y + q, 8, 2, ink); F(X + 15, Y + q, 2, 2, tip); }
+          }
         }
         if (k === PGATE) { F(X, Y, T, T, '#b9b4aa'); F(X + 2, Y + 4, 3, 26, '#2b2236'); F(X + 27, Y + 4, 3, 26, '#2b2236'); F(X + 1, Y + 1, 30, 3, '#2b2236'); }
         if (k === GATE) {

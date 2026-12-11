@@ -7,7 +7,7 @@
 //   looks like '0.4.0-beta.1'. Players who leave it off never see beta versions.
 // - In a web browser it just points at the release page.
 (function (G) {
-  G.VERSION = '0.4.0-beta.1'; // raise this and push to main to send the new game files to every player
+  G.VERSION = '0.4.0-beta.2'; // raise this and push to main to send the new game files to every player
   const REPO = 'Yuribababuri/pixel-data-centre';
   const KEY = 'pixel-datacentre-update';
   const U = (G.update = { channel: 'stable', status: 'idle', kind: 'exe', latest: null, url: 'https://github.com/' + REPO + '/releases/latest', error: '', progress: 0, self: false, live: false, base: G.VERSION, liveVersion: null });
