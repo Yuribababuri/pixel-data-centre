@@ -641,6 +641,7 @@
   EXT.cottage = function (w, snowy) {
     const E = w.cottage, st = E.style, key = (snowy ? 's' : '') + 'c';
     if (E.pic && E.pic.key === key) return E.pic;
+    if (E.pics && E.pics[key]) return (E.pic = E.pics[key]); // both the plain and the snowy picture are kept
     const OV = 6, TOP = 18; // roof overhang at the sides, room above for the chimney
     const W2 = E.w * T + OV * 2, H2 = E.h * T + TOP;
     const cv = document.createElement('canvas'); cv.width = W2; cv.height = H2;
@@ -717,7 +718,8 @@
     // snow on the roof
     if (snowy) { for (let y = ry0; y < ry1 - 3; y += 4) F(2, y, W2 - 4, 2, 'rgba(255,255,255,0.85)'); F(0, ry0 - 1, W2, 4, '#ffffff'); F(chx - 2, ry0 - 19, 18, 3, '#ffffff'); F(doorX - 14, gy - 46, 28, 2, '#ffffff'); }
     const X0 = E.x0 * T - OV, Y0 = E.y0 * T - TOP;
-    E.pic = { key, cv, x: X0, y: Y0, wins: wins.map(([x, y, ww, hh]) => [X0 + x, Y0 + y, ww, hh]), smoke: [X0 + chx + 6, Y0 + ry0 - 22], lamp: [X0 + doorX + 15, Y0 + gy - 31], door: [X0 + doorX, Y0 + gy - 20] };
+    E.pics = E.pics || {};
+    E.pics[key] = E.pic = { key, cv, x: X0, y: Y0, wins: wins.map(([x, y, ww, hh]) => [X0 + x, Y0 + y, ww, hh]), smoke: [X0 + chx + 6, Y0 + ry0 - 22], lamp: [X0 + doorX + 15, Y0 + gy - 31], door: [X0 + doorX, Y0 + gy - 20] };
     return E.pic;
   };
 

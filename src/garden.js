@@ -129,7 +129,7 @@
     if (!s.garden) s.garden = { seeds: { radish: 6, lettuce: 3 }, basket: {}, can: CAN_MAX, tool: 'hands', seed: 'radish', compost: 0, leafBag: 0, harvested: 0 };
     if (s.outdoor) { migrate(s); GD.fixSite(s); return; }
     const w = G.world.get(s);
-    s.outdoor = { plots: {}, sheds: [], lawnClock: 0.4, mowed: {}, leaves: [], snow: 0, butt: 0.5, puddles: 0, sep: true };
+    s.outdoor = { plots: {}, sheds: [], lawnClock: 0.4, mowed: {}, leaves: [], leafN: {}, snow: 0, snowCm: 0, packed: {}, frost: 0, butt: 0.5, puddles: 0, sep: true };
     w.out = s.outdoor;
     GD.yard(w);
     const fd = w.frontDoor || { x: w.W >> 1, y: w.H - 1 };
@@ -263,17 +263,76 @@
   }
   GD.wx = wx;
 
+  // ---------------------------------------------------------------- what lies on the ground
+  // These last as long as they would outside and only go when the weather changes them: snow builds up in
+  // centimetres while it snows and below freezing, and melts by degrees (rain and sunshine speed it up); frost
+  // forms on cold, still, clear nights and goes when the sun gets on it, it warms up or it rains; puddles
+  // fill in the rain and take hours to dry; leaves pile up and rot down slowly unless you rake them.
+  const LEAF_MAX = 6;
+  const leafTotal = (o) => o.leaves.reduce((a, k) => a + ((o.leafN && o.leafN[k]) || 1), 0);
+  GD.LEAF_MAX = LEAF_MAX;
+  GD.leafAt = (o, k) => (o.leaves.includes(k) ? (o.leafN && o.leafN[k]) || 1 : 0);
+  let rotT = 0;
+  GD.ground = function (s, o, W, dt) {
+    const h = dt / 3600, w = G.world.get(s);
+    if (o.snowCm == null) o.snowCm = (o.snow || 0) * 4;
+    if (!o.packed) o.packed = {};
+    if (!o.leafN) o.leafN = {};
+    if (o.frost == null) o.frost = 0;
+    const t = W.temp, n = G.weather ? G.weather.now : {};
+    if (W.moon) { o.snowCm = 0; o.snow = 0; o.frost = 0; o.puddles = 0; return; }
+    // snow: real snowfall (cm an hour) while it's snowing; settles if it's cold enough
+    if (W.type === 'snow' && t <= 2.5) {
+      const add = Math.max(n.snowfall || 0, 0.4 + W.I * 2.6) * h * (t > 0.5 ? 0.5 : 1);
+      o.snowCm += add;
+      // fresh snow fills in the trodden tracks
+      if (add > 0) for (const k in o.packed) { o.packed[k] *= Math.max(0, 1 - add / 2.5); if (o.packed[k] < 0.03) delete o.packed[k]; }
+    } else if (t > 0.5) {
+      // melting: faster the warmer it is, in rain, and in sunshine
+      let melt = 0.12 * t + (W.wet ? 0.8 * (0.3 + W.I) : 0) + (W.sunny ? 0.25 : 0);
+      o.snowCm = Math.max(0, o.snowCm - melt * h);
+    } else if (W.sunny && t > -4) o.snowCm = Math.max(0, o.snowCm - 0.04 * h); // a little sublimes on bright cold days
+    if (w.scene === 'arctic') o.snowCm = Math.max(o.snowCm, 18);
+    o.snowCm = Math.min(o.snowCm, 60);
+    if (o.snowCm < 0.05 && W.type !== 'snow') { o.snowCm = 0; o.packed = {}; }
+    o.snow = G.clamp(o.snowCm / 4, 0, 1); // how covered the ground is (roofs, trees and snowmen use this)
+    // frost: forms below about +1°C when it's still and not raining, mostly at night and under clear skies
+    const still = (W.wind || 0) < 0.35, clearSky = W.type === 'clear' || (W.type === 'cloudy' && W.I < 0.5) || W.type === 'fog';
+    if (!W.wet && t != null && t <= 1 && still && (!W.day || t <= -1)) o.frost = Math.min(1, o.frost + h * (clearSky ? 0.9 : 0.35) * (1 + Math.max(0, -t) * 0.15));
+    else if (n.freezing) o.frost = Math.min(1, o.frost + h * 1.5); // freezing fog or drizzle glazes everything
+    else if (W.wet) o.frost = Math.max(0, o.frost - h * 3);
+    else if (t > 3 || (W.day && W.sunny && t > -1)) o.frost = Math.max(0, o.frost - h * (W.sunny ? 1.6 : 0.6) * (1 + Math.max(0, t) * 0.1));
+    // puddles: rain fills them; they dry in a few hours (slowly when it's cold) and freeze below zero
+    if (W.wet) o.puddles = Math.min(1, o.puddles + h * W.I * 0.9);
+    else o.puddles = Math.max(0, o.puddles - h * (t != null && t < 0 ? 0.01 : W.sunny ? 0.35 : t != null && t < 6 ? 0.08 : 0.18));
+    // leaves: soggy in the rain, and piles slowly rot down (one layer every 18 hours or so)
+    rotT += dt;
+    if (rotT > 18 * 3600) { rotT = 0; for (const k of o.leaves.slice()) { const c = (o.leafN[k] || 1) - 1; if (c <= 0) { o.leaves = o.leaves.filter((q) => q !== k); delete o.leafN[k]; } else o.leafN[k] = c; } }
+    // a gale blows the tops off piles and scatters them across the lawn
+    if ((W.wind || 0) > 0.6 && !W.wet && o.leaves.length && Math.random() < dt * 0.02 * W.wind) {
+      const k = G.pick(Math.random, o.leaves), c = o.leafN[k] || 1;
+      if (c > 1) { const [x, y] = k.split(',').map(Number), dir = (n.windDir || 1), k2 = key(x + dir, y);
+        if (G.world.inYard(w, x + dir, y) && G.world.tile(w, x + dir, y) === G.TILES.GRASS && !w.path.has(k2) && !o.plots[k2] && !G.world.objectAt(s, x + dir, y)) { o.leafN[k] = c - 1; if (o.leaves.includes(k2)) o.leafN[k2] = Math.min(LEAF_MAX, (o.leafN[k2] || 1) + 1); else { o.leaves.push(k2); o.leafN[k2] = 1; } } }
+    }
+  };
+  // how deep the snow is where you're standing (cm, after any trampling), and how much it slows you
+  GD.snowDepth = (s, x, y) => { const o = s.outdoor; if (!o || !o.snowCm) return 0; return o.snowCm * (1 - 0.8 * ((o.packed && o.packed[key(x, y)]) || 0)); };
+  GD.snowSlow = (cm) => (cm <= 0.5 ? 1 : Math.max(0.4, 1 / (1 + cm / 14)));
+  // walking packs the snow down: the paths you use most turn into firm tracks
+  GD.trample = function (s, x, y, dist) {
+    const o = s.outdoor; if (!o || o.snowCm < 0.5) return;
+    if (!o.packed) o.packed = {};
+    const k = key(x, y); o.packed[k] = Math.min(1, (o.packed[k] || 0) + (dist / T) * 0.14);
+  };
+
   let leafT = 0, tidyT = 0;
   GD.events = [];
   GD.tick = function (s, dt, offline) {
     if (!s.outdoor || dt <= 0) return;
     const o = s.outdoor, g = s.garden, W = wx(s);
-    // rain fills the butt, waters the beds and makes puddles
-    if (W.wet) { o.butt = Math.min(1, o.butt + dt * (0.002 + W.I * 0.01)); o.puddles = Math.min(1, o.puddles + dt * W.I * 0.01); }
-    else o.puddles = Math.max(0, o.puddles - dt * (W.sunny ? 0.004 : 0.0015));
-    // snow settles and melts
-    if (W.snow && !W.moon && (W.type === 'snow' || W.temp <= 0)) o.snow = Math.min(1, o.snow + dt * (W.type === 'snow' ? 0.004 + W.I * 0.01 : 0.0005));
-    else if (W.temp > 1) o.snow = Math.max(0, o.snow - dt * (0.001 + Math.max(0, W.temp) * 0.0003));
+    GD.ground(s, o, W, dt);
+    // rain fills the butt
+    if (W.wet) o.butt = Math.min(1, o.butt + dt * (0.002 + W.I * 0.01));
     if (o.snow < 0.05) {
       const before = s.decor.length;
       s.decor = s.decor.filter((d) => d.kind !== 'snowman' || (s.player.carry && s.player.carry.id === d.id));
@@ -285,9 +344,13 @@
     leafT -= dt;
     // (in autumn and early winter leaves come down whatever the wind, and there are more of them)
     const SE = G.FOL ? G.FOL.season() : { litter: 0, falling: 0 }, fallN = SE.litter * 0.6 + SE.falling * 0.6;
-    if ((W.wind > 0.35 || fallN > 0.15) && !W.moon && leafT <= 0 && o.leaves.length < 10 + Math.round(fallN * 14) && G.world.get(s).site.garden) {
+    if ((W.wind > 0.35 || fallN > 0.15) && !W.moon && !(o.snowCm > 2) && leafT <= 0 && leafTotal(o) < 14 + Math.round(fallN * 40) && G.world.get(s).site.garden) {
       leafT = 25 / Math.max(0.2, W.wind + fallN * 1.5);
       const w = G.world.get(s);
+      // most of the time the wind adds to a pile that's already there (they drift against fences and walls
+      // and grow), otherwise it starts a new one
+      if (o.leaves.length && Math.random() < 0.65) { const k2 = G.pick(Math.random, o.leaves); if ((o.leafN[k2] || 1) < LEAF_MAX) { o.leafN[k2] = (o.leafN[k2] || 1) + 1; leafT *= 0.6; } }
+      else
       for (let k = 0; k < 20; k++) {
         const S = w.site, x = -S.l + 2 + Math.floor(Math.random() * (w.W + S.l + S.r - 4)), y = -S.t + 2 + Math.floor(Math.random() * (w.H + S.t + S.b - 4));
         if (G.world.inYard(w, x, y) && G.world.tile(w, x, y) === G.TILES.GRASS && !w.path.has(key(x, y)) && !o.plots[key(x, y)] && !G.world.objectAt(s, x, y) && !o.leaves.includes(key(x, y))) { o.leaves.push(key(x, y)); break; }
@@ -381,7 +444,7 @@
       case 'water':
         if (g.can <= 0) { say('The can is empty. Fill it at the water butt or tap.'); sfx('bad'); return; }
         g.can--; p.water = 1; sfx('step'); say(['Glug glug.', 'Drink up!', 'Splish.'][Math.floor(Math.random() * 3)]); return;
-      case 'rake': o.leaves = o.leaves.filter((x) => x !== k); g.leafBag++; sfx('pickup'); say(`Raked! ${g.leafBag} bags of leaves for the compost bin.`); return;
+      case 'rake': { const n = (o.leafN && o.leafN[k]) || 1, bags = Math.max(1, Math.round(n / 2)); o.leaves = o.leaves.filter((x) => x !== k); if (o.leafN) delete o.leafN[k]; g.leafBag += bags; sfx('pickup'); say(`Raked${n >= 4 ? ' a big pile' : ''}! ${g.leafBag} bag${g.leafBag > 1 ? 's' : ''} of leaves for the compost bin.`); return; }
       case 'clear': o.plots[k] = { crop: null, g: 0, water: p.water, hp: 1, weeds: 0 }; sfx('place'); return;
       case 'weed': p.weeds = 0; sfx('pickup'); say(['Got the roots!', 'Begone, weeds!', 'Much better.'][Math.floor(Math.random() * 3)]); return;
       case 'compost': g.compost--; p.compost = 1; sfx('place'); say('Compost added: it will grow 50% faster.'); return;

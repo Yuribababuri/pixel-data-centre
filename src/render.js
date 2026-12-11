@@ -501,6 +501,16 @@
       if (snowy) F(-12, -32, 24, 3, '#ffffff');
     }
   }
+  // a pile of fallen leaves: bigger and taller the more have blown onto it, darker and flatter when soaked
+  function leafPile(X, Y, tx, ty, n, wn) {
+    const wet = /rain|drizzle|storm/.test(wn.type || ''), cols = wet ? ['#a0522d', '#8a4a22', '#b8792e', '#6e3b1c'] : ['#e07a3f', '#f2c230', '#c0582f', '#a0522d'];
+    const r = 7 + n * 2, h = 3 + n * (wet ? 1 : 1.6), cx = X + 16, cy = Y + 22;
+    ctx.fillStyle = '#00000026'; ctx.fillRect(cx - r, cy + 1, r * 2, 2);
+    for (let i = 0; i < 6 + n * 7; i++) {
+      const a = hashN(tx, i, 7), b = hashN(ty, i, 8), dx = (a - 0.5) * 2 * r, lift = (1 - Math.abs(a - 0.5) * 2) * h * b;
+      ctx.fillStyle = cols[i % 4]; ctx.fillRect(Math.round(cx + dx - 1), Math.round(cy - lift - b * 3), 3, 2);
+    }
+  }
   // soil plots, crops, lawn length, leaves, snow and sheds (live)
   function drawGarden(s, w, time) {
     const o = s.outdoor;
@@ -511,6 +521,7 @@
     const lawn = G.EXT.LAWN[w.scene] || G.EXT.LAWN.suburb, grassy = S.garden && w.scene !== 'moon' && w.scene !== 'arctic';
     const se = G.FOL.season(), bladeT = G.FOL.bladeTones(G.FOL.seasonLawn(lawn, se)), wn = WX(), windNow = (wn.wind || 0) * (wn.windDir || 1);
     const F = (x, y, ww, hh, col) => { ctx.fillStyle = col; ctx.fillRect(x, y, ww, hh); };
+    const frost = w.scene === 'moon' ? 0 : o.frost || 0;
     for (let ty = y0; ty < y1; ty++) for (let tx = x0; tx < x1; tx++) {
       if (!G.world.inYard(w, tx, ty) || G.world.tile(w, tx, ty) !== G.TILES.GRASS) continue;
       const X = tx * T - cam.x, Y = ty * T - cam.y, k = tx + ',' + ty, p = o.plots[k];
@@ -539,7 +550,13 @@
           else G.FOL.blade(ctx, gx, gy, hgt, bend, bladeT);
         }
       }
-      if (o.leaves.includes(k)) { for (let i = 0; i < 9; i++) F(X + 6 + Math.floor(hashN(tx, i, 7) * 18), Y + 12 + Math.floor(hashN(ty, i, 8) * 12), 3, 2, ['#e07a3f', '#f2c230', '#c0582f', '#a0522d'][i % 4]); F(X + 8, Y + 22, 16, 2, '#00000022'); }
+      // frost: white tips on the grass and a pale rime over the lawn
+      if (frost > 0.04 && o.snow < 0.6) {
+        ctx.fillStyle = `rgba(228,238,252,${frost * 0.3})`; ctx.fillRect(X, Y, 32, 32);
+        ctx.fillStyle = '#f6faff'; for (let i = 0; i < Math.round(frost * 16); i++) ctx.fillRect(Math.round(X + hashN(tx, ty, i + 70) * 31), Math.round(Y + hashN(ty, tx, i + 71) * 31), i % 3 ? 1 : 2, 1);
+      }
+      const nl = G.garden.leafAt(o, k);
+      if (nl) leafPile(X, Y, tx, ty, nl, wn);
     }
     // butterflies on warm, dry summer days
     if (grassy && se.lush > 0.55 && R.darkness((s.gameTime / 3600) % 24) < 0.2 && !/rain|storm|snow|thunder|drizzle/.test(wn.type || '')) {
@@ -554,12 +571,25 @@
         F(Math.round(bx2), Math.round(by2), 1, 2, '#2b2236'); F(Math.round(bx2) - (flap ? 2 : 1), Math.round(by2) - 1, flap ? 2 : 1, 2, col); F(Math.round(bx2) + 1, Math.round(by2) - 1, flap ? 2 : 1, 2, col);
       }
     }
-    // snow lying on the ground
-    const snow = Math.max(o.snow, w.scene === 'arctic' ? 0.5 : 0);
+    // snow lying on the ground: a dusting lets the grass show through; deeper snow is solid white with soft
+    // drifts, and the tracks you walk most are trodden down into grey-blue paths with footprints
+    const snow = Math.max(o.snow, w.scene === 'arctic' ? 0.5 : 0), cm = o.snowCm || (w.scene === 'arctic' ? 18 : 0);
     if (snow > 0.02) {
       ctx.save(); ctx.beginPath(); ctx.rect(0, 0, cv.width, cv.height); ctx.rect(w.W * T - cam.x, -cam.y, -w.W * T, w.H * T); ctx.clip('evenodd');
-      ctx.fillStyle = `rgba(250,252,255,${Math.min(0.85, snow)})`; ctx.fillRect(0, 0, cv.width, cv.height);
+      ctx.fillStyle = `rgba(250,252,255,${Math.min(0.97, snow * (0.8 + Math.min(1, cm / 10) * 0.17))})`; ctx.fillRect(0, 0, cv.width, cv.height);
       ctx.fillStyle = `rgba(200,215,240,${snow * 0.5})`; for (let i = 0; i < 60; i++) ctx.fillRect(Math.floor(hashN(i, 1, 88) * cv.width), Math.floor(hashN(i, 2, 88) * cv.height), 6, 1);
+      const pk = o.packed || {};
+      for (let ty = y0; ty < y1; ty++) for (let tx = x0; tx < x1; tx++) {
+        if (!G.world.inYard(w, tx, ty)) continue;
+        const X = tx * T - cam.x, Y = ty * T - cam.y, H = (a) => hashN(tx, ty, a);
+        // drifts: the deeper the snow, the more soft mounds with a blue shadow under them
+        if (cm > 5) for (let i = 0; i < Math.min(3, Math.floor(cm / 8) + 1); i++) if (H(i + 40) < 0.5) { const dx = Math.floor(H(i + 41) * 20), dy = Math.floor(H(i + 42) * 24), wd = 8 + Math.floor(H(i + 43) * 10); F(X + dx, Y + dy + 3, wd, 1, 'rgba(170,188,220,0.55)'); F(X + dx + 2, Y + dy, wd - 4, 2, '#ffffff'); }
+        const pv = pk[tx + ',' + ty];
+        if (pv > 0.05) {
+          F(X + 3, Y + 3, 26, 26, `rgba(150,166,198,${0.12 + pv * 0.33})`); F(X + 7, Y + 6, 18, 20, `rgba(140,156,190,${pv * 0.25})`);
+          for (let i = 0; i < 2 + Math.floor(pv * 4); i++) { const fx = X + 6 + Math.floor(H(i + 50) * 18), fy = Y + 4 + Math.floor(H(i + 51) * 22); F(fx, fy, 3, 4, 'rgba(110,126,165,0.55)'); F(fx + 5, fy + 3, 3, 4, 'rgba(110,126,165,0.45)'); }
+        }
+      }
       ctx.restore();
     }
     for (const sh of o.sheds) drawShed(w, sh);
@@ -950,7 +980,7 @@
         if (D.cooler) { const z = G.heat.zoneAt(s, w, d.x, d.y), Tz = G.heat.temp(s, z); if (Tz != null && Tz > 18.2) { ctx.fillStyle = 'rgba(190,230,255,0.8)'; for (let i = 0; i < 5; i++) { const ph = (time * 0.9 + i / 5) % 1; ctx.fillRect(Math.round(d.x * T + D.w * T / 2 + Math.sin(time * 3 + i) * 6 - cam.x), Math.round(d.y * T + 30 + ph * 26 - cam.y), 2, 1); } } }
         if (D.light && d.kind !== 'desk') glows.push([d.x * T + (D.w * T) / 2 - cam.x, d.y * T - 4 - cam.y, D.light, d.kind === 'lamp' ? 70 : 36]);
       } else if (it.t === 'tree') drawTree(it.o, time, snowy);
-      else if (it.t === 'cottage') { const pic = G.EXT.cottage(w, snowy); ctx.drawImage(pic.cv, Math.round(pic.x - cam.x), Math.round(pic.y - cam.y)); cottageSmoke(pic, time); }
+      else if (it.t === 'cottage') { const pic = G.EXT.cottage(w, snowy); ctx.drawImage(pic.cv, Math.round(pic.x - cam.x), Math.round(pic.y - cam.y)); R.frostPic(ctx, w, pic, Math.round(pic.x - cam.x), Math.round(pic.y - cam.y), snowy, (s.outdoor && s.outdoor.frost) || 0); cottageSmoke(pic, time); }
       else if (it.t === 'crop') { const sp = SP.crop(it.o.crop, it.o.dead ? -1 : Math.min(3, Math.floor(it.o.g * 3.999)), it.o.hp < 0.6); const sway = Math.round(Math.sin(time * 2 + it.x) * ((WX().wind || 0) * 1.5)); ctx.drawImage(sp.cv, Math.round(it.x * T + (T - sp.cv.width) / 2 - cam.x + sway), Math.round((it.y + 1) * T - 4 - sp.cv.height - cam.y)); if (it.o.g >= 1 && !it.o.dead && Math.floor(time * 2) % 2) { ctx.fillStyle = '#fff3c4'; ctx.fillRect(Math.round(it.x * T + 26 - cam.x), Math.round(it.y * T + 2 - cam.y), 2, 2); } }
       else if (it.t === 'p') drawPlayer(s, time, w, snowy);
       else if (it.t === 'pet') G.pets.draw(ctx, cam, it.o, time);
@@ -1241,6 +1271,8 @@
     }
     const snow = Math.max(o ? o.snow : 0, w.scene === 'arctic' ? 0.6 : 0);
     if (snow > 0.02) { ctx.globalAlpha = roofA * Math.min(0.72, snow * 0.9); ctx.drawImage(rf.snow, X0, Y0); }
+    const fr = o && w.scene !== 'moon' ? o.frost || 0 : 0;
+    if (fr > 0.04 && snow < 0.5) { ctx.globalAlpha = roofA * fr * 0.38; ctx.drawImage(rf.snow, X0, Y0); } // white rime on a frosty morning
     ctx.globalAlpha = roofA;
     // spinning fans and roof vents
     for (const f of rf.fans) {
@@ -1261,6 +1293,20 @@
     ctx.globalAlpha = 1;
   }
 
+  // frost on a house seen from the garden or the street: a rimed roof and icy corners on the windows
+  R.frostPic = function (c, w, pic, X, Y, snowy, fr) {
+    if (fr < 0.04 || (w && w.scene === 'moon')) return;
+    if (!snowy) { const sn = G.EXT.cottage(w, true); c.globalAlpha = fr * 0.45; c.drawImage(sn.cv, X, Y); c.globalAlpha = 1; }
+    c.fillStyle = `rgba(240,248,255,${0.35 + fr * 0.55})`;
+    const ox = X - pic.x, oy = Y - pic.y; // the window list is in world pixels
+    for (const [x0, y0, ww, hh] of pic.wins || []) { const x = x0 + ox - X, y = y0 + oy - Y; const k = Math.max(2, Math.round(Math.min(ww, hh) * 0.4 * fr)); for (let i = 0; i < k; i++) { c.fillRect(X + x, Y + y + hh - 1 - i, k - i, 1); c.fillRect(X + x + ww - (k - i), Y + y + hh - 1 - i, k - i, 1); } c.fillRect(X + x, Y + y, Math.max(1, Math.round(ww * fr * 0.5)), 1); }
+  };
+  // standing in deep snow hides your feet (less on a trodden track)
+  R.snowLegs = function (c, camv, x, y, cm) {
+    if (!(cm > 1.5)) return;
+    const hgt = Math.min(11, Math.round(cm / 2.2)), X = Math.round(x - 10 - camv.x), Y = Math.round(y + 1 - hgt - camv.y);
+    c.fillStyle = '#f4f7ff'; c.fillRect(X, Y, 20, hgt + 1); c.fillStyle = '#ffffff'; c.fillRect(X + 2, Y - 1, 16, 1); c.fillStyle = 'rgba(160,178,212,0.7)'; c.fillRect(X, Y + hgt, 20, 1);
+  };
   function drawPlayer(s, time, w, snowy) {
     const p = s.player;
     // the walk cycle follows the distance walked, so feet don't slide whatever the speed
@@ -1276,6 +1322,7 @@
     ctx.fillStyle = 'rgba(20,10,40,0.28)';
     ctx.beginPath(); ctx.ellipse(p.x - cam.x, p.y - 1 - cam.y, 9, 3.5, 0, 0, Math.PI * 2); ctx.fill();
     ctx.drawImage(sp.cv, x, y);
+    R.snowLegs(ctx, cam, p.x, p.y, p.snowCm);
     // wading through a bush: its front leaves hide your legs
     if (p.inBush && w && w.yardTrees) {
       const tx = Math.floor(p.x / T), ty = Math.floor((p.y - 4) / T), tr = w.yardTrees.find((q) => q.kind === 'bush' && q.x === tx && q.y === ty);

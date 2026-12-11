@@ -94,6 +94,10 @@
       let sp = (p.running ? 150 : 100) * dt;
       // pushing through a bush in the garden: half speed
       if (w.mode === 'out' && G.garden && G.garden.bushAt && G.garden.bushAt(w, P.standTile(p).x, P.standTile(p).y)) { sp *= 0.5; p.inBush = true; } else p.inBush = false;
+      // wading through snow: the deeper it is the slower you go (trodden tracks are easier)
+      const st0 = P.standTile(p), snowy = w.mode === 'out' && s.outdoor && s.outdoor.snowCm > 0.5 && G.world.inYard(w, st0.x, st0.y);
+      p.snowCm = snowy ? G.garden.snowDepth(s, st0.x, st0.y) : 0;
+      if (snowy) sp *= G.garden.snowSlow(p.snowCm);
       const ox = p.x, oy = p.y, nx = p.x + dx * sp, ny = p.y + dy * sp;
       if (!blocked(s, w, nx, p.y)) p.x = nx;
       else if (dx) { // slide around corners
@@ -102,7 +106,8 @@
       if (!blocked(s, w, p.x, ny)) p.y = ny;
       else if (dy) { for (const nudge of [-6, 6]) if (!dx && !blocked(s, w, p.x + nudge * dt * 8, ny)) { p.x += nudge * dt * 8; break; } }
       p.walkD = ((p.walkD || 0) + Math.hypot(p.x - ox, p.y - oy)) % 1e6;
-    }
+      if (snowy) G.garden.trample(s, st0.x, st0.y, Math.hypot(p.x - ox, p.y - oy));
+    } else { const st1 = P.standTile(p); p.snowCm = w.mode === 'out' && s.outdoor && s.outdoor.snowCm > 0.5 && G.world.inYard(w, st1.x, st1.y) ? G.garden.snowDepth(s, st1.x, st1.y) : 0; }
     doorways(s, w, p);
     // what is in front of us
     const f = frontTile(p);

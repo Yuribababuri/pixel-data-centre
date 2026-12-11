@@ -173,11 +173,16 @@
     unloadChunks();
     if (where === 'park') { const t = ensureTown(s); M = makePark(t.seed, t.scene); populatePark(s, M); }
     else M = ensureTown(s);
-    lastWhere = where;
+    lastWhere = where; tpack.clear();
   }
-  function unloadChunks() { chunks.clear(); for (const h of (M && M.houses) || []) h.pic = null; }
+  function unloadChunks() { chunks.clear(); for (const h of (M && M.houses) || []) h.fake = null; }
   // the house and garden are put away while you're out (they're rebuilt when you come home)
-  function unloadHome(s) { const w = G.world.get(s); w.staticCanvas = null; w.outCanvas = null; }
+  function unloadHome(s) { const w = G.world.get(s); w.staticCanvas = null; w.outCanvas = null; if (w.cottage) { w.cottage.pic = null; w.cottage.pics = null; } }
+  // snow out here: roads are cleared to slush, pavements gritted and trodden, gardens and the park deep;
+  // where you walk a lot gets packed down (kept until you go home)
+  const tpack = new Map();
+  const snowF = (k) => (k === ROAD || k === CROSS ? 0.15 : k === PAVE || k === ALLEY || k === PATH || k === EXIT || k === PGATE ? 0.4 : 1);
+  function snowAt(s, m, tx, ty) { const o = s.outdoor, cm = o ? o.snowCm || 0 : 0; if (cm < 0.5) return 0; return cm * snowF(m.get(tx, ty)) * (1 - 0.8 * (tpack.get(tx + ty * 4096) || 0)); }
 
   // ---------------------------------------------------------------- going out and coming home
   TW.leaveGarden = function (s, passersNow) {
@@ -547,11 +552,14 @@
     if (p.moving) {
       if (Math.abs(dx) > Math.abs(dy) || (dx && dy && (p.dir === 'left' || p.dir === 'right'))) p.dir = dx > 0 ? 'right' : 'left'; else p.dir = dy > 0 ? 'down' : 'up';
       if (dx && dy) { dx *= 0.7071; dy *= 0.7071; }
-      const sp = (p.running ? 150 : 100) * dt, ox = p.x, oy = p.y;
+      const st0x = Math.floor(p.x / T), st0y = Math.floor((p.y - 4) / T);
+      p.snowCm = snowAt(s, m, st0x, st0y);
+      const sp = (p.running ? 150 : 100) * dt * G.garden.snowSlow(p.snowCm), ox = p.x, oy = p.y;
       if (!blocked(m, p.x + dx * sp, p.y)) p.x += dx * sp;
       if (!blocked(m, p.x, p.y + dy * sp)) p.y += dy * sp;
       p.x = G.clamp(p.x, 10, m.W * T - 10); p.y = G.clamp(p.y, 12, m.H * T - 2);
       p.walkD = ((p.walkD || 0) + Math.hypot(p.x - ox, p.y - oy)) % 1e6;
+      if (s.outdoor && s.outdoor.snowCm > 0.5) { const kk = st0x + st0y * 4096; tpack.set(kk, Math.min(1, (tpack.get(kk) || 0) + (Math.hypot(p.x - ox, p.y - oy) / T) * 0.14)); }
       // gates: yours (home), the park's, the way out of the park
       const tx = Math.floor(p.x / T), ty = Math.floor((p.y - 4) / T), above = m.get(tx, Math.floor((p.y - 12) / T)), below = m.get(tx, Math.floor((p.y + 4) / T));
       if (m.kind === 'town' && p.dir === 'up' && (above === GATE || m.get(tx, ty) === GATE) && Math.abs(tx - m.homeGate.x) === 0) goHome(s);
@@ -699,6 +707,34 @@
   function drawLamp(ctx, cam, l) { const X = Math.round(l.x * T - cam.x), Y = Math.round((l.y + 1) * T - cam.y); ctx.fillStyle = '#3d3d4a'; ctx.fillRect(X - 1, Y - 44, 3, 42); ctx.fillRect(X - 5, Y - 48, 11, 5); ctx.fillStyle = '#ffe29a'; ctx.fillRect(X - 4, Y - 44, 9, 2); ctx.fillStyle = 'rgba(20,10,40,0.25)'; ctx.fillRect(X - 3, Y - 2, 8, 2); }
   function drawBench(ctx, cam, b) { const X = Math.round(b.x * T - cam.x), Y = Math.round(b.y * T - cam.y); const F = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(X + x, Y + y, w, h); }; F(2, 26, 60, 4, 'rgba(20,10,40,0.25)'); F(4, 8, 56, 5, '#8a5a35'); F(4, 15, 56, 6, '#a8794d'); F(4, 15, 56, 1, '#c99a6a'); F(6, 21, 3, 7, '#3d3d4a'); F(55, 21, 3, 7, '#3d3d4a'); F(6, 6, 3, 9, '#3d3d4a'); F(55, 6, 3, 9, '#3d3d4a'); }
 
+  // snow, trodden tracks, frost and a frozen pond, over the ground
+  function groundCover(s, m, ctx, cam, VW, VH) {
+    const o = s.outdoor; if (!o) return;
+    const cm = Math.max(o.snowCm || 0, m.scene === 'arctic' ? 18 : 0), snow = Math.max(o.snow || 0, m.scene === 'arctic' ? 0.5 : 0), fr = o.frost || 0;
+    if (snow < 0.02 && fr < 0.04) return;
+    const x0 = Math.floor(cam.x / T), y0 = Math.floor(cam.y / T), x1 = Math.ceil((cam.x + VW) / T), y1 = Math.ceil((cam.y + VH) / T);
+    const F = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(x, y, w, h); };
+    for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) {
+      const k = m.get(tx, ty), X = tx * T - cam.x, Y = ty * T - cam.y, H = (a) => hashN(tx, ty, a);
+      if (k === HOUSE || k === HEDGE) continue;
+      if (k === WATER) { if (fr > 0.3 || cm > 0.5) { F(X, Y, T, T, `rgba(220,236,250,${Math.min(0.85, 0.3 + fr * 0.4 + snow * 0.4)})`); F(X + Math.floor(H(1) * 20), Y + Math.floor(H(2) * 28), 10, 1, '#ffffffaa'); } continue; }
+      if (snow > 0.02) {
+        const road = k === ROAD || k === CROSS, f = snowF(k);
+        // fences, gates and railings stay visible with snow banked along their foot
+        const pe = k === PARK && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, c]) => { const q = m.get(tx + a, ty + c); return q !== PARK && q !== PGATE; });
+        if (k === FENCE || k === GATE || k === PGATE || pe) { F(X, Y, T, T, `rgba(250,252,255,${snow * 0.6})`); F(X, Y + 27, T, 5, `rgba(250,252,255,${Math.min(0.95, snow)})`); continue; }
+        if (road) { F(X, Y, T, T, `rgba(214,220,232,${snow * 0.5})`); if (H(3) < 0.5) F(X, Y + 10 + Math.floor(H(4) * 12), T, 2, `rgba(120,126,140,${snow * 0.5})`); }
+        else F(X, Y, T, T, `rgba(250,252,255,${Math.min(0.96, snow * (f < 1 ? 0.75 : 0.82 + Math.min(1, cm / 10) * 0.14))})`);
+        if (!road && cm > 5 && f === 1 && H(5) < 0.4) { const dx = Math.floor(H(6) * 18), dy = Math.floor(H(7) * 24); F(X + dx, Y + dy + 3, 12, 1, 'rgba(170,188,220,0.55)'); F(X + dx + 2, Y + dy, 8, 2, '#ffffff'); }
+        const pv = tpack.get(tx + ty * 4096) || 0;
+        if (pv > 0.05 && !road) { F(X + 3, Y + 3, 26, 26, `rgba(150,166,198,${0.12 + pv * 0.33})`); for (let i = 0; i < 2 + Math.floor(pv * 4); i++) { const fx = X + 6 + Math.floor(H(i + 50) * 18), fy = Y + 4 + Math.floor(H(i + 51) * 22); F(fx, fy, 3, 4, 'rgba(110,126,165,0.55)'); F(fx + 5, fy + 3, 3, 4, 'rgba(110,126,165,0.45)'); } }
+      } else if (fr > 0.04) {
+        const grass = k === GRASS || k === LAWN || k === PARK || k === BED || k === FENCE || k === GATE;
+        F(X, Y, T, T, `rgba(228,238,252,${fr * (grass ? 0.3 : 0.14)})`);
+        ctx.fillStyle = '#f6faff'; for (let i = 0; i < Math.round(fr * (grass ? 16 : 5)); i++) ctx.fillRect(Math.round(X + H(i + 70) * 31), Math.round(Y + H(i + 90) * 31), i % 3 ? 1 : 2, 1);
+      }
+    }
+  }
   TW.frame = function (s, ui, time, dt) {
     const K = G.render.kit(), { ctx, cv, cam } = K, p = s.player;
     if (!M || lastWhere !== p.where) load(s, p.where);
@@ -713,12 +749,13 @@
     const c0 = Math.floor(cam.x / (CH * T)), c1 = Math.floor((cam.x + VW) / (CH * T)), r0 = Math.floor(cam.y / (CH * T)), r1 = Math.floor((cam.y + VH) / (CH * T));
     for (let cy = r0; cy <= r1; cy++) for (let cx = c0; cx <= c1; cx++) ctx.drawImage(chunk(m, cx, cy), cx * CH * T - cam.x, cy * CH * T - cam.y);
     const pseudoW = { scene: m.scene, out: null };
+    groundCover(s, m, ctx, cam, VW, VH);
     K.outsideWeather(pseudoW, time, VW, VH, 0, 0, false);
-    const snowy = m.scene === 'arctic' || (s.outdoor && s.outdoor.snow > 0.3);
+    const snowy = m.scene === 'arctic' || (s.outdoor && s.outdoor.snow > 0.3), frost = (s.outdoor && s.outdoor.frost) || 0;
     const vis = (x, y, pad) => x > cam.x - pad && x < cam.x + VW + pad && y > cam.y - pad && y < cam.y + VH + pad * 2;
     // y-sorted: houses, trees, people, cars, pets, bins, lamps
     const items = [];
-    for (const h of m.houses) if (vis((h.x0 + h.w / 2) * T, (h.y0 + h.h) * T, h.w * T)) items.push({ by: (h.y0 + h.h) * T, f: () => { const pic = housePic(h, snowy); ctx.drawImage(pic.cv, Math.round(h.x0 * T - 6 - cam.x), Math.round(h.y0 * T - 18 - cam.y)); } });
+    for (const h of m.houses) if (vis((h.x0 + h.w / 2) * T, (h.y0 + h.h) * T, h.w * T)) items.push({ by: (h.y0 + h.h) * T, f: () => { const pic = housePic(h, snowy), X = Math.round(h.x0 * T - 6 - cam.x), Y = Math.round(h.y0 * T - 18 - cam.y); ctx.drawImage(pic.cv, X, Y); G.render.frostPic(ctx, h.fake, pic, X, Y, snowy, frost); } });
     for (const tr of m.trees) if (vis((tr.x + 0.5) * T, (tr.y + 1) * T, 90)) items.push({ by: (tr.y + 1) * T - 6, f: () => drawTree(K, tr, time) });
     for (const b of m.bins) if (vis(b.x * T, b.y * T, 40)) items.push({ by: (b.y + 1) * T - 2, f: () => drawBin(ctx, cam, b, time) });
     for (const l of m.lamps) if (vis(l.x * T, l.y * T, 60)) items.push({ by: (l.y + 1) * T - 1, f: () => drawLamp(ctx, cam, l) });

@@ -159,6 +159,13 @@ F11 toggles fullscreen and F12 opens dev tools in the desktop app.
   their dogs. Press **E** to say hello to someone or stroke a stray. Walk back up through your own gate to go home.
   While you're at home only the odd car or neighbour goes past the end of the garden, and if you step out while
   they're passing, they're still there.
+- **Winter on the ground:** with real weather on, what the weather leaves behind lasts as long as it would
+  outside and only goes when the weather changes it. Snow builds up centimetre by centimetre while it snows and
+  lies for days below freezing; it thaws by degrees, faster in rain or sunshine. Deep snow slows you down and hides
+  your feet, and the tracks you walk most get packed into firm, quicker paths with footprints (fresh snow fills
+  them in). Frost forms on cold, still, clear nights, turning lawns white and rimming roofs and window corners,
+  and goes when the sun gets on it, it warms up or it rains. Puddles take hours to dry and freeze below zero.
+  Leaves drift into piles that grow (rake a big pile for more compost); gales scatter them and rain soaks them flat.
 - **Walking pets and throwing a ball:** right click a pet → *Take for a walk*. It follows in your footsteps through
   the garden, the street and the park. Out there, hold the left mouse button to wind up a throw (longer = further)
   and let go to throw the ball towards the pointer; your pet runs after it and brings it back.

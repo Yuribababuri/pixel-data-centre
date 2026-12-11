@@ -455,7 +455,11 @@
     if (W.sunny) notes.push('☀️ Sunshine: tomatoes, chillies and sunflowers grow faster.');
     if (W.temp > 24) notes.push('🔥 Hot day: soil dries out quickly, chillies love it.');
     if (W.frost) notes.push('🥶 Frost! Tender crops are getting damaged. Hardy ones (radish, lettuce, carrot) are fine.');
+    if (o.snowCm > 0.5) notes.push(`❄️ ${o.snowCm < 2 ? 'A dusting of snow' : `${Math.round(o.snowCm)} cm of snow`} on the ground${o.snowCm > 4 ? ': deep snow slows you down, and the tracks you walk most get packed down and easier' : ''}.${W.temp > 0.5 ? ' It\'s thawing.' : ''}`);
     if (o.snow > 0.3) notes.push('☃️ There is snow on the ground: build a snowman with your hands.');
+    if ((o.frost || 0) > 0.15 && o.snow < 0.6) notes.push('❄️ The ground is white with frost. It goes when the sun gets on it, it warms up or it rains.');
+    if (o.puddles > 0.2 && !W.wet) notes.push(W.temp != null && W.temp < 0 ? '🧊 The puddles have frozen over.' : '💧 Puddles from the last rain are still drying out.');
+    { const nl = (o.leaves || []).reduce((a, k) => a + ((o.leafN && o.leafN[k]) || 1), 0); if (nl >= 8) notes.push(`🍂 ${o.leaves.length} leaf piles on the lawn, some getting big. Rake them for compost (a big pile fills more bags).`); }
     if (W.wind > 0.35 && !W.moon) notes.push('🍂 Windy: leaves are piling up on the lawn. Rake them for compost.');
     if (!W.day) notes.push('🌙 Night: crops grow at half speed.');
     if (o.sheds.length && W.temp != null) notes.push(`🛖 Sheds aren't insulated: inside they sit near the outdoor temperature (${Math.round(G.heat.outsideTemp(S))}°C), plus the heat your machines make.`);
