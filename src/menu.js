@@ -283,23 +283,64 @@
     G.update.onchange = () => { if (page === 'main' || page === 'settings') { const sc = root.querySelector('.smscroll'), top = sc ? sc.scrollTop : 0; render(); const sc2 = root.querySelector('.smscroll'); if (sc2) sc2.scrollTop = top; } };
     G.update.onprogress = (p) => { for (const el of root.querySelectorAll('[data-updpct]')) el.textContent = Math.round(p * 100) + '%'; };
     if (G.update.auto()) G.update.check(false);
-    // show the buttons straight away; the showcase data centre behind them is built once they're on screen
-    // (it takes a few seconds on slower PCs, and the window used to stay blank until it was ready)
-    setTimeout(() => {
-      if (G.booted) return;
-      try {
-        demo = buildDemo();
-        if (G.booted) return;
-        G.state = () => demo;
-        G.render.init($('#cv'));
-        sizeStage();
-        window.addEventListener('resize', sizeStage);
-        raf = requestAnimationFrame(demoFrame);
-      } catch (e) { console.warn('menu scene failed', e); }
-    }, 60);
+    // behind the buttons: a slow slideshow of pictures taken in the game (no world is built at start-up,
+    // so the menu is up at once even on slow PCs). ?menuscene=1 runs the old live scene instead; that's
+    // how the pictures in css/menu were taken.
+    if (new URLSearchParams(location.search).get('menuscene')) setTimeout(liveScene, 60);
+    else slideshow();
   };
+  function liveScene() {
+    if (G.booted) return;
+    try {
+      demo = buildDemo();
+      if (G.booted) return;
+      G.state = () => demo;
+      G.render.init($('#cv'));
+      sizeStage();
+      window.addEventListener('resize', sizeStage);
+      raf = requestAnimationFrame(demoFrame);
+    } catch (e) { console.warn('menu scene failed', e); }
+  }
+  M.buildDemo = () => buildDemo();
+  // the pictures live in css/menu so live updates bring new ones too
+  M.SLIDES = [
+    { f: 'dc-day', name: 'Snowdrift Server Farm', night: false },
+    { f: 'garden-day', name: 'A cottage garden', night: false },
+    { f: 'garden-snow', name: 'A snowy cottage garden', night: false },
+    { f: 'dc-night', name: 'Snowdrift Server Farm by night', night: true },
+    { f: 'garden-night', name: 'The garden at night', night: true },
+    { f: 'hall-day', name: 'The server hall', night: false },
+  ];
+  let slideT = null;
+  function slideshow() {
+    let bg = document.getElementById('smbg');
+    if (!bg) { bg = document.createElement('div'); bg.id = 'smbg'; bg.innerHTML = '<div class="smslide"></div><div class="smslide"></div>'; document.body.appendChild(bg); }
+    bg.classList.remove('hidden');
+    const layers = bg.querySelectorAll('.smslide');
+    const hr = new Date().getHours(), night = hr < 7 || hr >= 19;
+    // start on a picture that matches the time of day outside, then go round them all
+    let i = Math.max(0, M.SLIDES.findIndex((x) => x.night === night)), k = 0;
+    const show = () => {
+      if (G.booted) return;
+      const sl = M.SLIDES[i % M.SLIDES.length], el = layers[k % 2], old = layers[(k + 1) % 2];
+      const img = new Image();
+      img.onload = () => {
+        el.style.backgroundImage = `url("${img.src}")`;
+        el.classList.remove('on', 'pan0', 'pan1'); void el.offsetWidth; // restart the slow pan
+        el.classList.add('on', 'pan' + (k % 2));
+        setTimeout(() => { if (!el.classList.contains('on') || old === el) return; old.classList.remove('on'); }, 1700);
+        const ft = $('#smseason'); if (ft) ft.textContent = sl.name;
+        k++;
+      };
+      img.src = 'css/menu/' + sl.f + '.webp';
+      i++;
+    };
+    show();
+    clearInterval(slideT); slideT = setInterval(show, 9000);
+  }
   M.hide = function () {
     cancelAnimationFrame(raf);
+    clearInterval(slideT); const bg = document.getElementById('smbg'); if (bg) bg.remove();
     window.removeEventListener('keydown', onKey);
     window.removeEventListener('resize', sizeStage);
   };

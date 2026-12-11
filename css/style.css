@@ -228,3 +228,12 @@ body.inmenu #stage { width: 100vw; height: 100vh; }
 .petbars .bar { margin: 0; }
 .bar.love i { background: var(--pink); }
 #ctxmenu .cmtitle small { font-family: var(--body); font-size: 10px; color: var(--dim); display: block; margin-top: 4px; }
+
+/* start menu: slideshow of in-game pictures behind the buttons */
+#smbg { position: fixed; inset: 0; z-index: 39; background: #1b1530; overflow: hidden; }
+#smbg .smslide { position: absolute; inset: -4%; background-size: cover; background-position: center; image-rendering: pixelated; opacity: 0; transition: opacity 1.6s ease; }
+#smbg .smslide.on { opacity: 1; }
+#smbg .smslide.pan0 { animation: smpan0 11s linear forwards; }
+#smbg .smslide.pan1 { animation: smpan1 11s linear forwards; }
+@keyframes smpan0 { from { transform: translate(-1.5%, 0) scale(1); } to { transform: translate(1.5%, -1%) scale(1.03); } }
+@keyframes smpan1 { from { transform: translate(1.5%, 1%) scale(1.03); } to { transform: translate(-1.5%, 0) scale(1); } }

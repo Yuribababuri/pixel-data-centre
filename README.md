@@ -21,8 +21,9 @@ F11 toggles fullscreen and F12 opens dev tools in the desktop app.
 
 ## How it plays
 
-- **Start menu:** the game opens inside a fully built data centre, drawn live by the game itself: rows of
-  full racks blinking away on real jobs while your character strolls the aisles (lit for the real time of day). **Continue** jumps back into the save you played last and shows its name, building, cash and
+- **Start menu:** the buttons appear straight away over a slow, cross-fading slideshow of pictures taken in the
+  game (a big data centre by day and night, its server hall, and a cottage garden in spring, at night and in
+  snow), starting with one that matches the time of day. The pictures are in `css/menu`. **Continue** jumps back into the save you played last and shows its name, building, cash and
   when it was saved. **New Game** starts a fresh save without touching your others, **Load Game** lists
   every save (play, delete, or import save text as a new slot), **Settings** has sound, graphics, full
   screen and interface colours (shared by all saves), and **Exit Game** closes the app. In game, press
@@ -186,7 +187,7 @@ F11 toggles fullscreen and F12 opens dev tools in the desktop app.
 | `src/pets.js` | Cats: breeds, shop, behaviour, sprites and the Pets tab |
 | `src/cloud.js` | Storage units, cloud storage, long-term contracts, the internet line and job uploads |
 | `src/update.js` | Version number and the update screens (the work happens in `electron/live.js` and `electron/main.js`) |
-| `src/menu.js` | Start menu, save slots list, settings and the live data-centre scene behind it |
+| `src/menu.js` | Start menu, save slots list, settings and the picture slideshow behind it |
 | `src/main.js` | Boot, main loop and mouse input |
 | `electron/main.js` | Desktop window wrapper |
 
