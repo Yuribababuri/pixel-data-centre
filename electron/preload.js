@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld('desktop', {
   liveState: () => ipcRenderer.invoke('live:state'),
   liveCheck: () => ipcRenderer.invoke('live:check'),
   liveAuto: (on) => ipcRenderer.invoke('live:auto', !!on),
+  liveChannel: (ch) => ipcRenderer.invoke('live:channel', ch === 'beta' ? 'beta' : 'stable'),
   liveApply: () => ipcRenderer.invoke('live:apply'),
   liveReset: () => ipcRenderer.invoke('live:reset'),
   onLive: (fn) => ipcRenderer.on('live:change', (_e, st) => fn(st)),
