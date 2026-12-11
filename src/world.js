@@ -262,7 +262,7 @@
     // the outside is its own little plot, laid out below the inside (the two never share tiles): a back
     // garden, the cottage, then a front garden down to the road. The garden is sized to the cottage.
     const S = w.site, street = S.kind === 'street';
-    const side = street ? 1 : 4, back = street ? 8 : 6, front = street ? 4 : 6;
+    const side = street ? 5 : 4, back = street ? 8 : 6, front = street ? 4 : 6;
     const Tp = w.H + 2, y0 = Tp + 1 + back, y1 = y0 + eh - 1, B = y1 + front + 1;
     const L = x0 - side - 1, R = x0 + ew - 1 + side + 1;
     S.l = -L; S.r = R - w.W + 1; S.t = -Tp; S.b = B - w.H + 1;
@@ -343,7 +343,7 @@
           return x === sh.x || y === sh.y || x === sh.x + sh.w - 1 || y === sh.y + sh.h - 1 ? WALL : FLOOR;
         }
       }
-      if (w.yardSolid && w.yardSolid.has(x + ',' + y)) return WALL;
+      if (w.yardSolid && w.yardSolid.has(x + ',' + y) && !(w.bushes && w.bushes.has(x + ',' + y))) return WALL;
       return GRASS;
     },
     inYard: (w, x, y) => !(x >= 0 && y >= 0 && x < w.W && y < w.H) && !(w.cottage && x >= w.cottage.x0 && x <= w.cottage.x1 && y >= w.cottage.y0 && y <= w.cottage.y1) && x > -w.site.l && y > -w.site.t && x < w.W + w.site.r - 1 && y < w.H + w.site.b - 1,

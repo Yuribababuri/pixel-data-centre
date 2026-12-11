@@ -427,6 +427,7 @@
     if (tr.kind === 'bush') {
       const b = FO.bush(vr, sc, snowy, (tr.x * 7 + tr.y) % 3 === 0 ? '#ff7b9c' : null, se);
       ctx.drawImage(b.cv, Math.round(bx - b.w / 2 + sway / 3), by - b.h + 2);
+      tr._sway = sway;
       return;
     }
     if (tr.kind === 'pittree') { ctx.fillStyle = '#5b6372'; ctx.fillRect(bx - 11, by - 7, 22, 10); ctx.fillStyle = '#3d4555'; for (let k = -9; k < 10; k += 3) ctx.fillRect(bx + k, by - 6, 1, 8); }
@@ -920,7 +921,7 @@
       } else if (it.t === 'tree') drawTree(it.o, time, snowy);
       else if (it.t === 'cottage') { const pic = G.EXT.cottage(w, snowy); ctx.drawImage(pic.cv, Math.round(pic.x - cam.x), Math.round(pic.y - cam.y)); cottageSmoke(pic, time); }
       else if (it.t === 'crop') { const sp = SP.crop(it.o.crop, it.o.dead ? -1 : Math.min(3, Math.floor(it.o.g * 3.999)), it.o.hp < 0.6); const sway = Math.round(Math.sin(time * 2 + it.x) * ((WX().wind || 0) * 1.5)); ctx.drawImage(sp.cv, Math.round(it.x * T + (T - sp.cv.width) / 2 - cam.x + sway), Math.round((it.y + 1) * T - 4 - sp.cv.height - cam.y)); if (it.o.g >= 1 && !it.o.dead && Math.floor(time * 2) % 2) { ctx.fillStyle = '#fff3c4'; ctx.fillRect(Math.round(it.x * T + 26 - cam.x), Math.round(it.y * T + 2 - cam.y), 2, 2); } }
-      else if (it.t === 'p') drawPlayer(s, time);
+      else if (it.t === 'p') drawPlayer(s, time, w, snowy);
       else if (it.t === 'pet') G.pets.draw(ctx, cam, it.o, time);
       else {
         const sp = SP.cat(cat.dir, cat.wait > 0 ? 0 : Math.floor(time * 8) % 2);
@@ -1224,7 +1225,7 @@
     ctx.globalAlpha = 1;
   }
 
-  function drawPlayer(s, time) {
+  function drawPlayer(s, time, w, snowy) {
     const p = s.player;
     // the walk cycle follows the distance walked, so feet don't slide whatever the speed
     const frame = p.moving ? 1 + (Math.floor((p.walkD || 0) / (p.running ? 16 : 12)) % 4) : 0;
@@ -1239,6 +1240,17 @@
     ctx.fillStyle = 'rgba(20,10,40,0.28)';
     ctx.beginPath(); ctx.ellipse(p.x - cam.x, p.y - 1 - cam.y, 9, 3.5, 0, 0, Math.PI * 2); ctx.fill();
     ctx.drawImage(sp.cv, x, y);
+    // wading through a bush: its front leaves hide your legs
+    if (p.inBush && w && w.yardTrees) {
+      const tx = Math.floor(p.x / T), ty = Math.floor((p.y - 4) / T), tr = w.yardTrees.find((q) => q.kind === 'bush' && q.x === tx && q.y === ty);
+      if (tr) {
+        const FO = G.FOL, se = FO.season(), vr = ((tr.x * 7 + tr.y * 13) % 6 + 6) % 6, sc = Math.max(7, Math.min(16, Math.round(tr.s * 10)));
+        const b = FO.bush(vr, sc, snowy, (tr.x * 7 + tr.y) % 3 === 0 ? '#ff7b9c' : null, se);
+        const bx = Math.round((tr.x + 0.5) * T - cam.x), by = Math.round((tr.y + 1) * T - 6 - cam.y), top = Math.round(p.y - 17 - cam.y);
+        const dx = Math.round(bx - b.w / 2 + (tr._sway || 0) / 3), dy = by - b.h + 2, cut = Math.max(0, top - dy);
+        if (cut < b.h) ctx.drawImage(b.cv, 0, cut, b.w, b.h - cut, dx, dy + cut, b.w, b.h - cut);
+      }
+    }
     // stamina bar while sprinting or getting your breath back
     if (p.stamina != null && p.stamina < 0.999) {
       const bx = Math.round(p.x - 12 - cam.x), by = Math.round(p.y - 50 - cam.y);

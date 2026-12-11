@@ -60,12 +60,13 @@
     const backTo = hb;
     if (w.backDoor) { for (let y = Tp + 1; y < backTo; y++) w.path.add(key(w.backDoor.x, y)); w.path.add(key(w.backDoor.x - 1, backTo - 1)); w.path.add(key(w.backDoor.x + 1, backTo - 1)); w.backGate = { x: w.backDoor.x, y: Tp }; }
     w.yardSolid = new Set();
+    w.bushes = new Set(); // bushes count as taken for planting, but you can push through them (at half speed)
     w.yardTrees = [];
     const leafy = w.scene !== 'moon' && w.scene !== 'city' && w.scene !== 'arctic';
     const free = (x, y) => x > L && x < R && y > Tp && y < B && !inHouse(w, x, y) && !w.path.has(key(x, y)) && !w.yardSolid.has(key(x, y)) && !(w.out && w.out.plots && w.out.plots[key(x, y)]) && !G.world.shedAt(w, x, y);
     // keep canopies clear of the paths: trees need a wider berth than bushes
     const nearPath = (x, y, kind) => { const big = kind === 'tree' || kind === 'pine'; for (let dy = big ? -3 : -1; dy <= 1; dy++) for (let dx = big ? -2 : -1; dx <= (big ? 2 : 1); dx++) if (w.path.has(key(x + dx, y + dy))) return true; return false; };
-    const addTree = (x, y, kind, sz) => { if (!free(x, y) || nearPath(x, y, kind)) return false; w.yardTrees.push({ x, y, kind, s: sz || 0.85 + r() * 0.35, ph: r() * 6 }); w.yardSolid.add(key(x, y)); return true; };
+    const addTree = (x, y, kind, sz) => { if (!free(x, y) || nearPath(x, y, kind)) return false; w.yardTrees.push({ x, y, kind, s: sz || 0.85 + r() * 0.35, ph: r() * 6 }); w.yardSolid.add(key(x, y)); if (kind === 'bush') w.bushes.add(key(x, y)); return true; };
     const treeKind = () => (!leafy ? (w.scene === 'moon' ? 'rock' : w.scene === 'arctic' ? 'pine' : 'planter') : r() < 0.55 ? (w.scene === 'mountain' ? 'pine' : 'tree') : 'bush');
     if (S.garden) {
       // trees and bushes along the fences; the side by the woods gets a proper thicket
@@ -100,7 +101,7 @@
       for (let x = L + 2; x < R - 1; x += 4) if (Math.abs(x - fd.x) > 2) addTree(x, B - 1, w.scene === 'arctic' ? 'pine' : 'pittree', 1);
     }
     // trees and bushes you had replanted (to make room for a shed)
-    for (const t of (w.out && w.out.planted) || []) if (free(t.x, t.y)) { w.yardTrees.push(Object.assign({}, t)); w.yardSolid.add(key(t.x, t.y)); }
+    for (const t of (w.out && w.out.planted) || []) if (free(t.x, t.y)) { w.yardTrees.push(Object.assign({}, t)); w.yardSolid.add(key(t.x, t.y)); if (t.kind === 'bush') w.bushes.add(key(t.x, t.y)); }
     // flower borders along the front of a house
     w.flowers = [];
     const fx0 = w.cottage ? w.cottage.x0 : 0, fx1 = w.cottage ? w.cottage.x1 + 1 : w.W;
@@ -232,7 +233,8 @@
     }
   };
 
-  GD.blocksPlacing = (s, w, x, y) => !!(s.outdoor && s.outdoor.plots[key(x, y)]) || (w.path && w.path.has(key(x, y)));
+  GD.blocksPlacing = (s, w, x, y) => !!(s.outdoor && s.outdoor.plots[key(x, y)]) || (w.path && w.path.has(key(x, y))) || !!(w.bushes && w.bushes.has(key(x, y)));
+  GD.bushAt = (w, x, y) => !!(w.bushes && w.bushes.has(key(x, y)));
   GD.inShed = function (s, m) { const w = G.world.get(s); return G.world.shedAt(w, m.x, m.y); };
   // sheds are not insulated: outside air helps on cold days and hurts on hot ones
   GD.shedCool = function (s, m) {
@@ -466,7 +468,7 @@
     const foot = new Set(shedFoot(sh, x, y).map(([a, b]) => key(a, b)));
     const movers = w.yardTrees.filter((t) => !t.prop && foot.has(key(t.x, t.y)));
     for (const t of movers) {
-      w.yardTrees = w.yardTrees.filter((q) => q !== t); w.yardSolid.delete(key(t.x, t.y));
+      w.yardTrees = w.yardTrees.filter((q) => q !== t); w.yardSolid.delete(key(t.x, t.y)); if (w.bushes) w.bushes.delete(key(t.x, t.y));
       o.planted = o.planted.filter((q) => !(q.x === t.x && q.y === t.y));
       let spot = null;
       for (let r = 1; r < 8 && !spot; r++) for (let dy = -r; dy <= r && !spot; dy++) for (let dx = -r; dx <= r && !spot; dx++) {
@@ -479,7 +481,7 @@
       }
       if (!spot) continue; // nowhere to go: it's composted
       const nt = Object.assign({}, t, spot);
-      w.yardTrees.push(nt); w.yardSolid.add(key(nt.x, nt.y));
+      w.yardTrees.push(nt); w.yardSolid.add(key(nt.x, nt.y)); if (nt.kind === 'bush' && w.bushes) w.bushes.add(key(nt.x, nt.y));
       o.planted.push({ x: nt.x, y: nt.y, kind: nt.kind, s: nt.s, ph: nt.ph });
     }
     w.staticCanvas = null;

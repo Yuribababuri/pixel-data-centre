@@ -85,7 +85,9 @@
       if (Math.abs(dx) > Math.abs(dy) || (dx && dy && (p.dir === 'left' || p.dir === 'right'))) p.dir = dx > 0 ? 'right' : 'left';
       else p.dir = dy > 0 ? 'down' : 'up';
       if (dx && dy) { dx *= 0.7071; dy *= 0.7071; }
-      const sp = (p.running ? 150 : 100) * dt;
+      let sp = (p.running ? 150 : 100) * dt;
+      // pushing through a bush in the garden: half speed
+      if (w.mode === 'out' && G.garden && G.garden.bushAt && G.garden.bushAt(w, P.standTile(p).x, P.standTile(p).y)) { sp *= 0.5; p.inBush = true; } else p.inBush = false;
       const ox = p.x, oy = p.y, nx = p.x + dx * sp, ny = p.y + dy * sp;
       if (!blocked(s, w, nx, p.y)) p.x = nx;
       else if (dx) { // slide around corners
